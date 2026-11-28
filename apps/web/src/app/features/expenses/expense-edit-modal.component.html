@@ -169,6 +169,29 @@
       />
     </label>
 
+    <app-expense-split-editor
+      [members]="members()"
+      [totalOriginal]="amount()"
+      [currency]="currency()"
+      [splitType]="splitDraft.splitType()"
+      [paidByMemberId]="splitDraft.paidByMemberId()"
+      [selectedMemberIds]="splitDraft.selectedMemberIds()"
+      [exactAmounts]="splitDraft.exactAmounts()"
+      [lockedMemberIds]="splitDraft.lockedMemberIds()"
+      [disabled]="submitting()"
+      (splitTypeChange)="splitDraft.setSplitType($event, amount() ?? 0, currency(), members())"
+      (paidByMemberIdChange)="splitDraft.paidByMemberId.set($event)"
+      (participantToggled)="splitDraft.toggleParticipant($event, amount() ?? 0, currency())"
+      (exactAmountChange)="
+        splitDraft.updateExactAmount($event.memberId, $event.amount, amount() ?? 0, currency())
+      "
+      (lockToggled)="splitDraft.toggleLock($event, amount() ?? 0, currency())"
+      (assignRemaining)="splitDraft.assignRemainingToMember($event, amount() ?? 0)"
+      (updateTotalToExactSum)="applyTotalFromSplit($event)"
+      (manageMembers)="manageMembers.emit()"
+      (requestSharedSetup)="requestManageForShared()"
+    />
+
     <div class="modal-actions">
       <button type="button" class="btn-ghost" (click)="closed.emit()">
         {{ 'common.cancel' | t }}
@@ -182,6 +205,7 @@
           !title().trim() ||
           !amount() ||
           amount()! <= 0 ||
+          !splitDraft.isBalanced(amount() ?? 0) ||
           (isForeign() && exchangeRate() === null)
         "
       >

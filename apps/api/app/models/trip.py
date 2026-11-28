@@ -21,7 +21,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utcnow
-from app.models.enums import ExpenseCategory, ItemType, RouteProfile, TripStatus
+from app.models.enums import (
+    ExpenseCategory,
+    ExpenseSplitType,
+    ItemType,
+    RouteProfile,
+    TripStatus,
+)
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -70,6 +76,42 @@ class Trip(Base):
     expenses: Mapped[list["Expense"]] = relationship(
         back_populates="trip", cascade="all, delete-orphan"
     )
+    members: Mapped[list["TripMember"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        order_by="(TripMember.sort_order, TripMember.created_at)",
+    )
+    settlements: Mapped[list["TripSettlement"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        order_by="TripSettlement.settled_at.desc()",
+    )
+
+
+class TripMember(Base):
+    """Travel companion or self participant attached to a trip for expense splitting."""
+
+    __tablename__ = "trip_members"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    is_default_self: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    avatar_color: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="#c4924c"
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    trip: Mapped[Trip] = relationship(back_populates="members")
 
 
 class TripShare(Base):
@@ -299,8 +341,91 @@ class Expense(Base):
     )
     payment_method: Mapped[str | None] = mapped_column(String(60), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    paid_by_member_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("trip_members.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    split_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=ExpenseSplitType.PERSONAL.value
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
 
     trip: Mapped[Trip] = relationship(back_populates="expenses")
+    paid_by_member: Mapped[TripMember | None] = relationship(
+        foreign_keys=[paid_by_member_id]
+    )
+    splits: Mapped[list["ExpenseSplit"]] = relationship(
+        back_populates="expense", cascade="all, delete-orphan"
+    )
+
+
+class ExpenseSplit(Base):
+    """Per-member allocation line item belonging to an expense."""
+
+    __tablename__ = "expense_splits"
+    # Multiple CASCADE paths (expense_id and member_id) can delete rows first.
+    __mapper_args__ = {"confirm_deleted_rows": False}
+    __table_args__ = (
+        UniqueConstraint(
+            "expense_id",
+            "member_id",
+            name="uq_expense_splits_expense_member",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    expense_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("expenses.id", ondelete="CASCADE"), index=True
+    )
+    member_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trip_members.id", ondelete="CASCADE"), index=True
+    )
+    amount_original: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    amount_home: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    is_settled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    expense: Mapped[Expense] = relationship(back_populates="splits")
+    member: Mapped[TripMember] = relationship()
+
+
+class TripSettlement(Base):
+    """Recorded debt repayment transfer between two members of a trip."""
+
+    __tablename__ = "trip_settlements"
+    # Multiple CASCADE paths (trip_id and member FKs) can delete rows first.
+    __mapper_args__ = {"confirm_deleted_rows": False}
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), index=True
+    )
+    from_member_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trip_members.id", ondelete="CASCADE"), index=True
+    )
+    to_member_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trip_members.id", ondelete="CASCADE"), index=True
+    )
+    amount_home: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency_home: Mapped[str] = mapped_column(String(3), nullable=False)
+    settled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    trip: Mapped[Trip] = relationship(back_populates="settlements")
+    from_member: Mapped[TripMember] = relationship(foreign_keys=[from_member_id])
+    to_member: Mapped[TripMember] = relationship(foreign_keys=[to_member_id])

@@ -32,6 +32,18 @@
             <span class="currency">{{ summary.home_currency }}</span>
             <span>{{ formatCurrencyAmount(summary.total_home_amount, summary.home_currency) }}</span>
           </div>
+          @if (hasCompanions() && summary.my_home_amount !== undefined) {
+            <div class="hero-my-share tabular-nums">
+              {{
+                'expenses.myShare'
+                  | t
+                    : {
+                        currency: summary.home_currency,
+                        amount: formatCurrencyAmount(summary.my_home_amount, summary.home_currency),
+                      }
+              }}
+            </div>
+          }
           <span class="hero-count tabular-nums">
             {{ 'expenses.count' | t: { count: summary.items.length } }}
           </span>
@@ -211,6 +223,29 @@
           }
         </div>
 
+        <app-expense-split-editor
+          [members]="members()"
+          [totalOriginal]="amount()"
+          [currency]="currency()"
+          [splitType]="splitDraft.splitType()"
+          [paidByMemberId]="splitDraft.paidByMemberId()"
+          [selectedMemberIds]="splitDraft.selectedMemberIds()"
+          [exactAmounts]="splitDraft.exactAmounts()"
+          [lockedMemberIds]="splitDraft.lockedMemberIds()"
+          [disabled]="isOfflineReadOnly() || submitting()"
+          (splitTypeChange)="splitDraft.setSplitType($event, amount() ?? 0, currency(), members())"
+          (paidByMemberIdChange)="splitDraft.paidByMemberId.set($event)"
+          (participantToggled)="splitDraft.toggleParticipant($event, amount() ?? 0, currency())"
+          (exactAmountChange)="
+            splitDraft.updateExactAmount($event.memberId, $event.amount, amount() ?? 0, currency())
+          "
+          (lockToggled)="splitDraft.toggleLock($event, amount() ?? 0, currency())"
+          (assignRemaining)="splitDraft.assignRemainingToMember($event, amount() ?? 0)"
+          (updateTotalToExactSum)="applyTotalFromSplit($event)"
+          (manageMembers)="openMembersModal()"
+          (requestSharedSetup)="openMembersForShared()"
+        />
+
         <button type="button" class="more-toggle" (click)="showMore.set(!showMore())">
           <span>
             {{ (showMore() ? 'expenses.showLessOptions' : 'expenses.showMoreOptions') | t }}
@@ -254,6 +289,7 @@
             isOfflineReadOnly() ||
             submitting() ||
             fetchingRate() ||
+            !splitDraft.isBalanced(amount() ?? 0) ||
             (isQuickForeign() && exchangeRate() === null)
           "
           [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
@@ -268,6 +304,24 @@
           </button>
         }
       </form>
+
+      @if (hasCompanions()) {
+        <app-expense-companions-card
+          [class.mobile-panel-hidden]="mobileTab() !== 'ledger'"
+          [members]="members()"
+          [stats]="memberStats()"
+          [transfers]="settlementTransfers()"
+          [settlements]="expenseStore.summary()?.settlements ?? []"
+          [homeCurrency]="homeCurrency()"
+          [selectedMemberId]="expenseStore.selectedMemberId()"
+          [isOffline]="isOfflineReadOnly()"
+          (memberFilterToggled)="toggleMemberFilter($event)"
+          (manageMembers)="openMembersModal()"
+          (markSettled)="handleMarkSettled($event)"
+          (undoSettlement)="handleUndoSettlement($event)"
+          (copySummary)="copySettlementSummary()"
+        />
+      }
 
       @if (categoryEntries().length > 0) {
         <section
@@ -311,6 +365,19 @@
           </button>
         </div>
       }
+      @if (filteredMemberName(); as memberName) {
+        <div class="filter-banner">
+          <span class="ms-icon sm" aria-hidden="true">person</span>
+          <span>{{ 'expenses.filterByMember' | t: { name: memberName } }}</span>
+          <button
+            type="button"
+            class="clear-filter-btn"
+            (click)="expenseStore.setMemberFilter(null)"
+          >
+            {{ 'expenses.clearFilter' | t }}
+          </button>
+        </div>
+      }
 
       @if (expenseStore.loading()) {
         <p class="empty-state">{{ 'common.loading' | t }}</p>
@@ -336,6 +403,16 @@
                   <span class="exp-date">
                     {{ exp.trip_day_id ? exp.paid_at.slice(5, 10) : exp.paid_at.slice(0, 10) }}
                   </span>
+                  @if (exp.paid_by_member_id && memberById().get(exp.paid_by_member_id); as payer) {
+                    <span class="exp-split-pill">
+                      {{ 'expenses.paidByTag' | t: { name: payer.name } }}
+                    </span>
+                  }
+                  @if (exp.splits?.length) {
+                    <span class="exp-split-pill shared">
+                      {{ 'expenses.sharedTag' | t: { count: exp.splits!.length } }}
+                    </span>
+                  }
                   @if (exp.payment_method) {
                     <span class="exp-sep" aria-hidden="true">·</span>
                     <span class="exp-pay">{{ exp.payment_method }}</span>
@@ -394,7 +471,19 @@
     [homeCurrency]="homeCurrency()"
     [defaultCurrency]="itineraryStore.trip()?.default_currency"
     [tripDays]="tripDays()"
+    (manageMembers)="openMembersModal()"
     (closed)="editingExpense.set(null)"
+  />
+
+  <app-trip-members-modal
+    [open]="membersModalOpen()"
+    [members]="members()"
+    [busy]="memberBusy()"
+    [error]="memberError()"
+    (closed)="closeMembersModal()"
+    (addMember)="handleAddMember($event)"
+    (renameMember)="handleRenameMember($event)"
+    (deleteMember)="handleDeleteMember($event)"
   />
 
   <app-confirm-modal

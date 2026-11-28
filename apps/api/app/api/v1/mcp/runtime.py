@@ -63,7 +63,9 @@ mcp_server = MCPServer(
     instructions=(
         "Tripilot remote MCP server for trips, Plan A/B day options, "
         "itinerary items, places/airports lookups, expenses with live FX, "
-        "and travel statistics."
+        "travel companions, multi-payer expense splitting "
+        "(PERSONAL | EQUAL | EXACT), settlements, and travel statistics "
+        "(which count strictly the user's \"Me\" share)."
     ),
 )
 

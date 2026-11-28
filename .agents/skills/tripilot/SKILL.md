@@ -1,6 +1,6 @@
 ---
 name: tripilot
-description: Manage trips, daily itineraries (including Day Themes, Plan A/B day options, slot-level multi-choice alternatives, and cloud attachments), travel expenses with live FX rates, Google Places lookups, airport lookups, and annual/lifetime travel stats through Tripilot (Remote MCP or REST API).
+description: Manage trips, daily itineraries (including Day Themes, Plan A/B day options, slot-level multi-choice alternatives, and cloud attachments), travel expenses with live FX rates, companion expense splitting and settlements, Google Places lookups, airport lookups, and annual/lifetime travel stats through Tripilot (Remote MCP or REST API).
 ---
 
 # Tripilot Agent Skill
@@ -35,10 +35,11 @@ Use Tripilot's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api/v1` REST API 
   - Use `reorder_itinerary_items(option_id, item_ids)` to reorder all stops inside an option, or `recalculate_option_route(option_id)` to force-refresh cached ground route legs and distance.
 - **Read-Only Share Links**:
   - Manage public read-only links with `list_trip_shares`, `create_trip_share` (setting `include_booking_refs`, `include_notes`, `include_expenses`, `include_backup_options`, `expires_at`), and `revoke_trip_share`.
-- **Expenses & Live FX**:
+- **Expenses, Companions & Live FX**:
   - Categories: `FLIGHT`, `LODGING`, `TRANSIT`, `FOOD`, `ACTIVITY`, `SHOPPING`, `OTHER`.
   - Link expenses to a specific stop via `trip_day_id` and `itinerary_item_id` so they group cleanly on cards and filter in `/trips/:id/expenses?itemId=...`.
   - Manage expenses with `list_expenses`, `add_expense`, `update_expense`, and `delete_expense` (pass optional `paid_at` as `YYYY-MM-DD` or ISO-8601 datetime).
+  - For shared trips, manage companions with `add_trip_member`, `update_trip_member`, and `delete_trip_member`, pass `paid_by_member_id`, `split_type` (`PERSONAL` | `EQUAL` | `EXACT`), and `splits` (`[{member_id, amount_original}]`) on `add_expense`/`update_expense`, and record settlements with `add_trip_settlement` / `delete_trip_settlement`. Note: `get_travel_stats` counts strictly the `"Me"` share.
   - Omit `exchange_rate` in `add_expense` or when changing `currency_original` in `update_expense` to auto-resolve the live FX rate into the user's home currency, or call `get_fx_rate` (`GET /api/v1/fx/rate?from=JPY&to=TWD`) when inspecting rates directly — never fabricate exchange rates.
 - **Updating & Moving Itinerary Items**:
   - Call `update_itinerary_item` with flat optional fields (`title`, `start_time`, `end_time`, `notes`, `details`, `is_selected`, `sort_order`, etc.) via Remote MCP.
@@ -67,4 +68,4 @@ Use Tripilot's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api/v1` REST API 
 
 ## Recipe 3: Query Dashboard Travel Stats
 
-Call `get_travel_stats(year=2026, scope="all")` (`scope` supports `"all"`, `"international"`, or `"domestic"`; `year=None` for all-time). Active day options and selected choice items are aggregated automatically without double-counting backup plans.
+Call `get_travel_stats(year=2026, scope="all")` (`scope` supports `"all"`, `"international"`, or `"domestic"`; `year=None` for all-time). Active day options and selected choice items are aggregated automatically without double-counting backup plans, and spend metrics count strictly your own `"Me"` share from split expenses.

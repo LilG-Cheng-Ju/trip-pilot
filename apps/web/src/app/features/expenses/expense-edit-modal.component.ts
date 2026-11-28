@@ -21,7 +21,7 @@ import {
 } from '../../core/fx/fx-rate-resolver.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ExpenseCategory, ExpenseItem, TripDay } from '../../core/models/tripilot.models';
+import { ExpenseCategory, ExpenseItem, TripDay, TripMember } from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
 import {
   EXPENSE_CATEGORIES,
@@ -34,6 +34,8 @@ import { AppDateInputComponent } from '../../shared/date-input.component';
 import { AppModalComponent } from '../../shared/modal.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
 import { ExpenseStore } from '../../state/expense.store';
+import { ExpenseSplitDraft } from './expense-split-draft';
+import { ExpenseSplitEditorComponent } from './expense-split-editor.component';
 
 /** Modal dialog for editing an existing expense, including live FX conversion and day link. */
 @Component({
@@ -44,6 +46,7 @@ import { ExpenseStore } from '../../state/expense.store';
     AppDateInputComponent,
     AppModalComponent,
     AppSelectComponent,
+    ExpenseSplitEditorComponent,
   ],
   templateUrl: './expense-edit-modal.component.html',
   styleUrl: './expense-edit-modal.component.css',
@@ -56,6 +59,7 @@ export class ExpenseEditModalComponent {
   readonly tripDays = input<readonly TripDay[]>([]);
 
   readonly closed = output<void>();
+  readonly manageMembers = output<void>();
 
   private readonly expenseStore = inject(ExpenseStore);
   private readonly fxResolver = inject(FxRateResolverService);
@@ -93,6 +97,13 @@ export class ExpenseEditModalComponent {
   protected readonly paymentMethod = signal('');
   protected readonly notes = signal('');
   protected readonly submitting = signal(false);
+  protected readonly splitDraft = new ExpenseSplitDraft();
+  private readonly pendingSharedSetup = signal(false);
+
+  protected readonly members = computed<readonly TripMember[]>(
+    () => this.expenseStore.summary()?.members ?? [],
+  );
+  protected readonly hasCompanions = computed(() => this.members().length > 1);
 
   protected readonly isForeign = computed(
     () => (this.currency().trim() || 'JPY').toUpperCase() !== this.homeCurrency(),
@@ -130,6 +141,21 @@ export class ExpenseEditModalComponent {
 
   constructor() {
     effect(() => {
+      const tripMembers = this.members();
+      untracked(() => {
+        this.splitDraft.syncMembers(tripMembers);
+        if (this.pendingSharedSetup() && tripMembers.length > 1) {
+          this.splitDraft.setSplitType(
+            'EQUAL',
+            this.amount() ?? 0,
+            this.currency(),
+            tripMembers,
+          );
+          this.pendingSharedSetup.set(false);
+        }
+      });
+    });
+    effect(() => {
       const exp = this.expense();
       if (!exp) {
         return;
@@ -151,15 +177,33 @@ export class ExpenseEditModalComponent {
         this.paidAt.set(exp.paid_at.slice(0, 10));
         this.paymentMethod.set(exp.payment_method ?? '');
         this.notes.set(exp.notes ?? '');
+        this.splitDraft.loadFromExpense(exp, this.members());
       });
     });
+  }
+
+  protected requestManageForShared(): void {
+    this.pendingSharedSetup.set(true);
+    this.manageMembers.emit();
+  }
+
+  protected applyTotalFromSplit(sum: number): void {
+    const rounded = Math.round(sum * 100) / 100;
+    this.amountText.set(String(rounded));
+    this.splitDraft.onTotalOrCurrencyChange(rounded, this.currency());
   }
 
   protected onAmountInput(event: Event): void {
     if (isIncompleteNumberInput(event)) {
       return;
     }
-    this.amountText.set(readInputValue(event));
+    const nextText = readInputValue(event);
+    this.amountText.set(nextText);
+    const num = Number(nextText);
+    this.splitDraft.onTotalOrCurrencyChange(
+      Number.isFinite(num) && num > 0 ? num : 0,
+      this.currency(),
+    );
   }
 
   protected onRateInput(event: Event): void {
@@ -172,6 +216,7 @@ export class ExpenseEditModalComponent {
 
   protected onCurrencyChange(code: string): void {
     this.currency.set(code);
+    this.splitDraft.onTotalOrCurrencyChange(this.amount() ?? 0, code);
     const upper = code.trim().toUpperCase();
     if (upper.length === ISO_CURRENCY_CODE_LENGTH) {
       void this.resolveRate(upper);
@@ -223,6 +268,9 @@ export class ExpenseEditModalComponent {
     if (!title || !amount || amount <= 0) {
       return;
     }
+    if (!this.splitDraft.isBalanced(amount)) {
+      return;
+    }
     if (rate === null || rate <= 0) {
       this.rateError.set(true);
       return;
@@ -236,6 +284,11 @@ export class ExpenseEditModalComponent {
       target.itinerary_item_id && (!nextDayId || !itemDayId || nextDayId === itemDayId);
     const nextDate = this.paidAt().trim();
     const paidAtChanged = nextDate && nextDate !== target.paid_at.slice(0, 10);
+    const splitPayload = this.splitDraft.buildPayload(
+      amount,
+      upperCurrency,
+      this.hasCompanions(),
+    );
 
     this.submitting.set(true);
     try {
@@ -250,6 +303,7 @@ export class ExpenseEditModalComponent {
         ...(paidAtChanged ? { paid_at: `${nextDate}T00:00:00Z` } : {}),
         payment_method: this.paymentMethod().trim() || null,
         notes: this.notes().trim() || null,
+        ...splitPayload,
       });
       if (upperCurrency !== home) {
         this.fxResolver.cacheRate(upperCurrency, home, rate);

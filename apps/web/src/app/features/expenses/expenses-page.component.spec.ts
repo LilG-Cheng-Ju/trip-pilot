@@ -12,6 +12,8 @@ import {
   FxRateResponse,
   TripDetail,
   TripExpensesSummary,
+  TripMember,
+  TripSettlement,
 } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import {
@@ -66,9 +68,12 @@ describe('ExpensesPageComponent', () => {
   let createCalls: Array<{ tripId: string; payload: Record<string, unknown> }>;
   let updateCalls: Array<{ expenseId: string; payload: Record<string, unknown> }>;
   let deleteCalls: string[];
+  let memberCalls: Array<{ tripId: string; name: string }>;
+  let settlementCalls: Array<{ tripId: string; payload: Record<string, unknown> }>;
   let fxImpl: (from: string, to: string) => Promise<FxRateResponse>;
   let tripOverride: Partial<TripDetail> | null;
   let routeQueryParams: Record<string, string>;
+  let summaryState: TripExpensesSummary;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -76,6 +81,8 @@ describe('ExpensesPageComponent', () => {
     createCalls = [];
     updateCalls = [];
     deleteCalls = [];
+    memberCalls = [];
+    settlementCalls = [];
     tripOverride = null;
     routeQueryParams = {};
     fxImpl = async (from, to) => ({
@@ -103,12 +110,15 @@ describe('ExpensesPageComponent', () => {
       notes: null,
     };
 
-    const summary: TripExpensesSummary = {
+    summaryState = {
       trip_id: 'trip-1',
       home_currency: 'TWD',
       total_home_amount: '645.00',
+      my_home_amount: '645.00',
       by_category: { TRANSIT: '645.00' },
       items: [initialExpense],
+      members: [],
+      settlements: [],
     };
 
     await TestBed.configureTestingModule({
@@ -135,10 +145,26 @@ describe('ExpensesPageComponent', () => {
               getTripCalls.push(tripId);
               return { ...makeTripDetail(), ...tripOverride };
             },
-            listExpenses: async () => summary,
+            listExpenses: async () => summaryState,
             getExchangeRate: (from: string, to: string) => fxImpl(from, to),
             createExpense: async (tripId: string, payload: Record<string, unknown>) => {
               createCalls.push({ tripId, payload });
+              const rawSplits =
+                (payload['splits'] as Array<{ member_id: string; amount_original?: number }>) ?? [];
+              const totalOrig = Number(payload['amount_original']);
+              const rate = Number(payload['exchange_rate']);
+              const totalHome = totalOrig * rate;
+              const builtSplits = rawSplits.map((s, idx) => {
+                const orig = Number(s.amount_original ?? 0);
+                const home = totalOrig > 0 ? (totalHome * (orig / totalOrig)).toFixed(2) : '0.00';
+                return {
+                  id: `split-${idx}`,
+                  member_id: s.member_id,
+                  amount_original: orig.toFixed(2),
+                  amount_home: home,
+                  is_settled: false,
+                };
+              });
               return {
                 ...initialExpense,
                 id: 'exp-2',
@@ -148,10 +174,11 @@ describe('ExpensesPageComponent', () => {
                 amount_original: String(payload['amount_original']),
                 currency_original: String(payload['currency_original']),
                 exchange_rate: String(payload['exchange_rate']),
-                amount_home: (
-                  Number(payload['amount_original']) * Number(payload['exchange_rate'])
-                ).toFixed(2),
+                amount_home: totalHome.toFixed(2),
                 paid_at: '2026-10-02T12:00:00Z',
+                paid_by_member_id: (payload['paid_by_member_id'] as string | null) ?? null,
+                split_type: (payload['split_type'] as ExpenseItem['split_type']) ?? 'PERSONAL',
+                splits: builtSplits,
               };
             },
             updateExpense: async (expenseId: string, payload: Record<string, unknown>) => {
@@ -184,6 +211,57 @@ describe('ExpensesPageComponent', () => {
             deleteExpense: async (expenseId: string) => {
               deleteCalls.push(expenseId);
             },
+            createTripMember: async (tripId: string, payload: { name: string }) => {
+              memberCalls.push({ tripId, name: payload.name });
+              const selfMember: TripMember = {
+                id: 'mem-me',
+                trip_id: tripId,
+                name: 'Me',
+                is_default_self: true,
+                avatar_color: '#0d9488',
+                sort_order: 0,
+                created_at: '2026-10-01T00:00:00Z',
+              };
+              const companion: TripMember = {
+                id: `mem-${(summaryState.members?.length ?? 0) + 1}`,
+                trip_id: tripId,
+                name: payload.name,
+                is_default_self: false,
+                avatar_color: '#2563eb',
+                sort_order: (summaryState.members?.length ?? 0) + 1,
+                created_at: '2026-10-01T00:00:00Z',
+              };
+              const base = (summaryState.members?.length ?? 0) === 0 ? [selfMember] : summaryState.members!;
+              summaryState = { ...summaryState, members: [...base, companion] };
+              return companion;
+            },
+            updateTripMember: async (memberId: string, payload: { name?: string }) => {
+              const existing = summaryState.members?.find((m) => m.id === memberId);
+              return { ...existing!, name: payload.name ?? existing!.name };
+            },
+            deleteTripMember: async () => undefined,
+            createTripSettlement: async (
+              tripId: string,
+              payload: Record<string, unknown>,
+            ): Promise<TripSettlement> => {
+              settlementCalls.push({ tripId, payload });
+              const created: TripSettlement = {
+                id: 'settle-1',
+                trip_id: tripId,
+                from_member_id: String(payload['from_member_id']),
+                to_member_id: String(payload['to_member_id']),
+                amount_home: Number(payload['amount_home']).toFixed(2),
+                currency_home: 'TWD',
+                settled_at: '2026-10-02T15:00:00Z',
+                notes: null,
+              };
+              summaryState = {
+                ...summaryState,
+                settlements: [created, ...(summaryState.settlements ?? [])],
+              };
+              return created;
+            },
+            deleteTripSettlement: async () => undefined,
           },
         },
       ],
@@ -437,5 +515,118 @@ describe('ExpensesPageComponent', () => {
       host.querySelectorAll('.mobile-expense-tabs .expense-tab-btn'),
     ) as HTMLButtonElement[];
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('supports adding companions, companion-paid custom auto-balanced splits, and marking settlements', async () => {
+    const fixture = TestBed.createComponent(ExpensesPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-expense-companions-card')).toBeNull();
+
+    // Clicking "Split w/ Group" with 0 companions opens TripMembersModalComponent.
+    const splitTab = host.querySelectorAll('.mode-switch .mode-btn')[1] as HTMLButtonElement;
+    splitTab.click();
+    fixture.detectChanges();
+
+    const memberInput = host.querySelector(
+      'app-trip-members-modal input[type="text"]',
+    ) as HTMLInputElement;
+    expect(memberInput).toBeTruthy();
+    memberInput.value = 'Alex';
+    memberInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const addMemberBtn = host.querySelector(
+      'app-trip-members-modal button[type="submit"]',
+    ) as HTMLButtonElement;
+    addMemberBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(memberCalls).toEqual([{ tripId: 'trip-1', name: 'Alex' }]);
+    expect(host.querySelector('app-expense-companions-card')).toBeTruthy();
+    expect(host.querySelector('.hero-my-share')?.textContent).toContain('My Share: TWD 645');
+
+    // Bottom thumb-friendly CTA displays participant count and closes directly into active split mode.
+    const doneBtn = host.querySelector('.members-done-btn') as HTMLButtonElement;
+    expect(doneBtn?.textContent).toContain('Done (2 people)');
+    doneBtn.click();
+    fixture.detectChanges();
+
+    // Form is already in Split w/ Group mode with payer chips visible (no second tap required).
+    const payerChips = Array.from(
+      host.querySelectorAll('.payer-row .member-chip'),
+    ) as HTMLButtonElement[];
+    expect(payerChips.length).toBe(2);
+
+    const currencySelect = fixture.debugElement.query(
+      By.css('mat-select[name="currency"]'),
+    ).componentInstance as MatSelect;
+    currencySelect.selectionChange.emit(new MatSelectChange(currencySelect, 'TWD'));
+    const titleInput = host.querySelector('input[name="title"]') as HTMLInputElement;
+    titleInput.value = 'Group Dinner';
+    titleInput.dispatchEvent(new Event('input'));
+    const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    amountInput.value = '1000';
+    amountInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    // Both Me and Alex are auto-selected in Split equally mode with read-only rows (500 each).
+    const equalRows = Array.from(
+      host.querySelectorAll('.equal-readonly'),
+    ) as HTMLElement[];
+    expect(equalRows.map((el) => el.textContent?.trim())).toEqual(['TWD 500', 'TWD 500']);
+
+    // Select Alex as payer, then switch to Custom amounts and lock Me = 400 (Alex auto-balances to 600).
+    payerChips[1].click();
+    (host.querySelectorAll('.method-switch .method-btn')[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const exactInputs = Array.from(
+      host.querySelectorAll('.exact-input'),
+    ) as HTMLInputElement[];
+    exactInputs[0].value = '400';
+    exactInputs[0].dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(exactInputs[1].value).toBe('600');
+    expect(host.querySelector('.balance-bar')?.textContent).toContain('Exact match');
+
+    const submitBtn = host.querySelector('.quick-card button[type="submit"]') as HTMLButtonElement;
+    submitBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0].payload).toEqual(
+      expect.objectContaining({
+        title: 'Group Dinner',
+        paid_by_member_id: 'mem-1',
+        split_type: 'EXACT',
+        splits: [
+          { member_id: 'mem-me', amount_original: 400 },
+          { member_id: 'mem-1', amount_original: 600 },
+        ],
+      }),
+    );
+
+    // Hero shows Me share = 645 + 400 = 1,045; Settlement card shows Me -> Alex TWD 400.
+    expect(host.querySelector('.hero-my-share')?.textContent).toContain('My Share: TWD 1,045');
+    expect(host.querySelector('.transfer-flow')?.textContent).toContain('Me');
+    expect(host.querySelector('.transfer-flow')?.textContent).toContain('Alex');
+    expect(host.querySelector('.transfer-amt')?.textContent).toContain('TWD 400');
+
+    const settleBtn = host.querySelector('.settle-btn') as HTMLButtonElement;
+    settleBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(settlementCalls).toHaveLength(1);
+    expect(host.querySelector('.all-settled')?.textContent).toContain('Everyone is settled up');
   });
 });

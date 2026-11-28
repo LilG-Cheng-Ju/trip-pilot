@@ -2,6 +2,7 @@
 
 from app.models.enums import (
     ExpenseCategory,
+    ExpenseSplitType,
     ItemType,
     RouteProfile,
     TripStatus,
@@ -10,10 +11,13 @@ from app.models.enums import (
 from app.models.trip import (
     DayOption,
     Expense,
+    ExpenseSplit,
     ItineraryItem,
     RouteSegment,
     Trip,
     TripDay,
+    TripMember,
+    TripSettlement,
     TripShare,
 )
 from app.models.user import ApiToken, InviteCode, User
@@ -23,6 +27,8 @@ __all__ = [
     "DayOption",
     "Expense",
     "ExpenseCategory",
+    "ExpenseSplit",
+    "ExpenseSplitType",
     "InviteCode",
     "ItemType",
     "ItineraryItem",
@@ -30,6 +36,8 @@ __all__ = [
     "RouteSegment",
     "Trip",
     "TripDay",
+    "TripMember",
+    "TripSettlement",
     "TripShare",
     "TripStatus",
     "User",

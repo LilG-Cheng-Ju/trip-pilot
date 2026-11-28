@@ -2304,7 +2304,7 @@ wheels = [
 
 [[package]]
 name = "tripilot-api"
-version = "0.9.19"
+version = "0.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

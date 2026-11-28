@@ -12,13 +12,18 @@
   flex-direction: column;
   gap: var(--space-4);
 }
-.hero-card {
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
+.hero-card,
+.quick-card,
+.breakdown-card,
+.exp-row {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
+}
+.hero-card {
+  padding: var(--space-4);
+  color: var(--color-text-primary);
 }
 .mobile-expense-tabs {
   display: grid;
@@ -153,10 +158,6 @@
 .quick-card,
 .breakdown-card {
   padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -404,10 +405,6 @@
   flex-direction: column;
   gap: 6px;
   padding: 11px var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
 }
 .exp-top {
   display: flex;
@@ -464,16 +461,30 @@
   background: rgba(124, 92, 191, 0.12);
   color: #5f429c;
 }
-.exp-cat[data-category='FLIGHT'] {
+.exp-cat[data-category='FLIGHT'],
+.exp-day-pill,
+.exp-split-pill {
   background: var(--color-primary-tint);
   color: var(--color-primary);
 }
-.exp-day-pill {
-  padding: 1px 7px;
+.exp-day-pill,
+.exp-split-pill {
+  padding: 1px 6px;
   border-radius: var(--radius-xs);
-  background: var(--color-primary-tint);
-  color: var(--color-primary);
   font-size: 0.7rem;
+  font-weight: 600;
+}
+.exp-split-pill.shared,
+.hero-my-share {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+.hero-my-share {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
   font-weight: 600;
 }
 .exp-actions {
@@ -545,6 +556,7 @@
 @media (max-width: 1023px) {
   .quick-card.mobile-panel-hidden,
   .breakdown-card.mobile-panel-hidden,
+  app-expense-companions-card.mobile-panel-hidden,
   .ledger-col.mobile-panel-hidden {
     display: none;
   }

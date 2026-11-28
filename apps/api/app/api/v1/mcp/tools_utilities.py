@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from app.api.v1.mcp.runtime import (
     ExpenseCategoryLiteral,
@@ -19,13 +19,25 @@ from app.core.constants import (
     PLACES_DEFAULT_LIMIT,
     PLACES_MAX_LIMIT,
 )
-from app.models.enums import ExpenseCategory
-from app.schemas.expense import ExpenseCreate, ExpenseResponse, ExpenseUpdate
+from app.models.enums import ExpenseCategory, ExpenseSplitType
+from app.schemas.expense import (
+    ExpenseCreate,
+    ExpenseResponse,
+    ExpenseSplitInput,
+    ExpenseUpdate,
+    TripMemberCreate,
+    TripMemberResponse,
+    TripMemberUpdate,
+    TripSettlementCreate,
+    TripSettlementResponse,
+)
 from app.services.airport_service import search_airports as svc_search_airports
 from app.services.expense_service import ExpenseService
 from app.services.fx_service import get_fx_provider
 from app.services.places import resolve_google_maps_url as svc_resolve_google_maps_url
 from app.services.stats_service import StatsService
+
+ExpenseSplitTypeLiteral = Literal["PERSONAL", "EQUAL", "EXACT"]
 
 
 @mcp_server.tool()
@@ -83,12 +95,26 @@ async def resolve_link_title(url: str) -> str:
 
 @mcp_server.tool()
 async def list_expenses(trip_id: str) -> str:
-    """List all expenses and category totals for a trip."""
+    """List expenses, my_home_amount, category totals, members, and settlements."""
     async with tool_session("expenses:read") as ctx:
         summary = await ExpenseService(ctx.db).list_trip_expenses(
             trip_id, ctx.auth_ctx.user
         )
         return json_text(summary.model_dump(mode="json"))
+
+
+def _parse_mcp_splits(
+    raw_splits: list[dict[str, Any]] | None,
+) -> list[ExpenseSplitInput] | None:
+    if raw_splits is None:
+        return None
+    return [
+        ExpenseSplitInput(
+            member_id=str(item["member_id"]),
+            amount_original=Decimal(str(item.get("amount_original", 0))),
+        )
+        for item in raw_splits
+    ]
 
 
 @mcp_server.tool()
@@ -104,8 +130,16 @@ async def add_expense(
     paid_at: str | None = None,
     payment_method: str | None = None,
     notes: str | None = None,
+    paid_by_member_id: str | None = None,
+    split_type: ExpenseSplitTypeLiteral = "PERSONAL",
+    splits: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Record a trip expense (auto-fetches live FX when exchange_rate is omitted)."""
+    """Record a trip expense with live FX and optional payer/participant splits.
+
+    Use list_expenses or add_trip_member to obtain member IDs. Pass
+    split_type='EQUAL' with splits=[{'member_id': id}] or split_type='EXACT'
+    with amounts summing to amount_original.
+    """
     async with tool_session("expenses:write") as ctx:
         payload = ExpenseCreate(
             title=title,
@@ -122,6 +156,9 @@ async def add_expense(
             paid_at=parse_iso_datetime(paid_at),
             payment_method=payment_method,
             notes=notes,
+            paid_by_member_id=paid_by_member_id,
+            split_type=ExpenseSplitType(split_type),
+            splits=_parse_mcp_splits(splits),
         )
         created = await ExpenseService(ctx.db).create_expense(
             trip_id, ctx.auth_ctx.user, payload
@@ -142,8 +179,11 @@ async def update_expense(
     paid_at: str | None = None,
     payment_method: str | None = None,
     notes: str | None = None,
+    paid_by_member_id: str | None = None,
+    split_type: ExpenseSplitTypeLiteral | None = None,
+    splits: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Partially update an expense (auto-refreshes FX when currency changes)."""
+    """Partially update an expense, FX rate, payer, or split participants/amounts."""
     async with tool_session("expenses:write") as ctx:
         raw: dict[str, Any] = {
             "title": title,
@@ -162,12 +202,18 @@ async def update_expense(
             "paid_at": parse_iso_datetime(paid_at),
             "payment_method": payment_method,
             "notes": notes,
+            "split_type": ExpenseSplitType(split_type)
+            if split_type is not None
+            else None,
+            "splits": _parse_mcp_splits(splits),
         }
         patch: dict[str, Any] = {k: v for k, v in raw.items() if v is not None}
         if trip_day_id is not None:
             patch["trip_day_id"] = trip_day_id or None
         if itinerary_item_id is not None:
             patch["itinerary_item_id"] = itinerary_item_id or None
+        if paid_by_member_id is not None:
+            patch["paid_by_member_id"] = paid_by_member_id or None
         updated = await ExpenseService(ctx.db).update_expense(
             expense_id, ctx.auth_ctx.user, ExpenseUpdate(**patch)
         )
@@ -182,6 +228,88 @@ async def delete_expense(expense_id: str) -> str:
             expense_id, ctx.auth_ctx.user.id
         )
         return json_text({"deleted": True, "expense_id": expense_id})
+
+
+@mcp_server.tool()
+async def add_trip_member(
+    trip_id: str,
+    name: str,
+    avatar_color: str | None = None,
+) -> str:
+    """Add a travel companion to a trip (auto-seeds the default self member)."""
+    async with tool_session("expenses:write") as ctx:
+        created = await ExpenseService(ctx.db).create_trip_member(
+            trip_id,
+            ctx.auth_ctx.user.id,
+            TripMemberCreate(name=name, avatar_color=avatar_color),
+        )
+        return json_text(dump_model(TripMemberResponse, created))
+
+
+@mcp_server.tool()
+async def update_trip_member(
+    member_id: str,
+    name: str | None = None,
+    avatar_color: str | None = None,
+) -> str:
+    """Rename a trip companion (including 'Me') or update their avatar color."""
+    async with tool_session("expenses:write") as ctx:
+        patch = {
+            k: v
+            for k, v in {"name": name, "avatar_color": avatar_color}.items()
+            if v is not None
+        }
+        updated = await ExpenseService(ctx.db).update_trip_member(
+            member_id,
+            ctx.auth_ctx.user.id,
+            TripMemberUpdate(**patch),
+        )
+        return json_text(dump_model(TripMemberResponse, updated))
+
+
+@mcp_server.tool()
+async def delete_trip_member(member_id: str) -> str:
+    """Remove an unused companion from a trip by member ID."""
+    async with tool_session("expenses:write") as ctx:
+        await ExpenseService(ctx.db).delete_trip_member(
+            member_id, ctx.auth_ctx.user.id
+        )
+        return json_text({"deleted": True, "member_id": member_id})
+
+
+@mcp_server.tool()
+async def add_trip_settlement(
+    trip_id: str,
+    from_member_id: str,
+    to_member_id: str,
+    amount_home: float,
+    settled_at: str | None = None,
+    notes: str | None = None,
+) -> str:
+    """Record a home-currency settlement repayment between two trip members."""
+    async with tool_session("expenses:write") as ctx:
+        created = await ExpenseService(ctx.db).create_trip_settlement(
+            trip_id,
+            ctx.auth_ctx.user,
+            TripSettlementCreate(
+                from_member_id=from_member_id,
+                to_member_id=to_member_id,
+                amount_home=Decimal(str(amount_home)),
+                settled_at=parse_iso_datetime(settled_at),
+                notes=notes,
+            ),
+        )
+        return json_text(dump_model(TripSettlementResponse, created))
+
+
+@mcp_server.tool()
+async def delete_trip_settlement(settlement_id: str) -> str:
+    """Delete/undo a recorded settlement transfer by ID."""
+    async with tool_session("expenses:write") as ctx:
+        await ExpenseService(ctx.db).delete_trip_settlement(
+            settlement_id, ctx.auth_ctx.user.id
+        )
+        return json_text({"deleted": True, "settlement_id": settlement_id})
 
 
 @mcp_server.tool()
@@ -210,7 +338,7 @@ async def get_travel_stats(
     year: int | None = None,
     scope: StatsScopeLiteral = "all",
 ) -> str:
-    """Get travel stats filtered by optional year and scope (all|domestic|intl)."""
+    """Get travel stats (spend counts strictly your own 'Me' share from splits)."""
     async with tool_session("stats:read") as ctx:
         stats = await StatsService(ctx.db).get_travel_stats(
             ctx.auth_ctx.user,

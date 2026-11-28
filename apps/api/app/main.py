@@ -84,6 +84,26 @@ async def _lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
                 await conn.execute(
                     text("ALTER TABLE users ADD COLUMN last_login_at DATETIME")
                 )
+            expense_cols = {
+                row[1]
+                for row in (
+                    await conn.execute(text("PRAGMA table_info(expenses)"))
+                ).fetchall()
+            }
+            if "paid_by_member_id" not in expense_cols:
+                await conn.execute(
+                    text(
+                        "ALTER TABLE expenses "
+                        "ADD COLUMN paid_by_member_id VARCHAR(36)"
+                    )
+                )
+            if "split_type" not in expense_cols:
+                await conn.execute(
+                    text(
+                        "ALTER TABLE expenses "
+                        "ADD COLUMN split_type VARCHAR(16) NOT NULL DEFAULT 'PERSONAL'"
+                    )
+                )
     async with mcp_router.mcp_lifespan():
         try:
             yield

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import DayOption, ItemType, Trip, TripDay, TripStatus, User
+from app.models import DayOption, Expense, ItemType, Trip, TripDay, TripStatus, User
 from app.schemas.stats import (
     FlightRouteStat,
     StatsScope,
@@ -16,7 +16,7 @@ from app.schemas.stats import (
     TripStatSummary,
 )
 from app.services.airport_service import AirportEntry, get_airport
-from app.services.expense_service import convert_expense_with_rates, resolve_home_rates
+from app.services.expense_service import compute_user_share_home, resolve_home_rates
 
 
 def _is_international_trip(trip: Trip, home_country: str) -> bool:
@@ -94,7 +94,8 @@ class StatsService:
                 selectinload(Trip.days)
                 .selectinload(TripDay.options)
                 .selectinload(DayOption.items),
-                selectinload(Trip.expenses),
+                selectinload(Trip.expenses).selectinload(Expense.splits),
+                selectinload(Trip.members),
             )
         )
         if year is not None:
@@ -176,14 +177,17 @@ class StatsService:
                                     (prev[2] + 1) if prev else 1,
                                 )
 
+            self_member = next((m for m in trip.members if m.is_default_self), None)
+            self_member_id = self_member.id if self_member is not None else None
             trip_spend = Decimal("0.00")
             for exp in trip.expenses:
-                normalized_amount = convert_expense_with_rates(
-                    exp, user.home_currency, rates_by_src
+                normalized_amount = compute_user_share_home(
+                    exp, self_member_id, user.home_currency, rates_by_src
                 )
                 trip_spend += normalized_amount
                 total_spend += normalized_amount
-                spend_by_category[exp.category] += normalized_amount
+                if normalized_amount > Decimal("0.00"):
+                    spend_by_category[exp.category] += normalized_amount
 
             trip_summaries.append(
                 TripStatSummary(

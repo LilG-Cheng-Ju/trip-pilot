@@ -3,11 +3,19 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 
 import {
   CreateExpensePayload,
+  CreateTripMemberPayload,
+  CreateTripSettlementPayload,
   TripilotApiService,
   UpdateExpensePayload,
+  UpdateTripMemberPayload,
 } from '../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
-import { ExpenseCategory, TripExpensesSummary } from '../core/models/tripilot.models';
+import {
+  ExpenseCategory,
+  TripExpensesSummary,
+  TripMember,
+  TripSettlement,
+} from '../core/models/tripilot.models';
 
 export interface ItemExpenseSummary {
   count: number;
@@ -19,6 +27,7 @@ interface ExpenseState {
   summary: TripExpensesSummary | null;
   selectedCategory: ExpenseCategory | 'ALL';
   selectedItemId: string | null;
+  selectedMemberId: string | null;
   loading: boolean;
   error: string | null;
 }
@@ -27,6 +36,7 @@ const initialState: ExpenseState = {
   summary: null,
   selectedCategory: 'ALL',
   selectedItemId: null,
+  selectedMemberId: null,
   loading: false,
   error: null,
 };
@@ -43,12 +53,24 @@ export const ExpenseStore = signalStore(
       }
       const cat = store.selectedCategory();
       const itemId = store.selectedItemId();
+      const memberId = store.selectedMemberId();
+      const selfId = summary.members?.find((m) => m.is_default_self)?.id ?? null;
       return summary.items.filter((item) => {
         if (cat !== 'ALL' && item.category !== cat) {
           return false;
         }
         if (itemId && item.itinerary_item_id !== itemId) {
           return false;
+        }
+        if (memberId) {
+          const splits = item.splits ?? [];
+          const inSplits = splits.some((s) => s.member_id === memberId);
+          const isPayer = item.paid_by_member_id === memberId;
+          const isUnattributedSelf =
+            memberId === selfId && !item.paid_by_member_id && splits.length === 0;
+          if (!inSplits && !isPayer && !isUnattributedSelf) {
+            return false;
+          }
         }
         return true;
       });
@@ -90,13 +112,29 @@ export const ExpenseStore = signalStore(
       const rebuildSummary = (
         base: TripExpensesSummary,
         items: TripExpensesSummary['items'],
+        members: TripMember[] = base.members ?? [],
+        settlements: TripSettlement[] = base.settlements ?? [],
       ): TripExpensesSummary => {
         const byCat: Record<string, number> = {};
+        const selfId = members.find((m) => m.is_default_self)?.id ?? null;
         let total = 0;
+        let myHome = 0;
         for (const item of items) {
           const amt = Number(item.amount_home) || 0;
           total += amt;
           byCat[item.category] = (byCat[item.category] ?? 0) + amt;
+
+          const splits = item.splits ?? [];
+          if (splits.length === 0) {
+            if (!item.paid_by_member_id || item.paid_by_member_id === selfId) {
+              myHome += amt;
+            }
+          } else if (selfId) {
+            const mine = splits.find((s) => s.member_id === selfId);
+            if (mine) {
+              myHome += Number(mine.amount_home) || 0;
+            }
+          }
         }
         const byCategoryStr: Record<string, string> = {};
         for (const [k, v] of Object.entries(byCat)) {
@@ -105,8 +143,11 @@ export const ExpenseStore = signalStore(
         return {
           ...base,
           total_home_amount: total.toFixed(2),
+          my_home_amount: myHome.toFixed(2),
           by_category: byCategoryStr,
           items,
+          members,
+          settlements,
         };
       };
 
@@ -121,6 +162,10 @@ export const ExpenseStore = signalStore(
 
         setItemFilter(selectedItemId: string | null): void {
           patchState(store, { selectedItemId });
+        },
+
+        setMemberFilter(selectedMemberId: string | null): void {
+          patchState(store, { selectedMemberId });
         },
 
         async loadExpenses(tripId: string): Promise<void> {
@@ -215,6 +260,103 @@ export const ExpenseStore = signalStore(
             patchState(store, {
               summary: previous,
               error: err instanceof Error ? err.message : 'Failed to delete expense',
+            });
+          }
+        },
+
+        async addMember(tripId: string, payload: CreateTripMemberPayload): Promise<TripMember> {
+          const created = await api.createTripMember(tripId, payload);
+          const current = store.summary();
+          const existingMembers = current?.members ?? [];
+          if (current && current.trip_id === tripId && existingMembers.length > 0) {
+            const next = rebuildSummary(current, current.items, [...existingMembers, created]);
+            cache.set(`expenses.${tripId}`, next);
+            patchState(store, { summary: next, error: null });
+          } else {
+            await this.loadExpenses(tripId);
+          }
+          return created;
+        },
+
+        async updateMember(
+          tripId: string,
+          memberId: string,
+          payload: UpdateTripMemberPayload,
+        ): Promise<TripMember> {
+          const updated = await api.updateTripMember(memberId, payload);
+          const current = store.summary();
+          if (current && current.trip_id === tripId) {
+            const nextMembers = (current.members ?? []).map((m) =>
+              m.id === memberId ? updated : m,
+            );
+            const next = rebuildSummary(current, current.items, nextMembers);
+            cache.set(`expenses.${tripId}`, next);
+            patchState(store, { summary: next, error: null });
+          }
+          return updated;
+        },
+
+        async deleteMember(tripId: string, memberId: string): Promise<void> {
+          await api.deleteTripMember(memberId);
+          const current = store.summary();
+          if (current && current.trip_id === tripId) {
+            const nextMembers = (current.members ?? []).filter((m) => m.id !== memberId);
+            const next = rebuildSummary(current, current.items, nextMembers);
+            cache.set(`expenses.${tripId}`, next);
+            patchState(store, {
+              summary: next,
+              selectedMemberId:
+                store.selectedMemberId() === memberId ? null : store.selectedMemberId(),
+              error: null,
+            });
+          }
+        },
+
+        async addSettlement(
+          tripId: string,
+          payload: CreateTripSettlementPayload,
+        ): Promise<TripSettlement> {
+          const created = await api.createTripSettlement(tripId, payload);
+          const current = store.summary();
+          if (current && current.trip_id === tripId) {
+            const nextSettlements = [created, ...(current.settlements ?? [])];
+            const next = rebuildSummary(
+              current,
+              current.items,
+              current.members ?? [],
+              nextSettlements,
+            );
+            cache.set(`expenses.${tripId}`, next);
+            patchState(store, { summary: next, error: null });
+          }
+          return created;
+        },
+
+        async deleteSettlement(tripId: string, settlementId: string): Promise<void> {
+          const current = store.summary();
+          const previous = current;
+          if (current && current.trip_id === tripId) {
+            const nextSettlements = (current.settlements ?? []).filter(
+              (s) => s.id !== settlementId,
+            );
+            const optimistic = rebuildSummary(
+              current,
+              current.items,
+              current.members ?? [],
+              nextSettlements,
+            );
+            patchState(store, { summary: optimistic, error: null });
+          }
+          try {
+            await api.deleteTripSettlement(settlementId);
+            const latest = store.summary();
+            if (latest && latest.trip_id === tripId) {
+              cache.set(`expenses.${tripId}`, latest);
+            }
+          } catch (err) {
+            patchState(store, {
+              summary: previous,
+              error: err instanceof Error ? err.message : 'Failed to undo settlement',
             });
           }
         },

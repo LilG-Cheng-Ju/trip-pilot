@@ -20,6 +20,10 @@ _EXCLUDED_GPT_OPENAPI_PREFIXES: tuple[str, ...] = (
     "/api/v1/tokens",
     "/api/v1/public",
     "/api/v1/trips/{trip_id}/shares",
+    "/api/v1/trips/{trip_id}/members",
+    "/api/v1/members",
+    "/api/v1/trips/{trip_id}/settlements",
+    "/api/v1/settlements",
 )
 _HTTP_METHODS = frozenset({"get", "post", "patch", "put", "delete"})
 _SCHEMA_REF_PREFIX = "#/components/schemas/"
@@ -158,14 +162,14 @@ Headers:
 - `Content-Type: application/json`
 - `Accept: application/json, text/event-stream`
 
-Available MCP tools (34 total):
+Available MCP tools (39 total):
 - Trips & Days: `list_trips`, `get_trip`, `create_trip`, `update_trip`, `delete_trip`, `append_day`, `update_day_title` (`title`, `notes`), `delete_trip_day`
 - Day Options & Routes (Plan A/B): `create_day_option`, `clone_day_option`, `rename_day_option`, `delete_day_option`, `set_active_option`, `recalculate_option_route`
 - Itinerary Items: `add_itinerary_item` (`type`), `add_item_by_date` (`type`), `update_itinerary_item` (flat fields), `delete_itinerary_item`, `select_choice_item`, `reorder_itinerary_items`, `move_itinerary_item` (`target_option_id` or `target_date`)
 - Share Links: `list_trip_shares`, `create_trip_share`, `revoke_trip_share`
 - Places, Airports & Cloud Links: `search_places` (`query`, `lang`, `limit`), `resolve_google_maps_url`, `search_airports` (`query`, `limit`), `resolve_link_title`
-- Expenses & FX: `list_expenses`, `add_expense` (omit `exchange_rate` to auto-fetch live FX), `update_expense`, `delete_expense`, `get_fx_rate`
-- Dashboard: `get_travel_stats` (supports `year` and `scope`: `all` | `domestic` | `international`)
+- Expenses, Companions & FX: `list_expenses`, `add_expense` (omit `exchange_rate` for live FX; optional `paid_by_member_id`, `split_type`, `splits`), `update_expense`, `delete_expense`, `add_trip_member`, `update_trip_member`, `delete_trip_member`, `add_trip_settlement`, `delete_trip_settlement`, `get_fx_rate`
+- Dashboard: `get_travel_stats` (supports `year` and `scope`: `all` | `domestic` | `international`; counts only your own `"Me"` share from split expenses)
 
 ## 3. Option B — ChatGPT Custom GPT Actions / REST API (OpenAPI)
 Base URL: `{base}/api/v1`
@@ -196,4 +200,5 @@ Key endpoints:
 3. Attach cloud tickets/PDFs in `details.attachments` as `[{{"name": "Ticket.pdf", "url": "https://drive.google.com/..."}}]`. They automatically appear on cards and in the Trip Brief vault.
 4. For `FLIGHT` items, include `details.origin_iata`, `details.dest_iata`, `details.flight_number`, and `details.booking_ref` — Tripilot auto-computes flight distance and pins destination/origin airports.
 5. Set a concise Day Theme on each `TripDay` via `update_day_title`, and place `STAY` items on check-in days so Trip Brief automatically computes stay spans and hotel changes.
+6. For shared trips, call `list_expenses` first to get existing `members` (each has `id` and `is_default_self`), or call `add_trip_member` to add companions before passing `paid_by_member_id`, `split_type` (`PERSONAL` | `EQUAL` | `EXACT`), and `splits` (`[{{"member_id": "...", "amount_original": 50}}]`) to `add_expense` / `update_expense`.
 """

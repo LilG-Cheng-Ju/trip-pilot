@@ -44,6 +44,14 @@ class ExpenseCategory(StrEnum):
     OTHER = "OTHER"
 
 
+class ExpenseSplitType(StrEnum):
+    """Expense participant split allocation strategy."""
+
+    PERSONAL = "PERSONAL"
+    EQUAL = "EQUAL"
+    EXACT = "EXACT"
+
+
 class UserRole(StrEnum):
     """Account access role controlling invite gate and admin console privileges."""
 

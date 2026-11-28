@@ -135,10 +135,15 @@ async def test_remote_mcp_lifecycle_and_tool_calls(
         "add_expense",
         "update_expense",
         "delete_expense",
+        "add_trip_member",
+        "update_trip_member",
+        "delete_trip_member",
+        "add_trip_settlement",
+        "delete_trip_settlement",
         "get_fx_rate",
         "get_travel_stats",
     }
-    assert len(expected) == 34
+    assert len(expected) == 39
     assert expected <= tool_names
 
     fx = await api_client.post(
@@ -470,7 +475,7 @@ async def test_mcp_auto_fx_expense_flat_patches_and_schema_parity(
     )
     assert tools_res.status_code == 200
     tools_by_name = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
-    assert len(tools_by_name) == 34
+    assert len(tools_by_name) == 39
     add_props = tools_by_name["add_itinerary_item"]["inputSchema"]["properties"]
     assert "type" in add_props
     assert "item_type" not in add_props

@@ -21,7 +21,7 @@ import {
 } from '../../core/fx/fx-rate-resolver.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ExpenseCategory, ItineraryItem } from '../../core/models/tripilot.models';
+import { ExpenseCategory, ItineraryItem, TripMember } from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
 import {
   EXPENSE_CATEGORIES,
@@ -32,12 +32,21 @@ import {
 import { AppModalComponent } from '../../shared/modal.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
 import { ExpenseStore } from '../../state/expense.store';
+import { ExpenseSplitDraft } from './expense-split-draft';
+import { ExpenseSplitEditorComponent } from './expense-split-editor.component';
+import { TripMembersModalComponent } from './trip-members-modal.component';
 
 /** Low-friction modal for logging an expense directly from an itinerary card. */
 @Component({
   selector: 'app-quick-expense-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppModalComponent, AppSelectComponent, TranslatePipe],
+  imports: [
+    AppModalComponent,
+    AppSelectComponent,
+    ExpenseSplitEditorComponent,
+    TripMembersModalComponent,
+    TranslatePipe,
+  ],
   template: `
     <app-modal
       [open]="open()"
@@ -200,6 +209,29 @@ import { ExpenseStore } from '../../state/expense.store';
           </label>
         </div>
 
+        <app-expense-split-editor
+          [members]="members()"
+          [totalOriginal]="amount()"
+          [currency]="currency()"
+          [splitType]="splitDraft.splitType()"
+          [paidByMemberId]="splitDraft.paidByMemberId()"
+          [selectedMemberIds]="splitDraft.selectedMemberIds()"
+          [exactAmounts]="splitDraft.exactAmounts()"
+          [lockedMemberIds]="splitDraft.lockedMemberIds()"
+          [disabled]="submitting()"
+          (splitTypeChange)="splitDraft.setSplitType($event, amount() ?? 0, currency(), members())"
+          (paidByMemberIdChange)="splitDraft.paidByMemberId.set($event)"
+          (participantToggled)="splitDraft.toggleParticipant($event, amount() ?? 0, currency())"
+          (exactAmountChange)="
+            splitDraft.updateExactAmount($event.memberId, $event.amount, amount() ?? 0, currency())
+          "
+          (lockToggled)="splitDraft.toggleLock($event, amount() ?? 0, currency())"
+          (assignRemaining)="splitDraft.assignRemainingToMember($event, amount() ?? 0)"
+          (updateTotalToExactSum)="applyTotalFromSplit($event)"
+          (manageMembers)="openMembersModal()"
+          (requestSharedSetup)="openMembersForShared()"
+        />
+
         <div class="modal-actions">
           <button type="button" class="btn-ghost" (click)="closed.emit()">
             {{ 'common.cancel' | t }}
@@ -207,12 +239,28 @@ import { ExpenseStore } from '../../state/expense.store';
           <button
             type="submit"
             class="btn-primary"
-            [disabled]="submitting() || fetchingRate() || (isForeignCurrency() && exchangeRate() === null)"
+            [disabled]="
+              submitting() ||
+              fetchingRate() ||
+              !splitDraft.isBalanced(amount() ?? 0) ||
+              (isForeignCurrency() && exchangeRate() === null)
+            "
           >
             + {{ 'common.add' | t }}
           </button>
         </div>
       </form>
+
+      <app-trip-members-modal
+        [open]="membersModalOpen()"
+        [members]="members()"
+        [busy]="memberBusy()"
+        [error]="memberError()"
+        (closed)="closeMembersModal()"
+        (addMember)="handleAddMember($event)"
+        (renameMember)="handleRenameMember($event)"
+        (deleteMember)="handleDeleteMember($event)"
+      />
     </app-modal>
   `,
   styles: `
@@ -453,6 +501,17 @@ export class QuickExpenseModalComponent {
   protected readonly category = signal<ExpenseCategory>('FOOD');
   protected readonly paymentMethod = signal('');
   protected readonly notes = signal('');
+  protected readonly splitDraft = new ExpenseSplitDraft();
+  protected readonly membersModalOpen = signal(false);
+  protected readonly pendingSharedMode = signal(false);
+  protected readonly memberBusy = signal(false);
+  protected readonly memberError = signal<string | null>(null);
+
+  protected readonly members = computed<readonly TripMember[]>(() => {
+    const summary = this.expenseStore.summary();
+    return summary?.trip_id === this.tripId() ? (summary.members ?? []) : [];
+  });
+  protected readonly hasCompanions = computed(() => this.members().length > 1);
 
   protected readonly previewHomeAmount = computed<string | null>(() => {
     const amt = this.amount();
@@ -465,11 +524,19 @@ export class QuickExpenseModalComponent {
 
   constructor() {
     effect(() => {
+      const tripMembers = this.members();
+      untracked(() => this.splitDraft.syncMembers(tripMembers));
+    });
+    effect(() => {
       if (!this.open()) {
         return;
       }
       const stop = this.item();
+      const id = this.tripId();
       untracked(() => {
+        if (id && this.expenseStore.summary()?.trip_id !== id) {
+          void this.expenseStore.loadExpenses(id);
+        }
         this.title.set(stop ? stop.title : '');
         this.amountText.set('');
         this.currency.set((this.defaultCurrency() || 'JPY').toUpperCase());
@@ -477,16 +544,91 @@ export class QuickExpenseModalComponent {
         this.paymentMethod.set('');
         this.notes.set('');
         this.rateError.set(false);
+        this.splitDraft.reset(this.members(), 0, this.currency());
         void this.resolveRate();
       });
     });
+  }
+
+  protected applyTotalFromSplit(sum: number): void {
+    const rounded = Math.round(sum * 100) / 100;
+    this.amountText.set(String(rounded));
+    this.splitDraft.onTotalOrCurrencyChange(rounded, this.currency());
+  }
+
+  protected openMembersModal(): void {
+    this.pendingSharedMode.set(false);
+    this.memberError.set(null);
+    this.membersModalOpen.set(true);
+  }
+
+  protected openMembersForShared(): void {
+    this.pendingSharedMode.set(true);
+    this.memberError.set(null);
+    this.membersModalOpen.set(true);
+  }
+
+  protected closeMembersModal(): void {
+    this.pendingSharedMode.set(false);
+    this.membersModalOpen.set(false);
+  }
+
+  protected async handleAddMember(name: string): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.addMember(this.tripId(), { name });
+      if (this.pendingSharedMode() && this.members().length > 1) {
+        this.splitDraft.setSplitType(
+          'EQUAL',
+          this.amount() ?? 0,
+          this.currency(),
+          this.members(),
+        );
+        this.pendingSharedMode.set(false);
+      }
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to add companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
+  }
+
+  protected async handleRenameMember(ev: { memberId: string; name: string }): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.updateMember(this.tripId(), ev.memberId, { name: ev.name });
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to rename companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
+  }
+
+  protected async handleDeleteMember(memberId: string): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.deleteMember(this.tripId(), memberId);
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to delete companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
   }
 
   protected onAmountInput(event: Event): void {
     if (isIncompleteNumberInput(event)) {
       return;
     }
-    this.amountText.set(readInputValue(event));
+    const nextText = readInputValue(event);
+    this.amountText.set(nextText);
+    const num = Number(nextText);
+    this.splitDraft.onTotalOrCurrencyChange(
+      Number.isFinite(num) && num > 0 ? num : 0,
+      this.currency(),
+    );
   }
 
   protected onRateInput(event: Event): void {
@@ -499,6 +641,7 @@ export class QuickExpenseModalComponent {
 
   protected onCurrencyChange(code: string): void {
     this.currency.set(code);
+    this.splitDraft.onTotalOrCurrencyChange(this.amount() ?? 0, code);
     const upper = code.trim().toUpperCase();
     if (upper.length === ISO_CURRENCY_CODE_LENGTH) {
       void this.resolveRate(upper);
@@ -549,10 +692,18 @@ export class QuickExpenseModalComponent {
     if (!title || !amount || amount <= 0) {
       return;
     }
+    if (!this.splitDraft.isBalanced(amount)) {
+      return;
+    }
     if (rate === null || rate <= 0) {
       this.rateError.set(true);
       return;
     }
+    const splitPayload = this.splitDraft.buildPayload(
+      amount,
+      upperCurrency,
+      this.hasCompanions(),
+    );
     this.submitting.set(true);
     try {
       await this.expenseStore.addExpense(this.tripId(), {
@@ -565,6 +716,7 @@ export class QuickExpenseModalComponent {
         exchange_rate: rate,
         payment_method: this.paymentMethod().trim() || null,
         notes: this.notes().trim() || null,
+        ...splitPayload,
       });
       if (upperCurrency !== home) {
         this.fxResolver.cacheRate(upperCurrency, home, rate);

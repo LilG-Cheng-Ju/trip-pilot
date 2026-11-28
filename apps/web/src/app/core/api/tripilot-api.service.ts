@@ -12,6 +12,8 @@ import {
   DayOption,
   ExpenseCategory,
   ExpenseItem,
+  ExpenseSplitInput,
+  ExpenseSplitType,
   FxRateResponse,
   InviteCodeItem,
   ItemType,
@@ -24,6 +26,8 @@ import {
   TripDay,
   TripDetail,
   TripExpensesSummary,
+  TripMember,
+  TripSettlement,
   TripShare,
   TripStatus,
   TripSummary,
@@ -77,9 +81,30 @@ export interface CreateExpensePayload {
   paid_at?: string | null;
   payment_method?: string | null;
   notes?: string | null;
+  paid_by_member_id?: string | null;
+  split_type?: ExpenseSplitType;
+  splits?: ExpenseSplitInput[] | null;
 }
 
 export type UpdateExpensePayload = Partial<CreateExpensePayload>;
+
+export interface CreateTripMemberPayload {
+  name: string;
+  avatar_color?: string | null;
+}
+
+export interface UpdateTripMemberPayload {
+  name?: string | null;
+  avatar_color?: string | null;
+}
+
+export interface CreateTripSettlementPayload {
+  from_member_id: string;
+  to_member_id: string;
+  amount_home: number;
+  settled_at?: string | null;
+  notes?: string | null;
+}
 
 /** Typed HTTP client for all Tripilot v1 REST endpoints. */
 @Injectable({ providedIn: 'root' })
@@ -305,6 +330,39 @@ export class TripilotApiService {
   deleteExpense(expenseId: string): Promise<void> {
     return firstValueFrom(
       this.http.delete<void>(`${this.baseUrl}/expenses/${expenseId}`),
+    );
+  }
+
+  createTripMember(tripId: string, payload: CreateTripMemberPayload): Promise<TripMember> {
+    return firstValueFrom(
+      this.http.post<TripMember>(`${this.baseUrl}/trips/${tripId}/members`, payload),
+    );
+  }
+
+  updateTripMember(memberId: string, payload: UpdateTripMemberPayload): Promise<TripMember> {
+    return firstValueFrom(
+      this.http.patch<TripMember>(`${this.baseUrl}/members/${memberId}`, payload),
+    );
+  }
+
+  deleteTripMember(memberId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.baseUrl}/members/${memberId}`),
+    );
+  }
+
+  createTripSettlement(
+    tripId: string,
+    payload: CreateTripSettlementPayload,
+  ): Promise<TripSettlement> {
+    return firstValueFrom(
+      this.http.post<TripSettlement>(`${this.baseUrl}/trips/${tripId}/settlements`, payload),
+    );
+  }
+
+  deleteTripSettlement(settlementId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.baseUrl}/settlements/${settlementId}`),
     );
   }
 

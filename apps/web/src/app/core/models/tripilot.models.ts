@@ -191,6 +191,42 @@ export interface PublicTrip {
   days: TripDay[];
 }
 
+export type ExpenseSplitType = 'PERSONAL' | 'EQUAL' | 'EXACT';
+
+export interface TripMember {
+  id: string;
+  trip_id: string;
+  name: string;
+  is_default_self: boolean;
+  avatar_color: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface ExpenseSplitLine {
+  id: string;
+  member_id: string;
+  amount_original: string;
+  amount_home: string;
+  is_settled: boolean;
+}
+
+export interface ExpenseSplitInput {
+  member_id: string;
+  amount_original?: number;
+}
+
+export interface TripSettlement {
+  id: string;
+  trip_id: string;
+  from_member_id: string;
+  to_member_id: string;
+  amount_home: string;
+  currency_home: string;
+  settled_at: string;
+  notes: string | null;
+}
+
 export interface ExpenseItem {
   id: string;
   trip_id: string;
@@ -206,14 +242,20 @@ export interface ExpenseItem {
   paid_at: string;
   payment_method: string | null;
   notes: string | null;
+  paid_by_member_id?: string | null;
+  split_type?: ExpenseSplitType;
+  splits?: ExpenseSplitLine[];
 }
 
 export interface TripExpensesSummary {
   trip_id: string;
   home_currency: string;
   total_home_amount: string;
+  my_home_amount?: string;
   by_category: Record<string, string>;
   items: ExpenseItem[];
+  members?: TripMember[];
+  settlements?: TripSettlement[];
 }
 
 export type StatsScope = 'all' | 'domestic' | 'international';

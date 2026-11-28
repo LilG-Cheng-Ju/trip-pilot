@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   OnDestroy,
   OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -20,7 +22,7 @@ import {
 } from '../../core/fx/fx-rate-resolver.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ExpenseCategory, ExpenseItem, TripDay } from '../../core/models/tripilot.models';
+import { ExpenseCategory, ExpenseItem, TripDay, TripMember } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
 import {
@@ -42,7 +44,17 @@ import { TripSubnavComponent } from '../../shared/trip-subnav.component';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
 import { ItineraryStore } from '../../state/itinerary.store';
+import { ExpenseCompanionsCardComponent } from './expense-companions-card.component';
 import { ExpenseEditModalComponent } from './expense-edit-modal.component';
+import { ExpenseSplitDraft } from './expense-split-draft';
+import { ExpenseSplitEditorComponent } from './expense-split-editor.component';
+import {
+  computeMemberLedgerStats,
+  computeMinimumCashFlowTransfers,
+  formatSettlementCopyText,
+  SettlementTransfer,
+} from './expense-split.utils';
+import { TripMembersModalComponent } from './trip-members-modal.component';
 
 /** Low-friction per-trip expense ledger with instant currency conversion. */
 @Component({
@@ -52,7 +64,10 @@ import { ExpenseEditModalComponent } from './expense-edit-modal.component';
     TranslatePipe,
     AppConfirmModalComponent,
     AppSelectComponent,
+    ExpenseCompanionsCardComponent,
     ExpenseEditModalComponent,
+    ExpenseSplitEditorComponent,
+    TripMembersModalComponent,
     TripSubnavComponent,
   ],
   templateUrl: './expenses-page.component.html',
@@ -83,6 +98,11 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   protected readonly pendingDeleteExpense = signal<{ id: string; title: string } | null>(null);
   protected readonly deletingExpense = signal(false);
   protected readonly editingExpense = signal<ExpenseItem | null>(null);
+  protected readonly membersModalOpen = signal(false);
+  protected readonly pendingSharedMode = signal(false);
+  protected readonly memberBusy = signal(false);
+  protected readonly memberError = signal<string | null>(null);
+  protected readonly splitDraft = new ExpenseSplitDraft();
   protected readonly categories = EXPENSE_CATEGORIES;
   protected readonly categoryColors = EXPENSE_CATEGORY_COLORS;
   protected readonly categoryKey = expenseCategoryKey;
@@ -173,6 +193,46 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
       }),
     })),
   ]);
+
+  protected readonly members = computed<readonly TripMember[]>(
+    () => this.expenseStore.summary()?.members ?? [],
+  );
+
+  protected readonly hasCompanions = computed(() => this.members().length > 1);
+
+  protected readonly memberById = computed(() => {
+    const map = new Map<string, TripMember>();
+    for (const m of this.members()) {
+      map.set(m.id, m);
+    }
+    return map;
+  });
+
+  protected readonly memberStats = computed(() => {
+    const summary = this.expenseStore.summary();
+    return computeMemberLedgerStats(
+      this.members(),
+      summary?.items ?? [],
+      summary?.settlements ?? [],
+    );
+  });
+
+  protected readonly settlementTransfers = computed(() =>
+    computeMinimumCashFlowTransfers(this.memberStats()),
+  );
+
+  protected readonly filteredMemberName = computed(() => {
+    const memberId = this.expenseStore.selectedMemberId();
+    if (!memberId) return null;
+    return this.memberById().get(memberId)?.name ?? null;
+  });
+
+  constructor() {
+    effect(() => {
+      const tripMembers = this.members();
+      untracked(() => this.splitDraft.syncMembers(tripMembers));
+    });
+  }
 
   protected readonly originalCurrencyTotals = computed(() => {
     const summary = this.expenseStore.summary();
@@ -289,6 +349,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
       this.feedbackTimer = null;
     }
     this.expenseStore.setItemFilter(null);
+    this.expenseStore.setMemberFilter(null);
   }
 
   protected setMobileTab(tab: MobileExpenseTab): void {
@@ -326,7 +387,13 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     if (isIncompleteNumberInput(event)) {
       return;
     }
-    this.amountText.set(readInputValue(event));
+    const nextText = readInputValue(event);
+    this.amountText.set(nextText);
+    const num = Number(nextText);
+    this.splitDraft.onTotalOrCurrencyChange(
+      Number.isFinite(num) && num > 0 ? num : 0,
+      this.currency(),
+    );
   }
 
   protected onRateInput(event: Event): void {
@@ -339,9 +406,113 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
   protected onCurrencyChange(code: string): void {
     this.currency.set(code);
+    this.splitDraft.onTotalOrCurrencyChange(this.amount() ?? 0, code);
     const upper = code.trim().toUpperCase();
     if (upper.length === ISO_CURRENCY_CODE_LENGTH) {
       void this.resolveQuickRate(upper);
+    }
+  }
+
+  protected applyTotalFromSplit(sum: number): void {
+    const rounded = Math.round(sum * 100) / 100;
+    this.amountText.set(String(rounded));
+    this.splitDraft.onTotalOrCurrencyChange(rounded, this.currency());
+  }
+
+  protected openMembersModal(): void {
+    this.pendingSharedMode.set(false);
+    this.memberError.set(null);
+    this.membersModalOpen.set(true);
+  }
+
+  protected openMembersForShared(): void {
+    this.pendingSharedMode.set(true);
+    this.memberError.set(null);
+    this.membersModalOpen.set(true);
+  }
+
+  protected closeMembersModal(): void {
+    this.pendingSharedMode.set(false);
+    this.membersModalOpen.set(false);
+  }
+
+  protected async handleAddMember(name: string): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.addMember(this.tripId(), { name });
+      if (this.pendingSharedMode() && this.members().length > 1) {
+        this.splitDraft.setSplitType(
+          'EQUAL',
+          this.amount() ?? 0,
+          this.currency(),
+          this.members(),
+        );
+        this.pendingSharedMode.set(false);
+      }
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to add companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
+  }
+
+  protected async handleRenameMember(ev: { memberId: string; name: string }): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.updateMember(this.tripId(), ev.memberId, { name: ev.name });
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to rename companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
+  }
+
+  protected async handleDeleteMember(memberId: string): Promise<void> {
+    this.memberBusy.set(true);
+    this.memberError.set(null);
+    try {
+      await this.expenseStore.deleteMember(this.tripId(), memberId);
+    } catch (err) {
+      this.memberError.set(err instanceof Error ? err.message : 'Failed to delete companion');
+    } finally {
+      this.memberBusy.set(false);
+    }
+  }
+
+  protected toggleMemberFilter(memberId: string): void {
+    this.expenseStore.setMemberFilter(
+      this.expenseStore.selectedMemberId() === memberId ? null : memberId,
+    );
+  }
+
+  protected async handleMarkSettled(transfer: SettlementTransfer): Promise<void> {
+    await this.expenseStore.addSettlement(this.tripId(), {
+      from_member_id: transfer.from.id,
+      to_member_id: transfer.to.id,
+      amount_home: transfer.amountHome,
+    });
+  }
+
+  protected async handleUndoSettlement(settlementId: string): Promise<void> {
+    await this.expenseStore.deleteSettlement(this.tripId(), settlementId);
+  }
+
+  protected copySettlementSummary(): void {
+    const text = formatSettlementCopyText(
+      this.itineraryStore.trip()?.title ?? '',
+      this.homeCurrency(),
+      this.settlementTransfers(),
+      {
+        heading: this.i18n.t('expenses.companions.title'),
+        settledAll: this.i18n.t('expenses.settlement.allSettled'),
+        arrowText: this.i18n.t('expenses.settlement.copyArrow'),
+      },
+      (amt, cur) => formatCurrencyAmount(amt, cur),
+    );
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
     }
   }
 
@@ -392,6 +563,9 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     if (!title || !amount || amount <= 0) {
       return;
     }
+    if (!this.splitDraft.isBalanced(amount)) {
+      return;
+    }
     if (rate === null || rate <= 0) {
       this.quickRateError.set(true);
       return;
@@ -405,6 +579,11 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
       filteredItemId && (!chosenDayId || !itemDayId || chosenDayId === itemDayId)
         ? filteredItemId
         : null;
+    const splitPayload = this.splitDraft.buildPayload(
+      amount,
+      upperCurrency,
+      this.hasCompanions(),
+    );
 
     this.submitting.set(true);
     try {
@@ -418,6 +597,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
         exchange_rate: rate,
         payment_method: this.paymentMethod().trim() || null,
         notes: this.notes().trim() || null,
+        ...splitPayload,
       });
       if (!this.expenseStore.error()) {
         if (upperCurrency !== home) {
@@ -426,6 +606,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
         this.title.set('');
         this.amountText.set('');
         this.notes.set('');
+        this.splitDraft.reset(this.members(), 0, upperCurrency);
         this.justAddedFeedback.set(true);
         if (this.feedbackTimer) {
           clearTimeout(this.feedbackTimer);

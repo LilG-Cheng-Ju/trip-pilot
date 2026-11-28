@@ -6,7 +6,83 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.constants import ISO_CURRENCY_CODE_LENGTH, MAX_NOTES_LENGTH
-from app.models.enums import ExpenseCategory
+from app.models.enums import ExpenseCategory, ExpenseSplitType
+
+
+class TripMemberCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    avatar_color: str | None = Field(default=None, max_length=16)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Member name cannot be blank")
+        return cleaned
+
+
+class TripMemberUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    avatar_color: str | None = Field(default=None, max_length=16)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_optional_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Member name cannot be blank")
+        return cleaned
+
+
+class TripMemberResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    trip_id: str
+    name: str
+    is_default_self: bool
+    avatar_color: str
+    sort_order: int
+    created_at: datetime
+
+
+class ExpenseSplitInput(BaseModel):
+    member_id: str
+    amount_original: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
+
+
+class ExpenseSplitResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    member_id: str
+    amount_original: Decimal
+    amount_home: Decimal
+    is_settled: bool
+
+
+class TripSettlementCreate(BaseModel):
+    from_member_id: str
+    to_member_id: str
+    amount_home: Decimal = Field(gt=Decimal("0"))
+    settled_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+
+
+class TripSettlementResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    trip_id: str
+    from_member_id: str
+    to_member_id: str
+    amount_home: Decimal
+    currency_home: str
+    settled_at: datetime
+    notes: str | None
 
 
 class ExpenseCreate(BaseModel):
@@ -23,6 +99,9 @@ class ExpenseCreate(BaseModel):
     paid_at: datetime | None = None
     payment_method: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+    paid_by_member_id: str | None = None
+    split_type: ExpenseSplitType = ExpenseSplitType.PERSONAL
+    splits: list[ExpenseSplitInput] | None = None
 
     @field_validator("currency_original")
     @classmethod
@@ -46,6 +125,9 @@ class ExpenseUpdate(BaseModel):
     paid_at: datetime | None = None
     payment_method: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+    paid_by_member_id: str | None = None
+    split_type: ExpenseSplitType | None = None
+    splits: list[ExpenseSplitInput] | None = None
 
     @field_validator("currency_original")
     @classmethod
@@ -70,11 +152,17 @@ class ExpenseResponse(BaseModel):
     paid_at: datetime
     payment_method: str | None
     notes: str | None
+    paid_by_member_id: str | None = None
+    split_type: ExpenseSplitType = ExpenseSplitType.PERSONAL
+    splits: list[ExpenseSplitResponse] = Field(default_factory=list)
 
 
 class TripExpensesSummaryResponse(BaseModel):
     trip_id: str
     home_currency: str
     total_home_amount: Decimal
+    my_home_amount: Decimal = Decimal("0.00")
     by_category: dict[str, Decimal]
     items: list[ExpenseResponse]
+    members: list[TripMemberResponse] = Field(default_factory=list)
+    settlements: list[TripSettlementResponse] = Field(default_factory=list)
