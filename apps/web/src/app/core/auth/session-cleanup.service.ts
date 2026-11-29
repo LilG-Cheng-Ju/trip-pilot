@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { OfflineCacheService } from '../cache/offline-cache.service';
+import { AnnouncementStore } from '../../state/announcement.store';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
 import { ItineraryStore } from '../../state/itinerary.store';
@@ -14,6 +15,7 @@ import { AuthSessionService } from './auth-session.service';
 export class SessionCleanupService {
   private readonly session = inject(AuthSessionService);
   private readonly offlineCache = inject(OfflineCacheService);
+  private readonly announcementStore = inject(AnnouncementStore);
   private readonly authStore = inject(AuthStore);
   private readonly tripStore = inject(TripStore);
   private readonly itineraryStore = inject(ItineraryStore);
@@ -24,6 +26,7 @@ export class SessionCleanupService {
   async signOutAndRedirect(): Promise<void> {
     await this.session.signOut();
     this.offlineCache.clearAll();
+    this.announcementStore.reset();
     this.authStore.reset();
     this.tripStore.reset();
     this.itineraryStore.reset();

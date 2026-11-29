@@ -19,6 +19,7 @@ import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
 import { AdminStore, AdminUserSortField, InviteFilterValue } from '../../state/admin.store';
 import { AuthStore } from '../../state/auth.store';
+import { AdminAnnouncementPanelComponent } from './admin-announcement-panel.component';
 
 interface PendingAdminAction {
   kind: 'suspend' | 'revokeTokens' | 'deleteUser' | 'revokeInvite';
@@ -34,21 +35,53 @@ interface PendingAdminAction {
   selector: 'app-admin-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [AdminStore],
-  imports: [TranslatePipe, AppConfirmModalComponent, AppSelectComponent],
+  imports: [
+    TranslatePipe,
+    AppConfirmModalComponent,
+    AppSelectComponent,
+    AdminAnnouncementPanelComponent,
+  ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h2 class="page-title font-display">{{ 'admin.title' | t }}</h2>
-        <button
-          type="button"
-          class="pill-btn"
-          [disabled]="adminStore.loading()"
-          (click)="adminStore.loadAll()"
-        >
-          <span class="ms-icon sm" aria-hidden="true">refresh</span>
-          <span>{{ 'admin.refresh' | t }}</span>
-        </button>
-      </div>
+      <header class="admin-hero">
+        <div class="hero-top">
+          <div class="hero-title-group">
+            <span class="hero-stamp font-mono">
+              {{ authStore.isOwner() ? 'OWNER CONSOLE' : 'ADMIN CONSOLE' }}
+            </span>
+            <h2 class="hero-title font-display">{{ 'admin.title' | t }}</h2>
+          </div>
+
+          <button
+            type="button"
+            class="hero-refresh-btn"
+            [disabled]="adminStore.loading()"
+            (click)="adminStore.loadAll()"
+          >
+            <span class="ms-icon sm" aria-hidden="true">refresh</span>
+            <span>{{ 'admin.refresh' | t }}</span>
+          </button>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-chip">
+            <span class="kpi-label">{{ 'admin.statTotalUsers' | t }}</span>
+            <strong class="kpi-val font-display tabular-nums">{{ adminStore.totalUsers() }}</strong>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-label">{{ 'admin.statActiveMembers' | t }}</span>
+            <strong class="kpi-val font-display tabular-nums">
+              {{ adminStore.activeMembers() }}
+            </strong>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-label">{{ 'admin.statAvailableInvites' | t }}</span>
+            <strong class="kpi-val accent font-display tabular-nums">
+              {{ adminStore.availableInvites() }}
+            </strong>
+          </div>
+        </div>
+      </header>
 
       @if (adminStore.error(); as err) {
         <div class="error-banner" role="alert">
@@ -63,23 +96,6 @@ interface PendingAdminAction {
           </button>
         </div>
       }
-
-      <div class="kpi-strip">
-        <div class="kpi-chip">
-          <span class="kpi-label">{{ 'admin.statTotalUsers' | t }}</span>
-          <strong class="kpi-val font-mono tabular-nums">{{ adminStore.totalUsers() }}</strong>
-        </div>
-        <div class="kpi-chip">
-          <span class="kpi-label">{{ 'admin.statActiveMembers' | t }}</span>
-          <strong class="kpi-val font-mono tabular-nums">{{ adminStore.activeMembers() }}</strong>
-        </div>
-        <div class="kpi-chip">
-          <span class="kpi-label">{{ 'admin.statAvailableInvites' | t }}</span>
-          <strong class="kpi-val font-mono tabular-nums">
-            {{ adminStore.availableInvites() }}
-          </strong>
-        </div>
-      </div>
 
       <div class="seg-row tab-switch">
         <button
@@ -98,6 +114,17 @@ interface PendingAdminAction {
         >
           {{ 'admin.tabInvites' | t }}
         </button>
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="activeTab() === 'announcement'"
+          (click)="activeTab.set('announcement')"
+        >
+          <span>{{ 'admin.tabAnnouncement' | t }}</span>
+          @if (adminStore.announcement()?.is_active) {
+            <span class="tab-live-dot" aria-hidden="true"></span>
+          }
+        </button>
       </div>
 
       @if (activeTab() === 'users') {
@@ -114,6 +141,7 @@ interface PendingAdminAction {
 
             <app-select
               class="filter-field"
+              [compact]="true"
               [ariaLabel]="'admin.filterAllRoles' | t"
               [options]="roleFilterOptions()"
               [value]="adminStore.roleFilter()"
@@ -122,6 +150,7 @@ interface PendingAdminAction {
 
             <app-select
               class="filter-field"
+              [compact]="true"
               [ariaLabel]="'admin.sortCreated' | t"
               [options]="sortByOptions()"
               [value]="adminStore.sortBy()"
@@ -132,36 +161,46 @@ interface PendingAdminAction {
           <div class="record-list">
             @for (u of adminStore.users(); track u.id) {
               <article class="record-row" [class.inactive-row]="!u.is_active">
-                <div class="record-main">
-                  <div class="record-head">
-                    <strong class="record-title">
-                      {{ u.display_name || u.email || u.id }}
-                    </strong>
-                    @if (isSelf(u)) {
-                      <span class="badge self">{{ 'admin.selfBadge' | t }}</span>
-                    }
-                    @if (!u.is_active) {
-                      <span class="badge alert">{{ 'admin.suspendedBadge' | t }}</span>
-                    }
-                    @if (!canManageUser(u)) {
-                      <span class="badge role">{{ u.role }}</span>
-                    }
-                  </div>
-                  @if (u.email && u.display_name) {
-                    <div class="record-sub">{{ u.email }}</div>
-                  }
-                  <div class="record-meta font-mono tabular-nums">
-                    <span>{{ 'admin.tripsMeta' | t:{ count: u.trip_count } }}</span>
-                    <span>&middot;</span>
-                    <span>{{ 'admin.tokensMeta' | t:{ count: u.active_token_count } }}</span>
-                    <span>&middot;</span>
-                    <span>
-                      @if (u.last_login_at) {
-                        {{ 'admin.lastLogin' | t:{ date: formatShortDate(u.last_login_at) } }}
-                      } @else {
-                        {{ 'admin.neverLoggedIn' | t }}
+                <div class="user-lead">
+                  <span
+                    class="user-avatar"
+                    [class.owner]="u.role === 'OWNER' || isSelf(u)"
+                    aria-hidden="true"
+                  >
+                    {{ userInitial(u) }}
+                  </span>
+
+                  <div class="record-main">
+                    <div class="record-head">
+                      <strong class="record-title">
+                        {{ u.display_name || u.email || u.id }}
+                      </strong>
+                      @if (isSelf(u)) {
+                        <span class="badge self">{{ 'admin.selfBadge' | t }}</span>
                       }
-                    </span>
+                      @if (!u.is_active) {
+                        <span class="badge alert">{{ 'admin.suspendedBadge' | t }}</span>
+                      }
+                      @if (!canManageUser(u)) {
+                        <span class="badge role">{{ u.role }}</span>
+                      }
+                    </div>
+                    @if (u.email && u.display_name) {
+                      <div class="record-sub">{{ u.email }}</div>
+                    }
+                    <div class="record-meta font-mono tabular-nums">
+                      <span>{{ 'admin.tripsMeta' | t:{ count: u.trip_count } }}</span>
+                      <span>&middot;</span>
+                      <span>{{ 'admin.tokensMeta' | t:{ count: u.active_token_count } }}</span>
+                      <span>&middot;</span>
+                      <span>
+                        @if (u.last_login_at) {
+                          {{ 'admin.lastLogin' | t:{ date: formatShortDate(u.last_login_at) } }}
+                        } @else {
+                          {{ 'admin.neverLoggedIn' | t }}
+                        }
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -182,7 +221,7 @@ interface PendingAdminAction {
                     @if (u.is_active) {
                       <button
                         type="button"
-                        class="pill-btn"
+                        class="pill-btn compact-pill"
                         [disabled]="adminStore.mutating()"
                         (click)="promptSuspend(u)"
                       >
@@ -191,7 +230,7 @@ interface PendingAdminAction {
                     } @else {
                       <button
                         type="button"
-                        class="pill-btn primary-tint"
+                        class="pill-btn compact-pill primary-tint"
                         [disabled]="adminStore.mutating()"
                         (click)="adminStore.setUserActive(u.id, true)"
                       >
@@ -202,7 +241,7 @@ interface PendingAdminAction {
                     @if (u.active_token_count > 0) {
                       <button
                         type="button"
-                        class="pill-btn"
+                        class="pill-btn compact-pill"
                         [disabled]="adminStore.mutating()"
                         (click)="promptRevokeTokens(u)"
                       >
@@ -213,7 +252,7 @@ interface PendingAdminAction {
                     @if (authStore.isOwner()) {
                       <button
                         type="button"
-                        class="pill-btn danger"
+                        class="pill-btn compact-pill danger"
                         [disabled]="adminStore.mutating()"
                         (click)="promptDeleteUser(u)"
                       >
@@ -228,7 +267,7 @@ interface PendingAdminAction {
             }
           </div>
         </section>
-      } @else {
+      } @else if (activeTab() === 'invites') {
         <section class="panel">
           <form
             class="invite-gen-form"
@@ -245,16 +284,6 @@ interface PendingAdminAction {
               />
             </div>
 
-            <label class="field note-field">
-              <span>{{ 'admin.inviteNote' | t }}</span>
-              <input
-                type="text"
-                [placeholder]="'admin.inviteNotePlaceholder' | t"
-                [value]="inviteNote()"
-                (input)="inviteNote.set(readInputValue($event))"
-              />
-            </label>
-
             <div class="field compact-field">
               <span>{{ 'admin.inviteExpiry' | t }}</span>
               <app-select
@@ -266,13 +295,25 @@ interface PendingAdminAction {
               />
             </div>
 
-            <button
-              type="submit"
-              class="btn-primary gen-btn"
-              [disabled]="adminStore.mutating()"
-            >
-              {{ 'admin.generateInvites' | t }}
-            </button>
+            <div class="note-submit-row">
+              <label class="field note-field">
+                <span>{{ 'admin.inviteNote' | t }}</span>
+                <input
+                  type="text"
+                  [placeholder]="'admin.inviteNotePlaceholder' | t"
+                  [value]="inviteNote()"
+                  (input)="inviteNote.set(readInputValue($event))"
+                />
+              </label>
+
+              <button
+                type="submit"
+                class="btn-primary gen-btn"
+                [disabled]="adminStore.mutating()"
+              >
+                {{ 'admin.generateInvites' | t }}
+              </button>
+            </div>
           </form>
 
           @if (adminStore.lastGeneratedCodes().length > 0) {
@@ -374,6 +415,13 @@ interface PendingAdminAction {
             }
           </div>
         </section>
+      } @else {
+        <app-admin-announcement-panel
+          [announcement]="adminStore.announcement()"
+          [mutating]="adminStore.mutating()"
+          [savedNotice]="adminStore.announcementSaved()"
+          (saved)="adminStore.saveAnnouncement($event)"
+        />
       }
     </div>
 
@@ -389,36 +437,143 @@ interface PendingAdminAction {
     />
   `,
   styles: `
+    .admin-hero {
+      padding: 16px 18px 14px;
+      margin-bottom: var(--space-4);
+      border-radius: var(--radius-md);
+      background:
+        radial-gradient(circle at 100% 0%, rgba(196, 146, 76, 0.2), transparent 52%),
+        var(--color-primary);
+      color: var(--color-text-on-primary);
+      box-shadow: var(--shadow-card);
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .hero-stamp {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
+      border: 1px solid rgba(196, 146, 76, 0.45);
+      background: rgba(196, 146, 76, 0.16);
+      color: var(--color-accent-light);
+      font-size: 0.66rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: #f8f7f4;
+    }
+
+    .hero-refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 32px;
+      padding: 0 11px;
+      border: 1px solid rgba(248, 247, 244, 0.22);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8f7f4;
+      font: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .hero-refresh-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: var(--color-accent-light);
+    }
+
+    .hero-refresh-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
     .kpi-strip {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-3);
-      margin-bottom: var(--space-4);
+      padding-top: 12px;
+      border-top: 1px solid rgba(248, 247, 244, 0.14);
     }
 
     .kpi-chip {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      padding: 12px 14px;
-      background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
+      gap: 2px;
+      padding: 0 10px;
+      border-left: 1px solid rgba(248, 247, 244, 0.12);
+    }
+
+    .kpi-chip:first-child {
+      padding-left: 0;
+      border-left: 0;
     }
 
     .kpi-label {
-      font-size: 0.74rem;
-      color: var(--color-text-muted);
+      font-size: 0.72rem;
+      color: rgba(248, 247, 244, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .kpi-val {
-      font-size: 1.25rem;
-      color: var(--color-primary);
+      font-size: 1.45rem;
+      font-weight: 600;
+      line-height: 1.1;
+      color: #f8f7f4;
+    }
+
+    .kpi-val.accent {
+      color: var(--color-accent-light);
     }
 
     .tab-switch {
-      max-width: 320px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      max-width: 440px;
       margin-bottom: var(--space-4);
+    }
+
+    .tab-switch .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      padding: 7px 8px;
+    }
+
+    .tab-live-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--item-spot);
     }
 
     .panel {
@@ -429,46 +584,61 @@ interface PendingAdminAction {
       box-shadow: var(--shadow-card);
     }
 
-    .filter-bar,
-    .invite-gen-form {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
+    .filter-bar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-2);
+      align-items: center;
       margin-bottom: var(--space-4);
     }
 
     .search-input {
-      height: 40px;
-      padding: 8px 11px;
-      border: 1px solid var(--color-border);
+      grid-column: 1 / -1;
+      width: 100%;
+      min-width: 0;
+      height: 36px;
+      padding: 6px 11px;
+      border: 1px solid var(--color-input-border);
       border-radius: var(--radius-sm);
       background-color: var(--color-bg);
       color: var(--color-text-primary);
       font: inherit;
       font-size: 0.84rem;
-      flex: 1 1 220px;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
 
     .filter-field {
-      width: auto;
-      min-width: 136px;
+      width: 100%;
+      min-width: 0;
     }
 
-    .compact-select-field {
-      width: 82px;
+    .invite-gen-form {
+      display: grid;
+      grid-template-columns: 88px minmax(0, 1fr);
+      gap: var(--space-2);
+      align-items: end;
+      margin-bottom: var(--space-3);
     }
 
+    .note-submit-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-2);
+      align-items: end;
+    }
+
+    .compact-field,
+    .note-field,
+    .compact-select-field,
     .expiry-select-field {
-      width: 132px;
-    }
-
-    .compact-field {
-      flex: 0 0 auto;
-    }
-
-    .note-field {
-      flex: 1 1 200px;
+      width: 100%;
+      min-width: 0;
     }
 
     .note-field input {
@@ -477,6 +647,7 @@ interface PendingAdminAction {
 
     .gen-btn {
       height: 40px;
+      white-space: nowrap;
     }
 
     .fresh-batch {
@@ -501,9 +672,22 @@ interface PendingAdminAction {
 
     .status-pills {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
       gap: 6px;
       margin-bottom: var(--space-3);
+      padding-bottom: 2px;
+    }
+
+    .status-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .status-pills .pill-btn {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 0.76rem;
     }
 
     .pill-btn.active-pill,
@@ -526,7 +710,7 @@ interface PendingAdminAction {
       justify-content: space-between;
       gap: 10px 14px;
       padding: 12px 0;
-      border-top: 1px solid var(--color-border);
+      border-top: 1px solid var(--color-border-soft);
     }
 
     .record-row:first-child {
@@ -538,12 +722,41 @@ interface PendingAdminAction {
       opacity: 0.72;
     }
 
+    .user-lead {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      flex: 1 1 250px;
+      min-width: 0;
+    }
+
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      margin-top: 1px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .user-avatar.owner {
+      background: var(--color-primary);
+      color: var(--color-accent-light);
+      box-shadow: inset 0 0 0 1px rgba(196, 146, 76, 0.5);
+    }
+
     .record-main {
       min-width: 0;
-      flex: 1 1 240px;
+      flex: 1 1 0;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
 
     .record-head {
@@ -554,13 +767,13 @@ interface PendingAdminAction {
     }
 
     .record-title {
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       color: var(--color-text-primary);
       word-break: break-word;
     }
 
     .record-sub {
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       color: var(--color-text-secondary);
       word-break: break-all;
     }
@@ -568,8 +781,8 @@ interface PendingAdminAction {
     .record-meta {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      font-size: 0.75rem;
+      gap: 5px;
+      font-size: 0.73rem;
       color: var(--color-text-muted);
     }
 
@@ -578,10 +791,18 @@ interface PendingAdminAction {
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
+      min-width: 0;
     }
 
     .role-field {
-      width: 108px;
+      width: 92px;
+      flex-shrink: 0;
+    }
+
+    .compact-pill {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.76rem;
     }
 
     .badge {
@@ -628,6 +849,31 @@ interface PendingAdminAction {
       font-size: 0.85rem;
       color: var(--color-text-muted);
     }
+
+    @media (max-width: 400px) {
+      .admin-hero {
+        padding: 14px;
+      }
+      .tab-switch .seg-btn {
+        font-size: 0.78rem;
+        padding: 7px 6px;
+      }
+    }
+
+    @media (min-width: 640px) {
+      .filter-bar {
+        grid-template-columns: minmax(0, 1fr) 144px 152px;
+      }
+      .search-input {
+        grid-column: auto;
+      }
+      .invite-gen-form {
+        grid-template-columns: 88px 140px minmax(0, 1fr) auto;
+      }
+      .note-submit-row {
+        display: contents;
+      }
+    }
   `,
 })
 export class AdminPageComponent implements OnInit {
@@ -636,7 +882,7 @@ export class AdminPageComponent implements OnInit {
   protected readonly i18n = inject(I18nService);
   protected readonly readInputValue = readInputValue;
 
-  protected readonly activeTab = signal<'users' | 'invites'>('users');
+  protected readonly activeTab = signal<'users' | 'invites' | 'announcement'>('users');
   protected readonly inviteCount = signal(3);
   protected readonly inviteNote = signal('');
   protected readonly inviteExpiryDays = signal('');
@@ -704,6 +950,11 @@ export class AdminPageComponent implements OnInit {
 
   protected isSelf(user: AdminUserItem): boolean {
     return this.authStore.profile()?.id === user.id;
+  }
+
+  protected userInitial(user: AdminUserItem): string {
+    const label = user.display_name || user.email || user.id;
+    return label.trim().charAt(0).toUpperCase() || 'T';
   }
 
   protected canManageUser(user: AdminUserItem): boolean {

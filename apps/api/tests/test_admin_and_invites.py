@@ -345,3 +345,101 @@ async def test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete(
         )
     ).json()
     assert after["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_admin_system_announcement_lifecycle_and_rbac(
+    prod_ctx: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> None:
+    client, _ = prod_ctx
+    owner_hdrs = {"Authorization": "Bearer owner-tok"}
+    friend_hdrs = {"Authorization": "Bearer friend-tok"}
+
+    # Initially /me has no announcement, and non-admins get 403 on admin routes.
+    me_initial = await client.get("/api/v1/me", headers=friend_hdrs)
+    assert me_initial.status_code == 200
+    assert me_initial.json()["system_announcement"] is None
+    assert (
+        await client.get("/api/v1/admin/announcement", headers=friend_hdrs)
+    ).status_code == 403
+
+    owner_initial = await client.get("/api/v1/admin/announcement", headers=owner_hdrs)
+    assert owner_initial.status_code == 200
+    assert owner_initial.json()["is_active"] is False
+    assert owner_initial.json()["message"] == ""
+
+    # Active announcement cannot have a blank message.
+    bad_publish = await client.put(
+        "/api/v1/admin/announcement",
+        headers=owner_hdrs,
+        json={"is_active": True, "level": "WARNING", "message": "   "},
+    )
+    assert bad_publish.status_code == 422
+
+    # Publishing INFO exposes banner in /me with non-empty revision.
+    pub_info = await client.put(
+        "/api/v1/admin/announcement",
+        headers=owner_hdrs,
+        json={
+            "is_active": True,
+            "level": "INFO",
+            "message": "  Weekend release live!  ",
+        },
+    )
+    assert pub_info.status_code == 200
+    rev1 = pub_info.json()["revision"]
+    assert rev1
+    assert pub_info.json()["message"] == "Weekend release live!"
+
+    me_with_info = (await client.get("/api/v1/me", headers=friend_hdrs)).json()
+    assert me_with_info["system_announcement"]["level"] == "INFO"
+    assert me_with_info["system_announcement"]["message"] == "Weekend release live!"
+    assert me_with_info["system_announcement"]["revision"] == rev1
+
+    # Rebroadcasting identical text rotates revision so dismissed users see it.
+    rebroadcast = await client.put(
+        "/api/v1/admin/announcement",
+        headers=owner_hdrs,
+        json={
+            "is_active": True,
+            "level": "INFO",
+            "message": "Weekend release live!",
+            "rebroadcast": True,
+        },
+    )
+    assert rebroadcast.status_code == 200
+    rev2 = rebroadcast.json()["revision"]
+    assert rev2 != rev1
+
+    # Upgrading to ERROR rotates revision as well.
+    pub_error = await client.put(
+        "/api/v1/admin/announcement",
+        headers=owner_hdrs,
+        json={
+            "is_active": True,
+            "level": "ERROR",
+            "message": "Expenses API hotfix in progress",
+        },
+    )
+    assert pub_error.status_code == 200
+    assert pub_error.json()["revision"] != rev2
+    assert (await client.get("/api/v1/me", headers=friend_hdrs)).json()[
+        "system_announcement"
+    ]["level"] == "ERROR"
+
+    # Turning off removes /me banner while keeping admin draft message intact.
+    turned_off = await client.put(
+        "/api/v1/admin/announcement",
+        headers=owner_hdrs,
+        json={
+            "is_active": False,
+            "level": "ERROR",
+            "message": "Expenses API hotfix in progress",
+        },
+    )
+    assert turned_off.status_code == 200
+    assert turned_off.json()["is_active"] is False
+    assert turned_off.json()["message"] == "Expenses API hotfix in progress"
+    assert (await client.get("/api/v1/me", headers=friend_hdrs)).json()[
+        "system_announcement"
+    ] is None

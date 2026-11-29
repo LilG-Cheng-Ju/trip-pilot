@@ -37,7 +37,9 @@ import {
 import { AppBackendWakeOverlayComponent } from './shared/backend-wake-overlay.component';
 import { MobileBottomNavComponent } from './shared/mobile-bottom-nav.component';
 import { AppReleaseNotesModalComponent } from './shared/release-notes-modal.component';
+import { AppSystemBannerComponent } from './shared/system-banner.component';
 import { AppUpdateToastComponent } from './shared/update-toast.component';
+import { AnnouncementStore } from './state/announcement.store';
 import { AuthStore } from './state/auth.store';
 
 const LAST_SEEN_VERSION_KEY = 'tripilot:last_seen_version';
@@ -67,6 +69,7 @@ function writeLastSeenVersion(version: string): void {
   imports: [
     AppBackendWakeOverlayComponent,
     AppReleaseNotesModalComponent,
+    AppSystemBannerComponent,
     AppUpdateToastComponent,
     CdkConnectedOverlay,
     CdkOverlayOrigin,
@@ -84,6 +87,7 @@ export class App {
   protected readonly i18n = inject(I18nService);
   protected readonly auth = inject(AuthSessionService);
   protected readonly authStore = inject(AuthStore);
+  protected readonly announcementStore = inject(AnnouncementStore);
   protected readonly backendWake = inject(BackendWakeService);
   protected readonly network = inject(NetworkStatusService);
   protected readonly pwaUpdate = inject(PwaUpdateService);

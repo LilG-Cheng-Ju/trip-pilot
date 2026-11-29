@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
+  AdminAnnouncement,
   AdminUserItem,
   InviteCodeItem,
   UserProfile,
@@ -50,6 +51,14 @@ describe('AdminPageComponent', () => {
     status: 'available',
   };
 
+  const defaultAnnouncement: AdminAnnouncement = {
+    is_active: false,
+    level: 'INFO',
+    message: '',
+    revision: '',
+    updated_at: null,
+  };
+
   let apiMock: Record<string, ReturnType<typeof vi.fn>>;
 
   beforeEach(async () => {
@@ -69,6 +78,14 @@ describe('AdminPageComponent', () => {
         ],
       }),
       listAdminInvites: vi.fn().mockResolvedValue([sampleInvite]),
+      getAdminAnnouncement: vi.fn().mockResolvedValue(defaultAnnouncement),
+      updateAdminAnnouncement: vi.fn().mockImplementation(async (payload) => ({
+        is_active: payload.is_active,
+        level: payload.level,
+        message: payload.message,
+        revision: 'rev-new',
+        updated_at: '2026-11-29T07:30:00Z',
+      })),
       updateAdminUser: vi.fn().mockResolvedValue({ ...buddyUser, role: 'FRIEND' }),
       createAdminInvites: vi.fn().mockResolvedValue([sampleInvite]),
       revokeAdminUserTokens: vi.fn().mockResolvedValue({ revoked_count: 1 }),
@@ -115,6 +132,45 @@ describe('AdminPageComponent', () => {
       count: 3,
       note: null,
       expires_in_days: null,
+    });
+  });
+
+  it('switches to System Announcement tab, previews tone, and publishes banner', async () => {
+    const i18n = TestBed.inject(I18nService);
+    i18n.setLocale('zh-TW');
+
+    const fixture = TestBed.createComponent(AdminPageComponent);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const tabs = el.querySelectorAll('.tab-switch button.seg-btn');
+    expect(tabs.length).toBe(3);
+    (tabs[2] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const toneButtons = el.querySelectorAll('.tone-grid button.tone-card');
+    expect(toneButtons.length).toBe(3);
+    (toneButtons[2] as HTMLButtonElement).click();
+
+    const textarea = el.querySelector('textarea.message-textarea') as HTMLTextAreaElement;
+    textarea.value = '花費頁緊急搶修中！';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const preview = el.querySelector('app-system-banner .system-banner');
+    expect(preview?.classList.contains('tone-error')).toBe(true);
+    expect(preview?.textContent).toContain('花費頁緊急搶修中！');
+
+    const publishBtn = el.querySelector('.actions-bar button.btn-primary') as HTMLButtonElement;
+    publishBtn.click();
+    await fixture.whenStable();
+
+    expect(apiMock['updateAdminAnnouncement']).toHaveBeenCalledWith({
+      is_active: true,
+      level: 'ERROR',
+      message: '花費頁緊急搶修中！',
+      rebroadcast: false,
     });
   });
 });

@@ -22,6 +22,7 @@ from app.schemas.auth import (
     UserProfileResponse,
     UserProfileUpdate,
 )
+from app.services.admin_service import get_active_system_announcement
 
 router = APIRouter(tags=["account"])
 
@@ -31,9 +32,12 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
 @router.get("/me", response_model=UserProfileResponse)
-async def get_me(auth_ctx: CurrentAuth) -> UserProfileResponse:
-    """Return the authenticated user's profile."""
-    return UserProfileResponse.model_validate(auth_ctx.user)
+async def get_me(auth_ctx: CurrentAuth, db: DbSession) -> UserProfileResponse:
+    """Return the authenticated user's profile and active system announcement."""
+    announcement = await get_active_system_announcement(db)
+    return UserProfileResponse.model_validate(auth_ctx.user).model_copy(
+        update={"system_announcement": announcement}
+    )
 
 
 @router.patch("/me", response_model=UserProfileResponse)
@@ -48,7 +52,10 @@ async def update_me(
         setattr(user, field, value)
     await db.commit()
     await db.refresh(user)
-    return UserProfileResponse.model_validate(user)
+    announcement = await get_active_system_announcement(db)
+    return UserProfileResponse.model_validate(user).model_copy(
+        update={"system_announcement": announcement}
+    )
 
 
 @router.get("/tokens", response_model=list[ApiTokenResponse])

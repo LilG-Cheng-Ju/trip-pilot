@@ -185,6 +185,14 @@
     </header>
   }
 
+  @if (!hideAppChrome() && announcementStore.visibleAnnouncement(); as banner) {
+    <app-system-banner
+      [announcement]="banner"
+      [dismissLabel]="'banner.dismissAria' | t"
+      (dismissed)="announcementStore.dismissCurrent()"
+    />
+  }
+
   @if (!network.isOnline()) {
     <div class="offline-bar" role="status" aria-live="polite">
       <span class="ms-icon sm" aria-hidden="true">cloud_off</span>

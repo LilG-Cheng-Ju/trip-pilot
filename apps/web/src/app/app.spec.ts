@@ -10,10 +10,13 @@ import { UserProfile } from './core/models/tripilot.models';
 import { BackendWakeService } from './core/network/backend-wake.service';
 import { NetworkStatusService } from './core/network/network-status.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
+import { PERMANENT_BANNER_DISMISSED_KEY } from './core/utils/system-banner-dismissal.utils';
+import { AnnouncementStore } from './state/announcement.store';
 import { AuthStore } from './state/auth.store';
 
 describe('App', () => {
   beforeEach(async () => {
+    localStorage.clear();
     const profile: UserProfile = {
       id: 'u-1',
       email: 'billlcj104@gmail.com',
@@ -24,6 +27,7 @@ describe('App', () => {
       home_country_code: 'TW',
       home_currency: 'TWD',
       created_at: '2026-11-25T09:00:00Z',
+      system_announcement: null,
     };
 
     await TestBed.configureTestingModule({
@@ -40,6 +44,7 @@ describe('App', () => {
       ],
     }).compileComponents();
     TestBed.inject(AuthStore).reset();
+    TestBed.inject(AnnouncementStore).reset();
   });
 
   it('should create the app', () => {
@@ -256,5 +261,74 @@ describe('App', () => {
     expect(toast?.textContent).toContain('v0.9.18-beta');
     expect(toast?.textContent).toContain('加入即時新版本提示卡片');
     expect(toast?.textContent).toContain('立即更新');
+  });
+
+  it('should persist dismissal only for INFO banners and keep WARNING/ERROR session-scoped', async () => {
+    const i18n = TestBed.inject(I18nService);
+    const announcementStore = TestBed.inject(AnnouncementStore);
+    i18n.setLocale('zh-TW');
+
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    announcementStore.syncFromServer({
+      level: 'INFO',
+      message: '本週末新增多人分帳功能！',
+      revision: 'rev-info-1',
+      updated_at: '2026-11-29T07:00:00Z',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const infoBanner = compiled.querySelector('app-system-banner .system-banner');
+    expect(infoBanner?.classList.contains('tone-info')).toBe(true);
+    expect(infoBanner?.textContent).toContain('本週末新增多人分帳功能！');
+
+    (compiled.querySelector('app-system-banner .banner-close') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('app-system-banner')).toBeNull();
+    expect(localStorage.getItem(PERMANENT_BANNER_DISMISSED_KEY)).toBe('rev-info-1');
+
+    // Simulate reload: INFO with same revision stays hidden.
+    announcementStore.reset();
+    announcementStore.syncFromServer({
+      level: 'INFO',
+      message: '本週末新增多人分帳功能！',
+      revision: 'rev-info-1',
+      updated_at: '2026-11-29T07:00:00Z',
+    });
+    fixture.detectChanges();
+    expect(compiled.querySelector('app-system-banner')).toBeNull();
+
+    // ERROR banner appears and only dismisses for the current session.
+    announcementStore.syncFromServer({
+      level: 'ERROR',
+      message: '花費頁緊急搶修中',
+      revision: 'rev-err-1',
+      updated_at: '2026-11-29T07:10:00Z',
+    });
+    fixture.detectChanges();
+
+    const errBanner = compiled.querySelector('app-system-banner .system-banner');
+    expect(errBanner?.classList.contains('tone-error')).toBe(true);
+    expect(errBanner?.textContent).toContain('花費頁緊急搶修中');
+
+    (compiled.querySelector('app-system-banner .banner-close') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(compiled.querySelector('app-system-banner')).toBeNull();
+    expect(localStorage.getItem(PERMANENT_BANNER_DISMISSED_KEY)).toBe('rev-info-1');
+
+    // Simulating reload resets session dismissal so unresolved ERROR returns.
+    announcementStore.reset();
+    announcementStore.syncFromServer({
+      level: 'ERROR',
+      message: '花費頁緊急搶修中',
+      revision: 'rev-err-1',
+      updated_at: '2026-11-29T07:10:00Z',
+    });
+    fixture.detectChanges();
+    expect(compiled.querySelector('app-system-banner')?.textContent).toContain('花費頁緊急搶修中');
   });
 });

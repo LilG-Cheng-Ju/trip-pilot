@@ -9,12 +9,15 @@ import {
 
 import { TripilotApiService } from '../core/api/tripilot-api.service';
 import {
+  AdminAnnouncement,
   AdminUserItem,
   InviteCodeItem,
   InviteStatus,
+  UpdateAdminAnnouncementPayload,
   UserRole,
 } from '../core/models/tripilot.models';
 import { extractApiErrorMessage } from '../core/utils/http-error.utils';
+import { AnnouncementStore } from './announcement.store';
 
 export type AdminUserSortField = 'created_at' | 'last_login_at' | 'role';
 export type InviteFilterValue = 'all' | InviteStatus;
@@ -26,6 +29,8 @@ interface AdminState {
   availableInvites: number;
   invites: InviteCodeItem[];
   lastGeneratedCodes: InviteCodeItem[];
+  announcement: AdminAnnouncement | null;
+  announcementSaved: boolean;
   searchQuery: string;
   roleFilter: UserRole | '';
   sortBy: AdminUserSortField;
@@ -42,6 +47,8 @@ const initialState: AdminState = {
   availableInvites: 0,
   invites: [],
   lastGeneratedCodes: [],
+  announcement: null,
+  announcementSaved: false,
   searchQuery: '',
   roleFilter: '',
   sortBy: 'created_at',
@@ -61,53 +68,66 @@ export const AdminStore = signalStore(
       return filter === 'all' ? all : all.filter((item) => item.status === filter);
     }),
   })),
-  withMethods((store, api = inject(TripilotApiService)) => {
-    async function refreshUsers(): Promise<void> {
-      const sortBy = store.sortBy();
-      const res = await api.listAdminUsers({
-        q: store.searchQuery(),
-        role: store.roleFilter(),
-        sort_by: sortBy,
-        order: sortBy === 'role' ? 'asc' : 'desc',
-      });
-      patchState(store, {
-        users: res.items,
-        totalUsers: res.total,
-        activeMembers: res.active_friends_count,
-        availableInvites: res.available_invites_count,
-      });
-    }
+  withMethods(
+    (
+      store,
+      api = inject(TripilotApiService),
+      announcementStore = inject(AnnouncementStore),
+    ) => {
+      async function refreshUsers(): Promise<void> {
+        const sortBy = store.sortBy();
+        const res = await api.listAdminUsers({
+          q: store.searchQuery(),
+          role: store.roleFilter(),
+          sort_by: sortBy,
+          order: sortBy === 'role' ? 'asc' : 'desc',
+        });
+        patchState(store, {
+          users: res.items,
+          totalUsers: res.total,
+          activeMembers: res.active_friends_count,
+          availableInvites: res.available_invites_count,
+        });
+      }
 
-    async function refreshInvites(): Promise<void> {
-      const invites = await api.listAdminInvites();
-      patchState(store, { invites });
-    }
+      async function refreshInvites(): Promise<void> {
+        const invites = await api.listAdminInvites();
+        patchState(store, { invites });
+      }
 
-    return {
-      clearError(): void {
-        patchState(store, { error: null });
-      },
-
-      clearFreshInvites(): void {
-        patchState(store, { lastGeneratedCodes: [] });
-      },
-
-      setInviteFilter(inviteFilter: InviteFilterValue): void {
-        patchState(store, { inviteFilter });
-      },
-
-      async loadAll(): Promise<void> {
-        patchState(store, { loading: true, error: null });
-        try {
-          await Promise.all([refreshUsers(), refreshInvites()]);
-          patchState(store, { loading: false });
-        } catch (err) {
-          patchState(store, {
-            loading: false,
-            error: extractApiErrorMessage(err, 'Failed to load admin console data'),
-          });
+      async function refreshAnnouncement(): Promise<void> {
+        if (typeof api.getAdminAnnouncement !== 'function') {
+          return;
         }
-      },
+        const announcement = await api.getAdminAnnouncement();
+        patchState(store, { announcement });
+      }
+
+      return {
+        clearError(): void {
+          patchState(store, { error: null });
+        },
+
+        clearFreshInvites(): void {
+          patchState(store, { lastGeneratedCodes: [] });
+        },
+
+        setInviteFilter(inviteFilter: InviteFilterValue): void {
+          patchState(store, { inviteFilter });
+        },
+
+        async loadAll(): Promise<void> {
+          patchState(store, { loading: true, error: null });
+          try {
+            await Promise.all([refreshUsers(), refreshInvites(), refreshAnnouncement()]);
+            patchState(store, { loading: false });
+          } catch (err) {
+            patchState(store, {
+              loading: false,
+              error: extractApiErrorMessage(err, 'Failed to load admin console data'),
+            });
+          }
+        },
 
       async loadUsers(): Promise<void> {
         patchState(store, { loading: true, error: null });
@@ -220,6 +240,21 @@ export const AdminStore = signalStore(
         } catch (err) {
           patchState(store, {
             error: extractApiErrorMessage(err, 'Failed to revoke invite code'),
+          });
+        } finally {
+          patchState(store, { mutating: false });
+        }
+      },
+
+      async saveAnnouncement(payload: UpdateAdminAnnouncementPayload): Promise<void> {
+        patchState(store, { mutating: true, error: null, announcementSaved: false });
+        try {
+          const saved = await api.updateAdminAnnouncement(payload);
+          patchState(store, { announcement: saved, announcementSaved: true });
+          announcementStore.syncFromAdmin(saved);
+        } catch (err) {
+          patchState(store, {
+            error: extractApiErrorMessage(err, 'Failed to update system announcement'),
           });
         } finally {
           patchState(store, { mutating: false });

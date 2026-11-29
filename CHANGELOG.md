@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.10.2-beta (2026-11-29) — 全站系統公告橫幅與管理後台優化
+*Site-Wide Broadcast Banner & Admin Polish*
+
+- 管理後台可發佈全站頂部公告橫幅，支援依訊息類型設定關閉記憶
+- 重新設計管理後台版面與手機排版，查詢帳號與篩選邀請碼更順手
+
 ## v0.10.1-beta (2026-11-29) — 修復雲端花費與足跡載入問題
 *Cloud Expense & Logbook Loading Fix*
 

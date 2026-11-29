@@ -3,10 +3,10 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.constants import INVITE_BATCH_MAX_COUNT
-from app.models.enums import UserRole
+from app.models.enums import AnnouncementLevel, UserRole
 
 InviteStatus = Literal["available", "used", "expired", "revoked"]
 
@@ -69,3 +69,42 @@ class AdminUserListResponse(BaseModel):
 class AdminUserUpdate(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
+
+
+class SystemAnnouncementPublic(BaseModel):
+    """Active global announcement banner exposed to authenticated users."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    level: AnnouncementLevel
+    message: str
+    revision: str
+    updated_at: datetime
+
+
+class AdminAnnouncementResponse(BaseModel):
+    """Full Admin Console view of the singleton global announcement state."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    is_active: bool
+    level: AnnouncementLevel
+    message: str
+    revision: str
+    updated_at: datetime | None = None
+
+
+class AdminAnnouncementUpdate(BaseModel):
+    """Create, update, rebroadcast, or deactivate the global broadcast banner."""
+
+    is_active: bool
+    level: AnnouncementLevel = AnnouncementLevel.INFO
+    message: str = Field(default="", max_length=280)
+    rebroadcast: bool = False
+
+    @model_validator(mode="after")
+    def _validate_message(self) -> "AdminAnnouncementUpdate":
+        self.message = self.message.strip()
+        if self.is_active and not self.message:
+            raise ValueError("Announcement message cannot be empty when active")
+        return self

@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { getApiBaseUrl } from '../config/runtime-config';
 import {
+  AdminAnnouncement,
   AdminUserItem,
   AdminUserListResponse,
   AirportEntry,
@@ -31,6 +32,7 @@ import {
   TripShare,
   TripStatus,
   TripSummary,
+  UpdateAdminAnnouncementPayload,
   UserProfile,
   UserRole,
 } from '../models/tripilot.models';
@@ -469,6 +471,20 @@ export class TripilotApiService {
   revokeAdminInvite(inviteId: string): Promise<void> {
     return firstValueFrom(
       this.http.delete<void>(`${this.baseUrl}/admin/invites/${inviteId}`),
+    );
+  }
+
+  getAdminAnnouncement(): Promise<AdminAnnouncement> {
+    return firstValueFrom(
+      this.http.get<AdminAnnouncement>(`${this.baseUrl}/admin/announcement`),
+    );
+  }
+
+  updateAdminAnnouncement(
+    payload: UpdateAdminAnnouncementPayload,
+  ): Promise<AdminAnnouncement> {
+    return firstValueFrom(
+      this.http.put<AdminAnnouncement>(`${this.baseUrl}/admin/announcement`, payload),
     );
   }
 }

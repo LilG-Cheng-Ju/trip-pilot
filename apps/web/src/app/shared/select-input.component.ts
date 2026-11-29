@@ -47,9 +47,11 @@ export interface SelectOption<T = string> {
     :host {
       display: block;
       width: 100%;
+      min-width: 0;
     }
     .select-field {
       width: 100%;
+      min-width: 0;
     }
     .select-field.compact {
       --mat-form-field-container-height: 32px;

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.auth import ALL_SCOPES
 from app.models.enums import UserRole
+from app.schemas.admin import SystemAnnouncementPublic
 
 
 class UserProfileResponse(BaseModel):
@@ -20,6 +21,7 @@ class UserProfileResponse(BaseModel):
     home_country_code: str
     home_currency: str
     created_at: datetime
+    system_announcement: SystemAnnouncementPublic | None = None
 
 
 class UserProfileUpdate(BaseModel):

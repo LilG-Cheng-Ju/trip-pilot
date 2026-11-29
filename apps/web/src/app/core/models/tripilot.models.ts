@@ -1,6 +1,29 @@
 export type TripStatus = 'PLANNING' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
 export type UserRole = 'OWNER' | 'ADMIN' | 'FRIEND' | 'USER';
 export type InviteStatus = 'available' | 'used' | 'expired' | 'revoked';
+export type AnnouncementLevel = 'INFO' | 'WARNING' | 'ERROR';
+
+export interface SystemAnnouncementPublic {
+  level: AnnouncementLevel;
+  message: string;
+  revision: string;
+  updated_at: string;
+}
+
+export interface AdminAnnouncement {
+  is_active: boolean;
+  level: AnnouncementLevel;
+  message: string;
+  revision: string;
+  updated_at: string | null;
+}
+
+export interface UpdateAdminAnnouncementPayload {
+  is_active: boolean;
+  level: AnnouncementLevel;
+  message: string;
+  rebroadcast?: boolean;
+}
 
 export type ItemType =
   | 'FLIGHT'
@@ -29,6 +52,7 @@ export interface UserProfile {
   home_country_code: string;
   home_currency: string;
   created_at: string;
+  system_announcement?: SystemAnnouncementPublic | null;
 }
 
 export interface AdminUserItem {

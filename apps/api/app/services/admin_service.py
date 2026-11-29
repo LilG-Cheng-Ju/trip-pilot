@@ -1,6 +1,7 @@
 """Business logic for invite codes and Admin Console user governance."""
 
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -9,15 +10,29 @@ from sqlalchemy import asc, case, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ApiToken, InviteCode, Trip, TripDay, User, UserRole
+from app.models import (
+    AnnouncementLevel,
+    ApiToken,
+    InviteCode,
+    SystemAnnouncement,
+    Trip,
+    TripDay,
+    User,
+    UserRole,
+)
 from app.schemas.admin import (
+    AdminAnnouncementResponse,
+    AdminAnnouncementUpdate,
     AdminUserItem,
     AdminUserListResponse,
     AdminUserUpdate,
     InviteCodeBatchCreate,
     InviteCodeResponse,
     InviteStatus,
+    SystemAnnouncementPublic,
 )
+
+_GLOBAL_ANNOUNCEMENT_ID = "global"
 
 # Exclude visually ambiguous glyphs (0/O, 1/I) for human sharing.
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -454,3 +469,65 @@ class AdminService:
         if invite.revoked_at is None:
             invite.revoked_at = datetime.now(UTC)
             await self.db.commit()
+
+    async def get_announcement(self) -> AdminAnnouncementResponse:
+        """Return the singleton global broadcast banner config for the Admin Console."""
+        row = await self.db.get(SystemAnnouncement, _GLOBAL_ANNOUNCEMENT_ID)
+        if row is None:
+            return AdminAnnouncementResponse(
+                is_active=False,
+                level=AnnouncementLevel.INFO,
+                message="",
+                revision="",
+                updated_at=None,
+            )
+        return AdminAnnouncementResponse.model_validate(row)
+
+    async def update_announcement(
+        self,
+        *,
+        actor: User,
+        payload: AdminAnnouncementUpdate,
+    ) -> AdminAnnouncementResponse:
+        """Create, update, rebroadcast, or deactivate the global broadcast banner."""
+        row = await self.db.get(SystemAnnouncement, _GLOBAL_ANNOUNCEMENT_ID)
+        now = datetime.now(UTC)
+        if row is None:
+            row = SystemAnnouncement(
+                id=_GLOBAL_ANNOUNCEMENT_ID,
+                is_active=payload.is_active,
+                level=payload.level.value,
+                message=payload.message,
+                revision=str(uuid.uuid4()),
+                updated_by_user_id=actor.id,
+                updated_at=now,
+            )
+            self.db.add(row)
+        else:
+            should_rotate = (
+                payload.rebroadcast
+                or (payload.is_active and not row.is_active)
+                or row.message != payload.message
+                or row.level != payload.level.value
+            )
+            row.is_active = payload.is_active
+            row.level = payload.level.value
+            row.message = payload.message
+            if should_rotate:
+                row.revision = str(uuid.uuid4())
+            row.updated_by_user_id = actor.id
+            row.updated_at = now
+
+        await self.db.commit()
+        await self.db.refresh(row)
+        return AdminAnnouncementResponse.model_validate(row)
+
+
+async def get_active_system_announcement(
+    db: AsyncSession,
+) -> SystemAnnouncementPublic | None:
+    """Fetch the active global banner if enabled and non-empty."""
+    row = await db.get(SystemAnnouncement, _GLOBAL_ANNOUNCEMENT_ID)
+    if row is None or not row.is_active or not row.message.strip():
+        return None
+    return SystemAnnouncementPublic.model_validate(row)

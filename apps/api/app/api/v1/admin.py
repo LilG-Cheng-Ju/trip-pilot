@@ -16,6 +16,8 @@ from app.core.database import get_db
 from app.core.rate_limit import enforce_key_rate_limit
 from app.models.enums import UserRole
 from app.schemas.admin import (
+    AdminAnnouncementResponse,
+    AdminAnnouncementUpdate,
     AdminUserItem,
     AdminUserListResponse,
     AdminUserUpdate,
@@ -24,7 +26,7 @@ from app.schemas.admin import (
     InviteRedeemRequest,
 )
 from app.schemas.auth import UserProfileResponse
-from app.services.admin_service import AdminService
+from app.services.admin_service import AdminService, get_active_system_announcement
 
 router = APIRouter(tags=["admin"])
 
@@ -50,7 +52,10 @@ async def redeem_invite(
     updated_user = await AdminService(db).redeem_invite_code(
         auth_ctx.user, payload.code
     )
-    return UserProfileResponse.model_validate(updated_user)
+    announcement = await get_active_system_announcement(db)
+    return UserProfileResponse.model_validate(updated_user).model_copy(
+        update={"system_announcement": announcement}
+    )
 
 
 @router.get("/admin/users", response_model=AdminUserListResponse)
@@ -153,3 +158,25 @@ async def revoke_admin_invite(
 ) -> None:
     """Revoke an unused invite code."""
     await AdminService(db).revoke_invite_code(invite_id)
+
+
+@router.get("/admin/announcement", response_model=AdminAnnouncementResponse)
+async def get_admin_announcement(
+    _admin: AdminAuth,
+    db: DbSession,
+) -> AdminAnnouncementResponse:
+    """Return the global broadcast banner configuration."""
+    return await AdminService(db).get_announcement()
+
+
+@router.put("/admin/announcement", response_model=AdminAnnouncementResponse)
+async def update_admin_announcement(
+    payload: AdminAnnouncementUpdate,
+    admin_ctx: AdminAuth,
+    db: DbSession,
+) -> AdminAnnouncementResponse:
+    """Publish, update, rebroadcast, or disable the global broadcast banner."""
+    return await AdminService(db).update_announcement(
+        actor=admin_ctx.user,
+        payload=payload,
+    )

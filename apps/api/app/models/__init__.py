@@ -1,6 +1,7 @@
 """Export all ORM models so SQLAlchemy metadata and Alembic discover them."""
 
 from app.models.enums import (
+    AnnouncementLevel,
     ExpenseCategory,
     ExpenseSplitType,
     ItemType,
@@ -8,6 +9,7 @@ from app.models.enums import (
     TripStatus,
     UserRole,
 )
+from app.models.system import SystemAnnouncement
 from app.models.trip import (
     DayOption,
     Expense,
@@ -23,6 +25,7 @@ from app.models.trip import (
 from app.models.user import ApiToken, InviteCode, User
 
 __all__ = [
+    "AnnouncementLevel",
     "ApiToken",
     "DayOption",
     "Expense",
@@ -34,6 +37,7 @@ __all__ = [
     "ItineraryItem",
     "RouteProfile",
     "RouteSegment",
+    "SystemAnnouncement",
     "Trip",
     "TripDay",
     "TripMember",

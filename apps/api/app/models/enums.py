@@ -59,3 +59,11 @@ class UserRole(StrEnum):
     ADMIN = "ADMIN"
     FRIEND = "FRIEND"
     USER = "USER"
+
+
+class AnnouncementLevel(StrEnum):
+    """Severity tone of a global Admin Console broadcast banner."""
+
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
