@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.10.1-beta (2026-11-29) — 修復雲端花費與足跡載入問題
+*Cloud Expense & Logbook Loading Fix*
+
+- 修復雲端服務更新後，進入花費頁與足跡頁無法載入資料的問題
+- 強化雲端資料庫結構自動同步機制，後續版本升級更穩定可靠
+
 ## v0.10.0-beta (2026-11-29) — 旅伴分帳來啦！多人記帳結算一次搞定
 *Group Expense Splitting Is Finally Here!*
 
