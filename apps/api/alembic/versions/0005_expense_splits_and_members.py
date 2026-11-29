@@ -37,7 +37,7 @@ def upgrade() -> None:
                 "avatar_color",
                 sa.String(length=16),
                 nullable=False,
-                server_default="#0d9488",
+                server_default="#c4924c",
             ),
             sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

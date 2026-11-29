@@ -52,11 +52,14 @@ def run_migrations_offline() -> None:
 
 
 def _do_run_migrations(connection: Connection) -> None:
+    if connection.dialect.name == "postgresql":
+        # Serialize concurrent Cloud Run instance startups during migration.
+        connection.execute(text("SELECT pg_advisory_xact_lock(84729105)"))
     schema = _validated_pg_schema()
     if schema and connection.dialect.name == "postgresql":
         # Scope unqualified migration tables and alembic_version to this schema.
         connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
-        connection.execute(text(f'SET search_path TO "{schema}"'))
+        connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
@@ -82,7 +85,8 @@ async def run_async_migrations() -> None:
         poolclass=pool.NullPool,
         connect_args=connect_args,
     )
-    async with connectable.connect() as connection:
+    # begin() commits the outer autobegin txn started by CREATE SCHEMA / advisory lock.
+    async with connectable.begin() as connection:
         await connection.run_sync(_do_run_migrations)
     await connectable.dispose()
 
