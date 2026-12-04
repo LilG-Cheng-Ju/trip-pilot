@@ -12,17 +12,37 @@ export interface TripDeadlineAlert {
   daysLeft: number | null;
 }
 
+function parseStrictIsoUtcMs(iso: string | null | undefined): number | null {
+  if (!iso) {
+    return null;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim().slice(0, 10));
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const ms = Date.UTC(year, month - 1, day);
+  const check = new Date(ms);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return ms;
+}
+
 /** Return signed integer day difference (`dueDate - todayIso`), or null if unparseable. */
 export function diffDaysFromToday(
   dueDateIso: string | null | undefined,
   todayIso: string = formatLocalIsoDate(),
 ): number | null {
-  if (!dueDateIso || dueDateIso.length < 10) {
-    return null;
-  }
-  const dueMs = Date.parse(`${dueDateIso.slice(0, 10)}T00:00:00Z`);
-  const todayMs = Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) {
+  const dueMs = parseStrictIsoUtcMs(dueDateIso);
+  const todayMs = parseStrictIsoUtcMs(todayIso);
+  if (dueMs === null || todayMs === null) {
     return null;
   }
   return Math.round((dueMs - todayMs) / MS_PER_DAY);
@@ -101,7 +121,8 @@ export function extractTripDeadlineAlerts(
       if (item.type !== 'STAY') {
         continue;
       }
-      const deadline = getItemDetailString(item.details, 'free_cancellation_deadline');
+      const rawDeadline = getItemDetailString(item.details, 'free_cancellation_deadline');
+      const deadline = rawDeadline?.trim();
       if (!deadline) {
         continue;
       }
@@ -110,12 +131,12 @@ export function extractTripDeadlineAlerts(
         continue;
       }
       seen.add(dedupKey);
-      const isoMatch = /^(\d{4}-\d{2}-\d{2})/.exec(deadline.trim());
+      const isoMatch = /^(\d{4}-\d{2}-\d{2})/.exec(deadline);
       const isoCandidate = isoMatch ? isoMatch[1] : null;
       alerts.push({
         id: item.id,
         stayTitle: item.title,
-        deadline: deadline.trim(),
+        deadline,
         urgency: classifyDueUrgency(isoCandidate, todayIso),
         daysLeft: diffDaysFromToday(isoCandidate, todayIso),
       });

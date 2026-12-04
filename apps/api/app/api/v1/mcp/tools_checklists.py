@@ -25,7 +25,7 @@ def _parse_due_date(raw: str | None) -> date | None:
     cleaned = raw.strip()
     if not cleaned:
         return None
-    return date.fromisoformat(cleaned[:10])
+    return date.fromisoformat(cleaned)
 
 
 @mcp_server.tool()
@@ -41,29 +41,14 @@ async def list_trip_checklist(trip_id: str) -> str:
 @mcp_server.tool()
 async def add_checklist_items(
     trip_id: str,
-    items: list[dict[str, Any]],
+    items: list[ChecklistItemCreate],
 ) -> str:
-    """Batch-add TODO or PACKING checklist items (deduplicated within group).
-
-    Each object in items accepts: title (required), group ("TODO" | "PACKING",
-    default "TODO"), optional due_date ("YYYY-MM-DD"), and optional notes.
-    """
+    """Batch-add TODO or PACKING checklist items (deduplicated within group)."""
     async with tool_session("trips:write") as ctx:
-        parsed = [
-            ChecklistItemCreate(
-                title=str(raw["title"]),
-                group=ChecklistGroup(str(raw.get("group", "TODO")).upper()),
-                due_date=_parse_due_date(
-                    str(raw["due_date"]) if raw.get("due_date") else None
-                ),
-                notes=str(raw["notes"]) if raw.get("notes") is not None else None,
-            )
-            for raw in items
-        ]
         result = await ChecklistService(ctx.db).batch_create_items(
             trip_id,
             ctx.auth_ctx.user.id,
-            ChecklistItemBatchCreate(items=parsed),
+            ChecklistItemBatchCreate(items=items),
         )
         return json_text(result.model_dump(mode="json"))
 
@@ -132,21 +117,13 @@ async def list_saved_checklists(lang: str = "zh-TW") -> str:
 @mcp_server.tool()
 async def create_saved_checklist(
     name: str,
-    items: list[dict[str, Any]],
+    items: list[ChecklistListEntry],
 ) -> str:
-    """Save a named reusable checklist module (with TODO/PACKING entries) for later."""
+    """Save a named reusable checklist list (TODO/PACKING entries) for later."""
     async with tool_session("trips:write") as ctx:
-        entries = [
-            ChecklistListEntry(
-                title=str(raw["title"]),
-                group=ChecklistGroup(str(raw.get("group", "PACKING")).upper()),
-                notes=str(raw["notes"]) if raw.get("notes") is not None else None,
-            )
-            for raw in items
-        ]
         created = await ChecklistService(ctx.db).create_saved_list(
             ctx.auth_ctx.user.id,
-            ChecklistListCreate(name=name, items=entries),
+            ChecklistListCreate(name=name, items=items),
         )
         return json_text(created.model_dump(mode="json"))
 

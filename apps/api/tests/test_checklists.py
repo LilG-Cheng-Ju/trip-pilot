@@ -239,6 +239,29 @@ async def test_checklist_cross_user_isolation() -> None:
                     headers=bob_hdrs,
                 )
             ).status_code == 404
+            assert (
+                await client.patch(
+                    f"/api/v1/checklist-lists/{alice_list['id']}",
+                    headers=bob_hdrs,
+                    json={"name": "Hijacked"},
+                )
+            ).status_code == 404
+
+            bob_trip = await _create_trip(client, bob_hdrs, "Bob Trip")
+            assert (
+                await client.post(
+                    f"/api/v1/trips/{bob_trip}/checklist/import",
+                    headers=bob_hdrs,
+                    json={"source_trip_id": alice_trip},
+                )
+            ).status_code == 404
+            assert (
+                await client.post(
+                    f"/api/v1/trips/{bob_trip}/checklist/import",
+                    headers=bob_hdrs,
+                    json={"saved_list_ids": [alice_list["id"]]},
+                )
+            ).status_code == 404
 
     reset_rate_limiters()
     await engine.dispose()

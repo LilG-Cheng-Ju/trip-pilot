@@ -156,7 +156,7 @@ class ImportChecklistRequest(BaseModel):
     preset_ids: list[str] = Field(default_factory=list, max_length=20)
     saved_list_ids: list[str] = Field(default_factory=list, max_length=20)
     source_trip_id: str | None = None
-    lang: str = "zh-TW"
+    lang: str = Field(default="zh-TW", max_length=16)
 
 
 class ImportChecklistResponse(BaseModel):

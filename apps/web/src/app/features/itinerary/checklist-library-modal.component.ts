@@ -3,13 +3,11 @@ import {
   Component,
   computed,
   effect,
-  inject,
   input,
   output,
   signal,
 } from '@angular/core';
 
-import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   ChecklistGroup,
@@ -42,7 +40,11 @@ export interface SaveListSubmitEvent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppModalComponent, TranslatePipe],
   template: `
-    <app-modal [open]="open()" [title]="modalTitle()" (closed)="closed.emit()">
+    <app-modal [open]="open()" [title]="modalTitleKey() | t" (closed)="closed.emit()">
+      @if (error(); as err) {
+        <div class="modal-error" role="alert">{{ err }}</div>
+      }
+
       @if (mode() === 'save-current') {
         <form class="modal-form" (submit)="$event.preventDefault(); submitSaveCurrent()">
           <label class="field">
@@ -56,7 +58,7 @@ export interface SaveListSubmitEvent {
             />
           </label>
           <p class="hint-copy">
-            {{ 'checklist.listItemsCount' | t: { count: currentTripEntries().length } }}
+            {{ 'checklist.listItemsCount' | t: { count: cappedCurrentEntries().length } }}
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-ghost" (click)="closed.emit()">
@@ -65,7 +67,7 @@ export interface SaveListSubmitEvent {
             <button
               type="submit"
               class="btn-primary"
-              [disabled]="busy() || !saveCurrentName().trim() || currentTripEntries().length === 0"
+              [disabled]="busy() || !saveCurrentName().trim() || cappedCurrentEntries().length === 0"
             >
               {{ 'checklist.saveListBtn' | t }}
             </button>
@@ -108,7 +110,7 @@ export interface SaveListSubmitEvent {
             <button
               type="button"
               class="pill-btn"
-              [disabled]="!editorEntryTitle().trim()"
+              [disabled]="!editorEntryTitle().trim() || editorEntries().length >= 100"
               (click)="addEditorEntry()"
             >
               {{ 'checklist.addButton' | t }}
@@ -139,7 +141,7 @@ export interface SaveListSubmitEvent {
           </div>
 
           <div class="modal-actions">
-            <button type="button" class="btn-ghost" (click)="editingListView.set(false)">
+            <button type="button" class="btn-ghost" [disabled]="busy()" (click)="cancelListEditor()">
               {{ 'common.cancel' | t }}
             </button>
             <button
@@ -158,7 +160,7 @@ export interface SaveListSubmitEvent {
               type="button"
               class="seg-btn"
               [class.active]="activeTab() === 'saved'"
-              (click)="activeTab.set('saved')"
+              (click)="switchTab('saved')"
             >
               {{ 'checklist.tabSaved' | t }}
             </button>
@@ -166,7 +168,7 @@ export interface SaveListSubmitEvent {
               type="button"
               class="seg-btn"
               [class.active]="activeTab() === 'trips'"
-              (click)="activeTab.set('trips')"
+              (click)="switchTab('trips')"
             >
               {{ 'checklist.tabPastTrips' | t }}
             </button>
@@ -214,7 +216,7 @@ export interface SaveListSubmitEvent {
                           type="button"
                           class="icon-btn icon-btn--danger"
                           [attr.aria-label]="'common.delete' | t"
-                          (click)="savedListDeleted.emit(list.id)"
+                          (click)="deleteSavedList(list.id)"
                         >
                           <span class="ms-icon sm" aria-hidden="true">delete</span>
                         </button>
@@ -301,6 +303,17 @@ export interface SaveListSubmitEvent {
     </app-modal>
   `,
   styles: `
+    .modal-error {
+      margin-bottom: var(--space-3);
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(200, 75, 59, 0.35);
+      background: var(--color-alert-soft);
+      color: var(--color-alert-ink);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
     .library-body {
       display: flex;
       flex-direction: column;
@@ -407,6 +420,7 @@ export interface SaveListSubmitEvent {
 
     .editor-add-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
@@ -415,10 +429,11 @@ export interface SaveListSubmitEvent {
       height: 36px;
       padding: 0 10px;
       font-size: 0.76rem;
+      white-space: nowrap;
     }
 
     .editor-entry-input {
-      flex: 1 1 auto;
+      flex: 1 1 150px;
       min-width: 0;
       height: 36px;
       padding: 5px 10px;
@@ -472,13 +487,13 @@ export class ChecklistLibraryModalComponent {
   readonly currentTripId = input.required<string>();
   readonly currentTripEntries = input<readonly ChecklistListEntry[]>([]);
   readonly busy = input<boolean>(false);
+  readonly error = input<string | null>(null);
 
   readonly closed = output<void>();
   readonly importConfirmed = output<ImportChecklistConfirmEvent>();
   readonly savedListSubmitted = output<SaveListSubmitEvent>();
   readonly savedListDeleted = output<string>();
 
-  private readonly i18n = inject(I18nService);
   protected readonly readInputValue = readInputValue;
   protected readonly activeTab = signal<'saved' | 'trips'>('saved');
   protected readonly selectedPresetIds = signal<string[]>([]);
@@ -487,6 +502,7 @@ export class ChecklistLibraryModalComponent {
   protected readonly saveCurrentName = signal('');
 
   protected readonly editingListView = signal(false);
+  protected readonly awaitingEditorSave = signal(false);
   protected readonly editingListId = signal<string | null>(null);
   protected readonly editorName = signal('');
   protected readonly editorEntries = signal<ChecklistListEntry[]>([]);
@@ -497,12 +513,37 @@ export class ChecklistLibraryModalComponent {
     this.trips().filter((t) => t.id !== this.currentTripId()),
   );
 
-  protected readonly hasImportSelection = computed(
-    () =>
-      this.selectedPresetIds().length > 0 ||
-      this.selectedSavedIds().length > 0 ||
-      this.selectedSourceTripId() !== null,
+  protected readonly cappedCurrentEntries = computed(() =>
+    this.currentTripEntries().slice(0, 100),
   );
+
+  protected readonly hasImportSelection = computed(() => {
+    if (this.activeTab() === 'trips') {
+      return this.selectedSourceTripId() !== null;
+    }
+    return (
+      this.selectedPresetIds().length > 0 || this.selectedSavedIds().length > 0
+    );
+  });
+
+  protected readonly modalTitleKey = computed<
+    | 'checklist.saveCurrentTitle'
+    | 'checklist.editListTitle'
+    | 'checklist.createListTitle'
+    | 'checklist.libraryTitle'
+  >(() => {
+    if (this.mode() === 'save-current') {
+      return 'checklist.saveCurrentTitle';
+    }
+    if (this.editingListView()) {
+      return this.editingListId()
+        ? 'checklist.editListTitle'
+        : 'checklist.createListTitle';
+    }
+    return 'checklist.libraryTitle';
+  });
+
+  private wasBusyWhileSaving = false;
 
   constructor() {
     effect(() => {
@@ -512,20 +553,34 @@ export class ChecklistLibraryModalComponent {
         this.selectedSourceTripId.set(null);
         this.saveCurrentName.set('');
         this.editingListView.set(false);
+        this.awaitingEditorSave.set(false);
+        this.wasBusyWhileSaving = false;
+      }
+    });
+
+    // Return to the Saved Lists view only once the awaited save settles without errors.
+    effect(() => {
+      const busyNow = this.busy();
+      if (this.awaitingEditorSave() && busyNow) {
+        this.wasBusyWhileSaving = true;
+      } else if (this.awaitingEditorSave() && !busyNow && this.wasBusyWhileSaving) {
+        this.awaitingEditorSave.set(false);
+        this.wasBusyWhileSaving = false;
+        if (!this.error()) {
+          this.editingListView.set(false);
+        }
       }
     });
   }
 
-  protected modalTitle(): string {
-    if (this.mode() === 'save-current') {
-      return this.i18n.t('checklist.saveCurrentTitle');
+  protected switchTab(tab: 'saved' | 'trips'): void {
+    this.activeTab.set(tab);
+    if (tab === 'saved') {
+      this.selectedSourceTripId.set(null);
+    } else {
+      this.selectedPresetIds.set([]);
+      this.selectedSavedIds.set([]);
     }
-    if (this.editingListView()) {
-      return this.editingListId()
-        ? this.i18n.t('checklist.editListTitle')
-        : this.i18n.t('checklist.createListTitle');
-    }
-    return this.i18n.t('checklist.libraryTitle');
   }
 
   protected isPresetSelected(id: string): boolean {
@@ -548,20 +603,30 @@ export class ChecklistLibraryModalComponent {
     );
   }
 
+  protected deleteSavedList(listId: string): void {
+    this.selectedSavedIds.update((prev) => prev.filter((id) => id !== listId));
+    this.savedListDeleted.emit(listId);
+  }
+
   protected submitImport(): void {
     if (!this.hasImportSelection()) {
       return;
     }
+    const validSavedSet = new Set(this.savedLists().map((row) => row.id));
     this.importConfirmed.emit({
-      presetIds: this.selectedPresetIds(),
-      savedListIds: this.selectedSavedIds(),
-      sourceTripId: this.selectedSourceTripId(),
+      presetIds: this.activeTab() === 'saved' ? this.selectedPresetIds() : [],
+      savedListIds:
+        this.activeTab() === 'saved'
+          ? this.selectedSavedIds().filter((id) => validSavedSet.has(id))
+          : [],
+      sourceTripId:
+        this.activeTab() === 'trips' ? this.selectedSourceTripId() : null,
     });
   }
 
   protected submitSaveCurrent(): void {
     const name = this.saveCurrentName().trim();
-    const items = [...this.currentTripEntries()];
+    const items = [...this.cappedCurrentEntries()];
     if (!name || items.length === 0) {
       return;
     }
@@ -584,13 +649,19 @@ export class ChecklistLibraryModalComponent {
     this.editingListView.set(true);
   }
 
+  protected cancelListEditor(): void {
+    this.awaitingEditorSave.set(false);
+    this.wasBusyWhileSaving = false;
+    this.editingListView.set(false);
+  }
+
   protected toggleEditorEntryGroup(): void {
     this.editorEntryGroup.update((g) => (g === 'TODO' ? 'PACKING' : 'TODO'));
   }
 
   protected addEditorEntry(): void {
     const title = this.editorEntryTitle().trim();
-    if (!title) {
+    if (!title || this.editorEntries().length >= 100) {
       return;
     }
     this.editorEntries.update((prev) => [
@@ -610,11 +681,12 @@ export class ChecklistLibraryModalComponent {
     if (!name || items.length === 0) {
       return;
     }
+    this.awaitingEditorSave.set(true);
+    this.wasBusyWhileSaving = false;
     this.savedListSubmitted.emit({
       listId: this.editingListId(),
       name,
       items,
     });
-    this.editingListView.set(false);
   }
 }

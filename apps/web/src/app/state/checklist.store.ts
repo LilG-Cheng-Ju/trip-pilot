@@ -83,229 +83,270 @@ export const ChecklistStore = signalStore(
       store,
       api = inject(TripilotApiService),
       i18n = inject(I18nService),
-    ) => ({
-      clearError(): void {
-        patchState(store, { error: null });
-      },
+    ) => {
+      let loadSeq = 0;
+      const toggleSeqById = new Map<string, number>();
 
-      async loadTripChecklist(tripId: string): Promise<void> {
-        if (typeof api.getTripChecklist !== 'function') {
-          return;
-        }
-        const switchedTrip = store.tripId() !== tripId;
-        patchState(store, {
-          tripId,
-          items: switchedTrip ? [] : store.items(),
-          loading: true,
-          error: null,
-        });
-        try {
-          const summary = await api.getTripChecklist(tripId);
-          patchState(store, { items: summary.items, loading: false });
-        } catch (err) {
-          patchState(store, {
-            loading: false,
-            error: extractApiErrorMessage(err, 'Failed to load checklist'),
-          });
-        }
-      },
+      return {
+        clearError(): void {
+          patchState(store, { error: null });
+        },
 
-      async createItem(payload: {
-        tripId: string;
-        title: string;
-        group: ChecklistGroup;
-        due_date?: string | null;
-      }): Promise<void> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          const created = await api.createChecklistItem(payload.tripId, {
-            title: payload.title,
-            group: payload.group,
-            due_date: payload.due_date ?? null,
-          });
-          patchState(store, { items: [...store.items(), created] });
-        } catch (err) {
+        async loadTripChecklist(tripId: string): Promise<void> {
+          if (typeof api.getTripChecklist !== 'function') {
+            return;
+          }
+          const seq = ++loadSeq;
+          const switchedTrip = store.tripId() !== tripId;
           patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to add checklist item'),
+            tripId,
+            items: switchedTrip ? [] : store.items(),
+            loading: true,
+            error: null,
           });
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+          try {
+            const summary = await api.getTripChecklist(tripId);
+            if (seq !== loadSeq || store.tripId() !== tripId) {
+              return;
+            }
+            patchState(store, { items: summary.items, loading: false });
+          } catch (err) {
+            if (seq !== loadSeq || store.tripId() !== tripId) {
+              return;
+            }
+            patchState(store, {
+              loading: false,
+              error: extractApiErrorMessage(err, 'Failed to load checklist'),
+            });
+          }
+        },
 
-      async toggleItem(item: ChecklistItem): Promise<void> {
-        const nextDone = !item.is_done;
-        const snapshot = store.items();
-        patchState(store, {
-          items: snapshot.map((row) =>
-            row.id === item.id ? { ...row, is_done: nextDone } : row,
-          ),
-          error: null,
-        });
-        try {
-          const updated = await api.updateChecklistItem(item.id, {
-            is_done: nextDone,
-          });
-          patchState(store, {
-            items: store.items().map((row) => (row.id === updated.id ? updated : row)),
-          });
-        } catch (err) {
-          patchState(store, {
-            items: snapshot,
-            error: extractApiErrorMessage(err, 'Failed to update checklist item'),
-          });
-        }
-      },
-
-      async updateItem(
-        itemId: string,
-        payload: Partial<{
+        async createItem(payload: {
+          tripId: string;
           title: string;
           group: ChecklistGroup;
-          due_date: string | null;
-          notes: string | null;
-        }>,
-      ): Promise<void> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          const updated = await api.updateChecklistItem(itemId, payload);
-          patchState(store, {
-            items: store.items().map((row) => (row.id === updated.id ? updated : row)),
-          });
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to update checklist item'),
-          });
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+          due_date?: string | null;
+        }): Promise<void> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            const created = await api.createChecklistItem(payload.tripId, {
+              title: payload.title,
+              group: payload.group,
+              due_date: payload.due_date ?? null,
+            });
+            patchState(store, { items: [...store.items(), created] });
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to add checklist item'),
+            });
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
 
-      async deleteItem(itemId: string): Promise<void> {
-        const snapshot = store.items();
-        patchState(store, {
-          items: snapshot.filter((row) => row.id !== itemId),
-          error: null,
-        });
-        try {
-          await api.deleteChecklistItem(itemId);
-        } catch (err) {
-          patchState(store, {
-            items: snapshot,
-            error: extractApiErrorMessage(err, 'Failed to delete checklist item'),
-          });
-        }
-      },
+        async toggleItem(item: ChecklistItem): Promise<void> {
+          const originalDone = item.is_done;
+          const nextDone = !originalDone;
+          const toggleSeq = (toggleSeqById.get(item.id) ?? 0) + 1;
+          toggleSeqById.set(item.id, toggleSeq);
 
-      async loadLibrary(force = false): Promise<void> {
-        const locale = i18n.locale();
-        if (store.libraryLocale() === locale && !force) {
-          return;
-        }
-        if (
-          typeof api.listChecklistPresets !== 'function' ||
-          typeof api.listSavedChecklistLists !== 'function'
-        ) {
-          return;
-        }
-        try {
-          const [presets, savedLists] = await Promise.all([
-            api.listChecklistPresets(locale),
-            api.listSavedChecklistLists(),
-          ]);
-          patchState(store, { presets, savedLists, libraryLocale: locale });
-        } catch (err) {
           patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to load saved lists'),
+            items: store
+              .items()
+              .map((row) =>
+                row.id === item.id ? { ...row, is_done: nextDone } : row,
+              ),
+            error: null,
           });
-        }
-      },
+          try {
+            const updated = await api.updateChecklistItem(item.id, {
+              is_done: nextDone,
+            });
+            if (toggleSeqById.get(item.id) !== toggleSeq) {
+              return;
+            }
+            patchState(store, {
+              items: store
+                .items()
+                .map((row) => (row.id === updated.id ? updated : row)),
+            });
+          } catch (err) {
+            if (toggleSeqById.get(item.id) !== toggleSeq) {
+              return;
+            }
+            // Revert only the target item so concurrent edits on sibling items stay intact.
+            patchState(store, {
+              items: store
+                .items()
+                .map((row) =>
+                  row.id === item.id ? { ...row, is_done: originalDone } : row,
+                ),
+              error: extractApiErrorMessage(err, 'Failed to update checklist item'),
+            });
+          }
+        },
 
-      async importIntoTrip(
-        tripId: string,
-        payload: ImportChecklistPayload,
-      ): Promise<number> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          const res = await api.importChecklist(tripId, {
-            ...payload,
-            lang: payload.lang ?? i18n.locale(),
-          });
-          patchState(store, { items: [...store.items(), ...res.added_items] });
-          return res.added_count;
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to import checklist'),
-          });
-          throw err;
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+        async updateItem(
+          itemId: string,
+          payload: Partial<{
+            title: string;
+            group: ChecklistGroup;
+            due_date: string | null;
+            notes: string | null;
+          }>,
+        ): Promise<void> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            const updated = await api.updateChecklistItem(itemId, payload);
+            patchState(store, {
+              items: store
+                .items()
+                .map((row) => (row.id === updated.id ? updated : row)),
+            });
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to update checklist item'),
+            });
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
 
-      async createSavedList(payload: {
-        name: string;
-        items: ChecklistListEntry[];
-      }): Promise<ChecklistSavedList> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          const created = await api.createSavedChecklistList(payload);
+        async deleteItem(itemId: string): Promise<void> {
+          const removed = store.items().find((row) => row.id === itemId);
+          if (!removed) {
+            return;
+          }
           patchState(store, {
-            savedLists: [created, ...store.savedLists()],
+            items: store.items().filter((row) => row.id !== itemId),
+            error: null,
           });
-          return created;
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to save list'),
-          });
-          throw err;
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+          try {
+            await api.deleteChecklistItem(itemId);
+          } catch (err) {
+            const current = store.items();
+            const restored = current.some((row) => row.id === removed.id)
+              ? current
+              : [...current, removed];
+            patchState(store, {
+              items: restored,
+              error: extractApiErrorMessage(err, 'Failed to delete checklist item'),
+            });
+          }
+        },
 
-      async updateSavedList(
-        listId: string,
-        payload: { name?: string; items?: ChecklistListEntry[] },
-      ): Promise<void> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          const updated = await api.updateSavedChecklistList(listId, payload);
-          patchState(store, {
-            savedLists: store
-              .savedLists()
-              .map((row) => (row.id === updated.id ? updated : row)),
-          });
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to update saved list'),
-          });
-          throw err;
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+        async loadLibrary(force = false): Promise<void> {
+          const locale = i18n.locale();
+          if (store.libraryLocale() === locale && !force) {
+            return;
+          }
+          if (
+            typeof api.listChecklistPresets !== 'function' ||
+            typeof api.listSavedChecklistLists !== 'function'
+          ) {
+            return;
+          }
+          try {
+            const [presets, savedLists] = await Promise.all([
+              api.listChecklistPresets(locale),
+              api.listSavedChecklistLists(),
+            ]);
+            patchState(store, { presets, savedLists, libraryLocale: locale });
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to load saved lists'),
+            });
+          }
+        },
 
-      async deleteSavedList(listId: string): Promise<void> {
-        patchState(store, { mutating: true, error: null });
-        try {
-          await api.deleteSavedChecklistList(listId);
-          patchState(store, {
-            savedLists: store.savedLists().filter((row) => row.id !== listId),
-          });
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to delete saved list'),
-          });
-          throw err;
-        } finally {
-          patchState(store, { mutating: false });
-        }
-      },
+        async importIntoTrip(
+          tripId: string,
+          payload: ImportChecklistPayload,
+        ): Promise<number> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            const res = await api.importChecklist(tripId, {
+              ...payload,
+              lang: payload.lang ?? i18n.locale(),
+            });
+            patchState(store, { items: [...store.items(), ...res.added_items] });
+            return res.added_count;
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to import checklist'),
+            });
+            throw err;
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
 
-      reset(): void {
-        patchState(store, initialState);
-      },
-    }),
+        async createSavedList(payload: {
+          name: string;
+          items: ChecklistListEntry[];
+        }): Promise<ChecklistSavedList> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            const created = await api.createSavedChecklistList(payload);
+            patchState(store, {
+              savedLists: [created, ...store.savedLists()],
+            });
+            return created;
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to save list'),
+            });
+            throw err;
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
+
+        async updateSavedList(
+          listId: string,
+          payload: { name?: string; items?: ChecklistListEntry[] },
+        ): Promise<void> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            const updated = await api.updateSavedChecklistList(listId, payload);
+            patchState(store, {
+              savedLists: store
+                .savedLists()
+                .map((row) => (row.id === updated.id ? updated : row)),
+            });
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to update saved list'),
+            });
+            throw err;
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
+
+        async deleteSavedList(listId: string): Promise<void> {
+          patchState(store, { mutating: true, error: null });
+          try {
+            await api.deleteSavedChecklistList(listId);
+            patchState(store, {
+              savedLists: store.savedLists().filter((row) => row.id !== listId),
+            });
+          } catch (err) {
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to delete saved list'),
+            });
+            throw err;
+          } finally {
+            patchState(store, { mutating: false });
+          }
+        },
+
+        reset(): void {
+          loadSeq += 1;
+          toggleSeqById.clear();
+          patchState(store, initialState);
+        },
+      };
+    },
   ),
 );

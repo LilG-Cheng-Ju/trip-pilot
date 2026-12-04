@@ -519,7 +519,6 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'checklist.dueDaysLeft': '剩 {days} 天',
   'checklist.stayCancelReminder': '免費取消截止：{title}',
   'checklist.fromItinerary': '行程期限',
-  'checklist.clearDue': '清除期限',
   'checklist.libraryTitle': '載入常用清單',
   'checklist.saveCurrentTitle': '存為我的清單',
   'checklist.tabSaved': '常用清單',

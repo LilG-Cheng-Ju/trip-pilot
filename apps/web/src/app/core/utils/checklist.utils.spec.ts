@@ -27,6 +27,7 @@ describe('checklist.utils', () => {
   it('classifies due dates into overdue, soon, upcoming, and none', () => {
     const today = '2026-10-10';
     expect(classifyDueUrgency(null, today)).toBe('none');
+    expect(classifyDueUrgency('2026-02-30', today)).toBe('none');
     expect(classifyDueUrgency('2026-10-09', today)).toBe('overdue');
     expect(classifyDueUrgency('2026-10-10', today)).toBe('overdue');
     expect(classifyDueUrgency('2026-10-15', today)).toBe('soon');

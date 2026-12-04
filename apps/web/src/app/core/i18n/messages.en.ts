@@ -517,7 +517,6 @@ export const MESSAGES_EN = {
   'checklist.dueDaysLeft': '{days}d left',
   'checklist.stayCancelReminder': 'Free cancellation: {title}',
   'checklist.fromItinerary': 'Itinerary',
-  'checklist.clearDue': 'Clear date',
   'checklist.libraryTitle': 'Load Saved Lists',
   'checklist.saveCurrentTitle': 'Save as My List',
   'checklist.tabSaved': 'Saved Lists',

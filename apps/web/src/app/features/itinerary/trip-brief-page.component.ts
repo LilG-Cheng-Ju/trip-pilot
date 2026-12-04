@@ -375,6 +375,7 @@ interface TripAttachmentEntry {
               [currentTripId]="trip.id"
               [currentTripEntries]="currentTripEntries()"
               [busy]="checklistStore.mutating()"
+              [error]="checklistStore.error()"
               (closed)="libraryModalOpen.set(false)"
               (importConfirmed)="onImportConfirmed(trip.id, $event)"
               (savedListSubmitted)="onSavedListSubmitted($event)"
@@ -798,6 +799,7 @@ export class TripBriefPageComponent implements OnInit {
   }
 
   protected openLibrary(mode: 'import' | 'save-current'): void {
+    this.checklistStore.clearError();
     this.libraryModalMode.set(mode);
     this.libraryModalOpen.set(true);
     if (mode === 'import') {
@@ -839,35 +841,47 @@ export class TripBriefPageComponent implements OnInit {
     tripId: string,
     event: ImportChecklistConfirmEvent,
   ): Promise<void> {
-    const count = await this.checklistStore.importIntoTrip(tripId, {
-      preset_ids: event.presetIds,
-      saved_list_ids: event.savedListIds,
-      source_trip_id: event.sourceTripId,
-    });
-    this.libraryModalOpen.set(false);
-    this.importFeedback.set(this.i18n.t('checklist.importSuccess', { count }));
-    setTimeout(() => this.importFeedback.set(null), COPY_FEEDBACK_DURATION_MS + 1200);
+    try {
+      const count = await this.checklistStore.importIntoTrip(tripId, {
+        preset_ids: event.presetIds,
+        saved_list_ids: event.savedListIds,
+        source_trip_id: event.sourceTripId,
+      });
+      this.libraryModalOpen.set(false);
+      this.importFeedback.set(this.i18n.t('checklist.importSuccess', { count }));
+      setTimeout(() => this.importFeedback.set(null), COPY_FEEDBACK_DURATION_MS + 1200);
+    } catch {
+      // ChecklistStore surfaces the API error inside the open modal.
+    }
   }
 
   protected async onSavedListSubmitted(event: SaveListSubmitEvent): Promise<void> {
-    if (event.listId) {
-      await this.checklistStore.updateSavedList(event.listId, {
-        name: event.name,
-        items: event.items,
-      });
-    } else {
-      await this.checklistStore.createSavedList({
-        name: event.name,
-        items: event.items,
-      });
-      if (this.libraryModalMode() === 'save-current') {
-        this.libraryModalOpen.set(false);
+    try {
+      if (event.listId) {
+        await this.checklistStore.updateSavedList(event.listId, {
+          name: event.name,
+          items: event.items,
+        });
+      } else {
+        await this.checklistStore.createSavedList({
+          name: event.name,
+          items: event.items,
+        });
+        if (this.libraryModalMode() === 'save-current') {
+          this.libraryModalOpen.set(false);
+        }
       }
+    } catch {
+      // ChecklistStore surfaces the API error inside the open modal.
     }
   }
 
   protected async onSavedListDeleted(listId: string): Promise<void> {
-    await this.checklistStore.deleteSavedList(listId);
+    try {
+      await this.checklistStore.deleteSavedList(listId);
+    } catch {
+      // ChecklistStore surfaces the API error inside the open modal.
+    }
   }
 
   protected retryLoad(): void {

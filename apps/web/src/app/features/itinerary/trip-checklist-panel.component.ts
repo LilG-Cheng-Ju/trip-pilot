@@ -182,7 +182,12 @@ export interface UpdateChecklistItemEvent {
                     [class.overdue]="alert.urgency === 'overdue'"
                     [class.soon]="alert.urgency === 'soon'"
                   >
-                    {{ formatDeadlineTag(alert.deadline, alert.daysLeft) }}
+                    {{ formatDueShort(alert.deadline) }}
+                    @if (alert.daysLeft !== null && alert.daysLeft <= 0) {
+                      · {{ 'checklist.dueTodayOrPast' | t }}
+                    } @else if (alert.daysLeft !== null && alert.daysLeft <= 7) {
+                      · {{ 'checklist.dueDaysLeft' | t: { days: alert.daysLeft } }}
+                    }
                   </span>
                 </div>
               }
@@ -248,7 +253,12 @@ export interface UpdateChecklistItemEvent {
                           [class.overdue]="!item.is_done && dueUrgency(due) === 'overdue'"
                           [class.soon]="!item.is_done && dueUrgency(due) === 'soon'"
                         >
-                          {{ formatItemDue(due, item.is_done) }}
+                          {{ formatDueShort(due) }}
+                          @if (!item.is_done && dueUrgency(due) === 'overdue') {
+                            · {{ 'checklist.dueTodayOrPast' | t }}
+                          } @else if (!item.is_done && dueUrgency(due) === 'soon') {
+                            · {{ 'checklist.dueDaysLeft' | t: { days: dueDaysLeft(due) ?? 1 } }}
+                          }
                         </span>
                       }
                     </button>
@@ -330,6 +340,15 @@ export interface UpdateChecklistItemEvent {
                   } @else {
                     <button type="button" class="row-content" (click)="itemToggled.emit(item)">
                       <span class="row-title">{{ item.title }}</span>
+                      @if (item.due_date; as due) {
+                        <span
+                          class="due-pill font-mono tabular-nums"
+                          [class.overdue]="!item.is_done && dueUrgency(due) === 'overdue'"
+                          [class.soon]="!item.is_done && dueUrgency(due) === 'soon'"
+                        >
+                          {{ formatDueShort(due) }}
+                        </span>
+                      }
                     </button>
 
                     <div class="row-actions">
@@ -492,12 +511,13 @@ export interface UpdateChecklistItemEvent {
 
     .input-submit-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
 
     .quick-input {
-      flex: 1 1 auto;
+      flex: 1 1 180px;
       min-width: 0;
       height: 38px;
       padding: 6px 11px;
@@ -853,30 +873,15 @@ export class TripChecklistPanelComponent {
     return classifyDueUrgency(due);
   }
 
-  protected formatDue(due: string): string {
+  protected dueDaysLeft(due: string): number | null {
+    return diffDaysFromToday(due);
+  }
+
+  protected formatDueShort(due: string): string {
     return formatDueShort(due);
   }
 
-  protected formatItemDue(due: string, isDone: boolean): string {
-    const short = formatDueShort(due);
-    if (isDone) {
-      return short;
-    }
-    const days = diffDaysFromToday(due);
-    if (days !== null && days <= 0) {
-      return short;
-    }
-    if (days !== null && days <= 7) {
-      return `${short} (${days}d)`;
-    }
-    return short;
-  }
-
-  protected formatDeadlineTag(raw: string, daysLeft: number | null): string {
-    const short = /^\d{4}-\d{2}-\d{2}/.test(raw) ? formatDueShort(raw) : raw;
-    if (daysLeft !== null && daysLeft > 0 && daysLeft <= 7) {
-      return `${short} (${daysLeft}d)`;
-    }
-    return short;
+  protected formatDue(due: string): string {
+    return formatDueShort(due);
   }
 }
