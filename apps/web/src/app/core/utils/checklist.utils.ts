@@ -2,7 +2,7 @@ import { MS_PER_DAY } from '../constants/app-limits';
 import { ChecklistItem, ChecklistListEntry, TripDetail } from '../models/tripilot.models';
 import { formatLocalIsoDate, getItemDetailString, getSelectedDayItems } from './travel-format.utils';
 
-export type DueUrgency = 'none' | 'overdue' | 'soon' | 'upcoming';
+export type DueUrgency = 'overdue' | 'today' | 'soon' | 'normal';
 
 export interface TripDeadlineAlert {
   id: string;
@@ -55,25 +55,32 @@ export function classifyDueUrgency(
 ): DueUrgency {
   const days = diffDaysFromToday(dueDateIso, todayIso);
   if (days === null) {
-    return 'none';
+    return 'normal';
   }
-  if (days <= 0) {
+  if (days < 0) {
     return 'overdue';
+  }
+  if (days === 0) {
+    return 'today';
   }
   if (days <= 7) {
     return 'soon';
   }
-  return 'upcoming';
+  return 'normal';
 }
 
-/** Format an ISO YYYY-MM-DD date concisely as MM/DD. */
+/** Format an ISO YYYY-MM-DD date concisely as MM/DD, keeping free-text dates intact. */
 export function formatDueShort(isoDate: string): string {
-  const clean = isoDate.slice(0, 10);
-  const parts = clean.split('-');
-  if (parts.length !== 3) {
-    return clean;
+  const trimmed = isoDate.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (!match) {
+    return trimmed;
   }
-  return `${parts[1]}/${parts[2]}`;
+  return `${match[2]}/${match[3]}`;
+}
+
+function compareLex(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
@@ -88,7 +95,7 @@ export function sortChecklistItems(items: readonly ChecklistItem[]): ChecklistIt
     }
     if (!a.is_done) {
       if (a.due_date && b.due_date && a.due_date !== b.due_date) {
-        return a.due_date.localeCompare(b.due_date);
+        return compareLex(a.due_date, b.due_date);
       }
       if (a.due_date && !b.due_date) {
         return -1;
@@ -100,7 +107,7 @@ export function sortChecklistItems(items: readonly ChecklistItem[]): ChecklistIt
     if (a.sort_order !== b.sort_order) {
       return a.sort_order - b.sort_order;
     }
-    return a.created_at.localeCompare(b.created_at);
+    return compareLex(a.created_at, b.created_at);
   });
 }
 

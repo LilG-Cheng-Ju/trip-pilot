@@ -24,15 +24,22 @@ function makeItem(overrides: Partial<ChecklistItem>): ChecklistItem {
 }
 
 describe('checklist.utils', () => {
-  it('classifies due dates into overdue, soon, upcoming, and none', () => {
+  it('classifies due dates into overdue, today, soon, and normal', () => {
     const today = '2026-10-10';
-    expect(classifyDueUrgency(null, today)).toBe('none');
-    expect(classifyDueUrgency('2026-02-30', today)).toBe('none');
+    expect(classifyDueUrgency(null, today)).toBe('normal');
+    expect(classifyDueUrgency('2026-02-30', today)).toBe('normal');
     expect(classifyDueUrgency('2026-10-09', today)).toBe('overdue');
-    expect(classifyDueUrgency('2026-10-10', today)).toBe('overdue');
-    expect(classifyDueUrgency('2026-10-15', today)).toBe('soon');
-    expect(classifyDueUrgency('2026-10-25', today)).toBe('upcoming');
+    expect(classifyDueUrgency('2026-10-10', today)).toBe('today');
+    expect(classifyDueUrgency('2026-10-11', today)).toBe('soon');
+    expect(classifyDueUrgency('2026-10-17', today)).toBe('soon');
+    expect(classifyDueUrgency('2026-10-18', today)).toBe('normal');
+  });
+
+  it('formats ISO dates as MM/DD and leaves free-text deadlines untruncated', () => {
     expect(formatDueShort('2026-10-05')).toBe('10/05');
+    expect(formatDueShort('  2026-10-05T14:30:00Z  ')).toBe('10/05');
+    expect(formatDueShort('Oct 7, 2026')).toBe('Oct 7, 2026');
+    expect(formatDueShort('  24h before check-in  ')).toBe('24h before check-in');
   });
 
   it('sorts unchecked dated items before undated items and completed items last', () => {

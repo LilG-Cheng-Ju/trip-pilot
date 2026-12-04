@@ -10,11 +10,11 @@ import {
   AirportEntry,
   ApiTokenCreated,
   ApiTokenItem,
-  ChecklistGroup,
   ChecklistItem,
-  ChecklistListEntry,
   ChecklistPreset,
   ChecklistSavedList,
+  CreateChecklistItemPayload,
+  CreateSavedChecklistPayload,
   DayOption,
   ExpenseCategory,
   ExpenseItem,
@@ -41,6 +41,8 @@ import {
   TripStatus,
   TripSummary,
   UpdateAdminAnnouncementPayload,
+  UpdateChecklistItemPayload,
+  UpdateSavedChecklistPayload,
   UserProfile,
   UserRole,
 } from '../models/tripilot.models';
@@ -504,12 +506,7 @@ export class TripilotApiService {
 
   createChecklistItem(
     tripId: string,
-    payload: {
-      title: string;
-      group: ChecklistGroup;
-      due_date?: string | null;
-      notes?: string | null;
-    },
+    payload: CreateChecklistItemPayload,
   ): Promise<ChecklistItem> {
     return firstValueFrom(
       this.http.post<ChecklistItem>(`${this.baseUrl}/trips/${tripId}/checklist`, payload),
@@ -518,13 +515,7 @@ export class TripilotApiService {
 
   updateChecklistItem(
     itemId: string,
-    payload: Partial<{
-      title: string;
-      group: ChecklistGroup;
-      due_date: string | null;
-      is_done: boolean;
-      notes: string | null;
-    }>,
+    payload: UpdateChecklistItemPayload,
   ): Promise<ChecklistItem> {
     return firstValueFrom(
       this.http.patch<ChecklistItem>(`${this.baseUrl}/checklist-items/${itemId}`, payload),
@@ -562,10 +553,9 @@ export class TripilotApiService {
     );
   }
 
-  createSavedChecklistList(payload: {
-    name: string;
-    items: ChecklistListEntry[];
-  }): Promise<ChecklistSavedList> {
+  createSavedChecklistList(
+    payload: CreateSavedChecklistPayload,
+  ): Promise<ChecklistSavedList> {
     return firstValueFrom(
       this.http.post<ChecklistSavedList>(`${this.baseUrl}/checklist-lists`, payload),
     );
@@ -573,7 +563,7 @@ export class TripilotApiService {
 
   updateSavedChecklistList(
     listId: string,
-    payload: { name?: string; items?: ChecklistListEntry[] },
+    payload: UpdateSavedChecklistPayload,
   ): Promise<ChecklistSavedList> {
     return firstValueFrom(
       this.http.patch<ChecklistSavedList>(

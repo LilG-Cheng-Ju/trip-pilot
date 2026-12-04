@@ -395,6 +395,31 @@ export interface ChecklistPreset {
   items: ChecklistListEntry[];
 }
 
+export interface CreateChecklistItemPayload {
+  title: string;
+  group: ChecklistGroup;
+  due_date?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateChecklistItemPayload {
+  title?: string;
+  group?: ChecklistGroup;
+  due_date?: string | null;
+  is_done?: boolean;
+  notes?: string | null;
+}
+
+export interface CreateSavedChecklistPayload {
+  name: string;
+  items: ChecklistListEntry[];
+}
+
+export interface UpdateSavedChecklistPayload {
+  name?: string;
+  items?: ChecklistListEntry[];
+}
+
 export interface ImportChecklistPayload {
   preset_ids?: string[];
   saved_list_ids?: string[];
