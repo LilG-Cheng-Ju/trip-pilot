@@ -12,6 +12,7 @@ from app.core.database import Base, utcnow
 from app.models.enums import UserRole
 
 if TYPE_CHECKING:
+    from app.models.checklist import ChecklistList
     from app.models.trip import Trip
 
 
@@ -60,6 +61,11 @@ class User(Base):
     )
     trips: Mapped[list["Trip"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
+    )
+    checklist_lists: Mapped[list["ChecklistList"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="ChecklistList.updated_at.desc()",
     )
 
 

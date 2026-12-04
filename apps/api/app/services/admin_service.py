@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     AnnouncementLevel,
     ApiToken,
+    ChecklistList,
     InviteCode,
     SystemAnnouncement,
     Trip,
@@ -393,6 +394,9 @@ class AdminService:
             .values(used_by_user_id=None)
         )
         await self.db.execute(delete(Trip).where(Trip.user_id == target_user_id))
+        await self.db.execute(
+            delete(ChecklistList).where(ChecklistList.user_id == target_user_id)
+        )
         await self.db.execute(
             delete(ApiToken).where(ApiToken.user_id == target_user_id)
         )

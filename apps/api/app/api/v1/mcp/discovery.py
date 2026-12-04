@@ -24,6 +24,10 @@ _EXCLUDED_GPT_OPENAPI_PREFIXES: tuple[str, ...] = (
     "/api/v1/members",
     "/api/v1/trips/{trip_id}/settlements",
     "/api/v1/settlements",
+    "/api/v1/trips/{trip_id}/checklist",
+    "/api/v1/checklist-items",
+    "/api/v1/checklist-lists",
+    "/api/v1/checklist-presets",
 )
 _HTTP_METHODS = frozenset({"get", "post", "patch", "put", "delete"})
 _SCHEMA_REF_PREFIX = "#/components/schemas/"

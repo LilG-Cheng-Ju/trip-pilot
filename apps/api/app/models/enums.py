@@ -67,3 +67,10 @@ class AnnouncementLevel(StrEnum):
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+class ChecklistGroup(StrEnum):
+    """Section classification for pre-trip preparation items."""
+
+    TODO = "TODO"
+    PACKING = "PACKING"

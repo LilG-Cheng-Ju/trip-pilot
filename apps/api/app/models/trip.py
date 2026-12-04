@@ -30,6 +30,7 @@ from app.models.enums import (
 )
 
 if TYPE_CHECKING:
+    from app.models.checklist import TripChecklistItem
     from app.models.user import User
 
 
@@ -85,6 +86,11 @@ class Trip(Base):
         back_populates="trip",
         cascade="all, delete-orphan",
         order_by="TripSettlement.settled_at.desc()",
+    )
+    checklist_items: Mapped[list["TripChecklistItem"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        order_by="(TripChecklistItem.sort_order, TripChecklistItem.created_at)",
     )
 
 
