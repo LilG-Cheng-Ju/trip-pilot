@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.11.0-beta (2026-12-05) — 行前待辦與行李打包清單
+*Pre-Trip Checklists & Reusable Saved Lists*
+
+- 行前摘要新增準備清單，集中管理待辦事項與打包物品
+- 可建立常用清單或套用內建範本，也能從其他旅程直接匯入
+- 支援設定截止日與住宿取消提醒，AI 助理也可協助管理清單
+
 ## v0.10.2-beta (2026-11-29) — 全站系統公告橫幅與管理後台優化
 *Site-Wide Broadcast Banner & Admin Polish*
 
