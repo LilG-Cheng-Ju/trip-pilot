@@ -21,6 +21,7 @@ async def test_llms_txt_is_public_and_documents_mcp(api_client: AsyncClient) -> 
     assert "/gpt-openapi.json" in resp.text
     assert "details.attachments" in resp.text
     assert "delete_trip_day" in resp.text
+    assert "list_trip_checklist" in resp.text
     assert "DELETE /api/v1/days/{day_id}" in resp.text
     assert "start_date" in resp.text
 
@@ -142,8 +143,15 @@ async def test_remote_mcp_lifecycle_and_tool_calls(
         "delete_trip_settlement",
         "get_fx_rate",
         "get_travel_stats",
+        "list_trip_checklist",
+        "add_checklist_items",
+        "update_checklist_item",
+        "delete_checklist_item",
+        "list_saved_checklists",
+        "create_saved_checklist",
+        "import_checklist_into_trip",
     }
-    assert len(expected) == 39
+    assert len(expected) == 46
     assert expected <= tool_names
 
     fx = await api_client.post(
@@ -475,7 +483,7 @@ async def test_mcp_auto_fx_expense_flat_patches_and_schema_parity(
     )
     assert tools_res.status_code == 200
     tools_by_name = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
-    assert len(tools_by_name) == 39
+    assert len(tools_by_name) == 46
     add_props = tools_by_name["add_itinerary_item"]["inputSchema"]["properties"]
     assert "type" in add_props
     assert "item_type" not in add_props
@@ -755,6 +763,62 @@ async def test_remote_mcp_full_parity_tools(
 
     deleted_exp = await _call("delete_expense", {"expense_id": exp["id"]})
     assert deleted_exp == {"deleted": True, "expense_id": exp["id"]}
+
+    # Checklist & Saved List MCP lifecycle
+    saved_list = await _call(
+        "create_saved_checklist",
+        {
+            "name": "Winter Photo Pack",
+            "items": [{"title": "Camera batteries", "group": "PACKING"}],
+        },
+    )
+    assert saved_list["name"] == "Winter Photo Pack"
+
+    library = await _call("list_saved_checklists", {"lang": "zh-TW"})
+    assert len(library["saved_lists"]) == 1
+    assert any(p["id"] == "essentials" for p in library["built_in_presets"])
+
+    imported_ck = await _call(
+        "import_checklist_into_trip",
+        {
+            "trip_id": trip_id,
+            "preset_ids": ["essentials"],
+            "saved_list_ids": [saved_list["id"]],
+            "lang": "en",
+        },
+    )
+    assert imported_ck["added_count"] >= 7
+
+    added_ck = await _call(
+        "add_checklist_items",
+        {
+            "trip_id": trip_id,
+            "items": [
+                {
+                    "title": "Buy K-ETA",
+                    "group": "TODO",
+                    "due_date": "2026-09-20",
+                }
+            ],
+        },
+    )
+    assert added_ck["added_count"] == 1
+    ck_item_id = added_ck["added_items"][0]["id"]
+
+    toggled_ck = await _call(
+        "update_checklist_item",
+        {"item_id": ck_item_id, "is_done": True, "clear_due_date": True},
+    )
+    assert toggled_ck["is_done"] is True
+    assert toggled_ck["due_date"] is None
+
+    ck_summary = await _call("list_trip_checklist", {"trip_id": trip_id})
+    assert ck_summary["done_count"] == 1
+
+    assert (await _call("delete_checklist_item", {"item_id": ck_item_id})) == {
+        "deleted": True,
+        "item_id": ck_item_id,
+    }
 
     deleted_trip = await _call("delete_trip", {"trip_id": trip_id})
     assert deleted_trip == {"deleted": True, "trip_id": trip_id}

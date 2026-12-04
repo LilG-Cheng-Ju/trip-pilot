@@ -1,6 +1,6 @@
 ---
 name: tripilot
-description: Manage trips, daily itineraries (including Day Themes, Plan A/B day options, slot-level multi-choice alternatives, and cloud attachments), travel expenses with live FX rates, companion expense splitting and settlements, Google Places lookups, airport lookups, and annual/lifetime travel stats through Tripilot (Remote MCP or REST API).
+description: Manage trips, daily itineraries (including Day Themes, Plan A/B day options, slot-level multi-choice alternatives, and cloud attachments), pre-trip TODO/packing checklists and reusable saved lists, travel expenses with live FX rates, companion expense splitting and settlements, Google Places lookups, airport lookups, and annual/lifetime travel stats through Tripilot (Remote MCP or REST API).
 ---
 
 # Tripilot Agent Skill
@@ -44,6 +44,10 @@ Use Tripilot's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api/v1` REST API 
 - **Updating & Moving Itinerary Items**:
   - Call `update_itinerary_item` with flat optional fields (`title`, `start_time`, `end_time`, `notes`, `details`, `is_selected`, `sort_order`, etc.) via Remote MCP.
   - Call `move_itinerary_item(item_id, target_option_id=..., target_date=..., option_label=...)` (`PATCH /api/v1/items/{item_id}/move`) to move an item to another day or Plan A/B option; linked expenses and routes sync automatically.
+- **Pre-Trip Checklists & Reusable Saved Lists**:
+  - Manage per-trip `TODO` (with optional `due_date`) and `PACKING` items via `list_trip_checklist`, `add_checklist_items` (batch, case-insensitive deduplicated), `update_checklist_item`, and `delete_checklist_item`.
+  - Inspect built-in presets + user's personal saved lists via `list_saved_checklists`, create reusable personal lists via `create_saved_checklist`, and merge presets, saved lists, or past trips into any trip via `import_checklist_into_trip` (`preset_ids`, `saved_list_ids`, `source_trip_id`).
+  - Equivalent REST routes: `GET/POST /api/v1/trips/{trip_id}/checklist`, `POST /api/v1/trips/{trip_id}/checklist/batch`, `POST /api/v1/trips/{trip_id}/checklist/import`, `PATCH/DELETE /api/v1/checklist-items/{item_id}`, `GET /api/v1/checklist-presets`, `GET/POST /api/v1/checklist-lists`, and `PATCH/DELETE /api/v1/checklist-lists/{list_id}`.
 
 ---
 

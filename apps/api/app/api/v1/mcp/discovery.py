@@ -166,10 +166,11 @@ Headers:
 - `Content-Type: application/json`
 - `Accept: application/json, text/event-stream`
 
-Available MCP tools (39 total):
+Available MCP tools (46 total):
 - Trips & Days: `list_trips`, `get_trip`, `create_trip`, `update_trip`, `delete_trip`, `append_day`, `update_day_title` (`title`, `notes`), `delete_trip_day`
 - Day Options & Routes (Plan A/B): `create_day_option`, `clone_day_option`, `rename_day_option`, `delete_day_option`, `set_active_option`, `recalculate_option_route`
 - Itinerary Items: `add_itinerary_item` (`type`), `add_item_by_date` (`type`), `update_itinerary_item` (flat fields), `delete_itinerary_item`, `select_choice_item`, `reorder_itinerary_items`, `move_itinerary_item` (`target_option_id` or `target_date`)
+- Pre-Trip Checklists & Saved Lists: `list_trip_checklist`, `add_checklist_items` (`group`: `TODO` | `PACKING`, optional `due_date`), `update_checklist_item`, `delete_checklist_item`, `list_saved_checklists`, `create_saved_checklist`, `import_checklist_into_trip` (`preset_ids`, `saved_list_ids`, `source_trip_id`)
 - Share Links: `list_trip_shares`, `create_trip_share`, `revoke_trip_share`
 - Places, Airports & Cloud Links: `search_places` (`query`, `lang`, `limit`), `resolve_google_maps_url`, `search_airports` (`query`, `limit`), `resolve_link_title`
 - Expenses, Companions & FX: `list_expenses`, `add_expense` (omit `exchange_rate` for live FX; optional `paid_by_member_id`, `split_type`, `splits`), `update_expense`, `delete_expense`, `add_trip_member`, `update_trip_member`, `delete_trip_member`, `add_trip_settlement`, `delete_trip_settlement`, `get_fx_rate`
@@ -205,4 +206,5 @@ Key endpoints:
 4. For `FLIGHT` items, include `details.origin_iata`, `details.dest_iata`, `details.flight_number`, and `details.booking_ref` — Tripilot auto-computes flight distance and pins destination/origin airports.
 5. Set a concise Day Theme on each `TripDay` via `update_day_title`, and place `STAY` items on check-in days so Trip Brief automatically computes stay spans and hotel changes.
 6. For shared trips, call `list_expenses` first to get existing `members` (each has `id` and `is_default_self`), or call `add_trip_member` to add companions before passing `paid_by_member_id`, `split_type` (`PERSONAL` | `EQUAL` | `EXACT`), and `splits` (`[{{"member_id": "...", "amount_original": 50}}]`) to `add_expense` / `update_expense`.
+7. For pre-trip preparation, inspect `list_saved_checklists` + `list_trip_checklist` first, import relevant presets/saved lists with `import_checklist_into_trip`, and batch-add destination-specific TODOs (with `due_date`) or packing items via `add_checklist_items`.
 """

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.links import fetch_cloud_link_title
+from app.api.v1.mcp import tools_checklists as _tools_checklists  # noqa: F401
 from app.api.v1.mcp import tools_itinerary as _tools_itinerary  # noqa: F401
 from app.api.v1.mcp import tools_trips as _tools_trips  # noqa: F401
 from app.api.v1.mcp import tools_utilities as _tools_utilities  # noqa: F401
