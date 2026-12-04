@@ -600,17 +600,24 @@ export interface UpdateChecklistItemEvent {
     }
 
     .text-link {
-      min-height: 40px;
-      padding: 0 2px;
-      border: 0;
-      border-bottom: 1px solid var(--color-accent);
-      border-radius: 0;
-      background: transparent;
+      margin-top: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--color-accent-border);
+      border-radius: var(--radius-sm);
+      background: var(--color-accent-soft);
       color: var(--color-accent-ink);
       font: inherit;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .text-link:hover {
+      border-color: var(--color-accent);
+      background: rgba(196, 146, 76, 0.18);
+      color: var(--color-primary);
     }
 
     .text-link:focus-visible {
