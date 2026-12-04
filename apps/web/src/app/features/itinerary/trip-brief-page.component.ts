@@ -401,15 +401,45 @@ interface TripAttachmentEntry {
   `,
   styles: `
     .brief-view-tabs {
-      max-width: 300px;
-      margin: var(--space-2) 0 var(--space-3);
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      max-width: none;
+      margin: var(--space-1) 0 var(--space-3);
+      padding: 0;
+      border: 0;
+      border-bottom: 1px solid var(--color-border);
+      border-radius: 0;
+      background: transparent;
     }
     .brief-view-tabs .seg-btn {
+      flex: 0 0 auto;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
+      padding: 8px 2px 9px;
+      margin-bottom: -1px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--color-text-secondary);
+      font-size: 0.84rem;
+      font-weight: 500;
       white-space: nowrap;
+      transition: color 140ms ease, border-color 140ms ease;
+    }
+    .brief-view-tabs .seg-btn.active {
+      background: transparent;
+      box-shadow: none;
+      color: var(--color-primary);
+      font-weight: 600;
+      border-bottom-color: var(--color-accent);
+    }
+    .brief-view-tabs .seg-btn:hover:not(.active) {
+      color: var(--color-primary);
     }
     .tab-count {
       font-size: 0.72rem;

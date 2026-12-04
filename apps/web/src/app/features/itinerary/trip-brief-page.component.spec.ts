@@ -293,4 +293,57 @@ describe('TripBriefPageComponent', () => {
       lang: 'en',
     });
   });
+
+  it('edits and deletes checklist items via the 3-dot row menu', async () => {
+    const fixture = TestBed.createComponent(TripBriefPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabBtns = host.querySelectorAll('.brief-view-tabs button.seg-btn');
+    (tabBtns[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.row-actions')).toBeNull();
+    const menuTrigger = host.querySelector('app-itinerary-card-menu button.icon-btn') as HTMLButtonElement;
+    expect(menuTrigger).not.toBeNull();
+
+    // Open 3-dot overflow menu and choose Edit.
+    menuTrigger.click();
+    fixture.detectChanges();
+    const editMenuItems = document.querySelectorAll('.action-menu button[role="menuitem"]');
+    expect(editMenuItems.length).toBe(2);
+    (editMenuItems[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const editInput = host.querySelector('input.edit-input') as HTMLInputElement;
+    expect(editInput).not.toBeNull();
+    editInput.value = 'Reserve Narita Express';
+    editInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const saveBtn = host.querySelector('button.edit-save-btn') as HTMLButtonElement;
+    saveBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(apiMock['updateChecklistItem']).toHaveBeenCalledWith('ck-1', {
+      title: 'Reserve Narita Express',
+      due_date: '2026-02-25',
+    });
+
+    // Re-open 3-dot menu and choose Delete.
+    const nextTrigger = host.querySelector('app-itinerary-card-menu button.icon-btn') as HTMLButtonElement;
+    nextTrigger.click();
+    fixture.detectChanges();
+    const deleteMenuItems = document.querySelectorAll('.action-menu button[role="menuitem"]');
+    expect(deleteMenuItems.length).toBe(2);
+    (deleteMenuItems[1] as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(apiMock['deleteChecklistItem']).toHaveBeenCalledWith('ck-1');
+  });
 });

@@ -18,6 +18,7 @@ import {
 } from '../../core/utils/checklist.utils';
 import { readInputValue } from '../../core/utils/form-events.utils';
 import { AppDateInputComponent } from '../../shared/date-input.component';
+import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
 
 export interface CreateChecklistItemEvent {
   title: string;
@@ -38,7 +39,7 @@ export interface UpdateChecklistItemEvent {
 @Component({
   selector: 'app-trip-checklist-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, AppDateInputComponent],
+  imports: [TranslatePipe, AppDateInputComponent, ItineraryCardMenuComponent],
   template: `
     <section class="prep-ledger">
       <header class="ledger-hero">
@@ -61,12 +62,14 @@ export interface UpdateChecklistItemEvent {
             @if (totalCount() > 0) {
               <button
                 type="button"
-                class="hero-btn ghost"
+                class="hero-btn ghost hero-save-btn"
+                [attr.aria-label]="'checklist.saveAsList' | t"
+                [title]="'checklist.saveAsList' | t"
                 [disabled]="mutating()"
                 (click)="saveCurrentRequested.emit()"
               >
                 <span class="ms-icon sm" aria-hidden="true">bookmark_add</span>
-                <span>{{ 'checklist.saveAsList' | t }}</span>
+                <span class="hero-btn-label">{{ 'checklist.saveAsList' | t }}</span>
               </button>
             }
             <button
@@ -135,9 +138,12 @@ export interface UpdateChecklistItemEvent {
           <button
             type="submit"
             class="btn-primary add-submit-btn"
+            [attr.aria-label]="'checklist.addButton' | t"
+            [title]="'checklist.addButton' | t"
             [disabled]="mutating() || !draftTitle().trim()"
           >
-            {{ 'checklist.addButton' | t }}
+            <span class="ms-icon sm" aria-hidden="true">add</span>
+            <span class="add-submit-label">{{ 'checklist.addButton' | t }}</span>
           </button>
         </div>
       </form>
@@ -219,7 +225,7 @@ export interface UpdateChecklistItemEvent {
                       <div class="edit-actions">
                         <button
                           type="button"
-                          class="icon-btn"
+                          class="icon-btn edit-save-btn"
                           [disabled]="!editTitle().trim()"
                           (click)="saveEdit(item.id)"
                         >
@@ -249,24 +255,11 @@ export interface UpdateChecklistItemEvent {
                       }
                     </button>
 
-                    <div class="row-actions">
-                      <button
-                        type="button"
-                        class="icon-btn"
-                        [attr.aria-label]="'common.edit' | t"
-                        (click)="startEdit(item)"
-                      >
-                        <span class="ms-icon sm" aria-hidden="true">edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="icon-btn icon-btn--danger"
-                        [attr.aria-label]="'common.delete' | t"
-                        (click)="itemDeleted.emit(item.id)"
-                      >
-                        <span class="ms-icon sm" aria-hidden="true">close</span>
-                      </button>
-                    </div>
+                    <app-itinerary-card-menu
+                      variant="connector"
+                      (edited)="startEdit(item)"
+                      (deleted)="itemDeleted.emit(item.id)"
+                    />
                   }
                 </div>
               }
@@ -313,7 +306,7 @@ export interface UpdateChecklistItemEvent {
                       />
                       <button
                         type="button"
-                        class="icon-btn"
+                        class="icon-btn edit-save-btn"
                         [disabled]="!editTitle().trim()"
                         (click)="saveEdit(item.id)"
                       >
@@ -337,24 +330,11 @@ export interface UpdateChecklistItemEvent {
                       }
                     </button>
 
-                    <div class="row-actions">
-                      <button
-                        type="button"
-                        class="icon-btn"
-                        [attr.aria-label]="'common.edit' | t"
-                        (click)="startEdit(item)"
-                      >
-                        <span class="ms-icon sm" aria-hidden="true">edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="icon-btn icon-btn--danger"
-                        [attr.aria-label]="'common.delete' | t"
-                        (click)="itemDeleted.emit(item.id)"
-                      >
-                        <span class="ms-icon sm" aria-hidden="true">close</span>
-                      </button>
-                    </div>
+                    <app-itinerary-card-menu
+                      variant="connector"
+                      (edited)="startEdit(item)"
+                      (deleted)="itemDeleted.emit(item.id)"
+                    />
                   }
                 </div>
               }
@@ -389,7 +369,7 @@ export interface UpdateChecklistItemEvent {
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px 14px;
+      gap: 8px 12px;
     }
 
     .hero-metrics {
@@ -444,36 +424,50 @@ export interface UpdateChecklistItemEvent {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      height: 32px;
+      height: 30px;
       padding: 0 11px;
-      border-radius: var(--radius-sm);
+      border-radius: var(--radius-pill);
       font: inherit;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
     .hero-btn.ghost {
       border: 1px solid rgba(248, 247, 244, 0.24);
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8f7f4;
+      background: transparent;
+      color: rgba(248, 247, 244, 0.88);
     }
 
     .hero-btn.ghost:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.16);
-      border-color: rgba(248, 247, 244, 0.4);
-    }
-
-    .hero-btn.accent {
-      border: 1px solid rgba(196, 146, 76, 0.65);
-      background: var(--color-accent);
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(248, 247, 244, 0.42);
       color: #ffffff;
     }
 
+    .hero-save-btn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .hero-btn-label {
+      display: none;
+    }
+
+    .hero-btn.accent {
+      border: 1px solid rgba(217, 179, 124, 0.5);
+      background: rgba(196, 146, 76, 0.14);
+      color: var(--color-accent-light);
+    }
+
     .hero-btn.accent:hover:not(:disabled) {
-      filter: brightness(1.06);
+      background: rgba(196, 146, 76, 0.24);
+      border-color: var(--color-accent-light);
+      color: #ffffff;
     }
 
     .hero-btn:disabled {
@@ -505,39 +499,43 @@ export interface UpdateChecklistItemEvent {
     }
 
     .group-toggle {
-      display: inline-grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      display: inline-flex;
+      align-items: center;
       align-self: flex-start;
-      height: 40px;
-      padding: 3px;
-      gap: 3px;
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-muted);
-      border: 1px solid var(--color-border);
+      gap: 14px;
+      height: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
       box-sizing: border-box;
     }
 
     .toggle-chip {
-      height: 100%;
-      padding: 0 12px;
+      height: auto;
+      padding: 2px 0 4px;
       border: 0;
-      border-radius: var(--radius-xs);
+      border-bottom: 1.5px solid transparent;
+      border-radius: 0;
       background: transparent;
-      color: var(--color-text-secondary);
+      color: var(--color-text-muted);
       font: inherit;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
+      transition: color 140ms ease, border-color 140ms ease;
     }
 
     .toggle-chip.active {
-      background: var(--color-surface);
+      background: transparent;
+      box-shadow: none;
       color: var(--color-primary);
-      box-shadow: var(--shadow-card);
+      border-bottom-color: var(--color-accent);
     }
 
     .input-submit-row {
+      --date-trigger-height: 36px;
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
@@ -548,14 +546,14 @@ export interface UpdateChecklistItemEvent {
     .quick-input {
       flex: 1 1 0;
       min-width: 0;
-      height: 40px;
-      padding: 8px 11px;
+      height: 36px;
+      padding: 6px 10px;
       border: 1px solid var(--color-input-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
     }
 
     .quick-input:focus {
@@ -565,10 +563,22 @@ export interface UpdateChecklistItemEvent {
     }
 
     .add-submit-btn {
-      height: 40px;
-      padding: 0 14px;
+      width: 36px;
+      height: 36px;
+      padding: 0;
       white-space: nowrap;
       flex-shrink: 0;
+    }
+
+    .add-submit-btn:disabled {
+      background: var(--color-surface-muted);
+      color: var(--color-text-muted);
+      border: 1px solid var(--color-border);
+      opacity: 1;
+    }
+
+    .add-submit-label {
+      display: none;
     }
 
     .ledger-body {
@@ -742,13 +752,6 @@ export interface UpdateChecklistItemEvent {
       color: var(--color-alert-ink);
     }
 
-    .row-actions {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-
     .edit-block {
       flex: 1 1 auto;
       min-width: 0;
@@ -777,13 +780,68 @@ export interface UpdateChecklistItemEvent {
       gap: 2px;
     }
 
+    .edit-save-btn:not(:disabled) {
+      color: var(--color-primary);
+    }
+
     @media (min-width: 640px) {
+      .hero-btn {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 0.78rem;
+      }
+      .hero-save-btn {
+        width: auto;
+        height: 32px;
+        padding: 0 11px;
+      }
+      .hero-btn-label {
+        display: inline;
+      }
       .quick-add-form {
         flex-direction: row;
         align-items: center;
       }
+      .group-toggle {
+        display: inline-grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        height: 38px;
+        padding: 3px;
+        gap: 3px;
+        border-radius: var(--radius-sm);
+        background: var(--color-surface-muted);
+        border: 1px solid var(--color-border);
+      }
+      .toggle-chip {
+        height: 100%;
+        padding: 0 11px;
+        border-bottom: 0;
+        border-radius: var(--radius-xs);
+        color: var(--color-text-secondary);
+        font-size: 0.78rem;
+      }
+      .toggle-chip.active {
+        background: var(--color-surface);
+        color: var(--color-primary);
+        box-shadow: var(--shadow-card);
+      }
       .input-submit-row {
+        --date-trigger-height: 38px;
         flex: 1 1 auto;
+      }
+      .quick-input {
+        height: 38px;
+        padding: 7px 11px;
+        font-size: 0.86rem;
+      }
+      .add-submit-btn {
+        width: auto;
+        height: 38px;
+        padding: 0 12px;
+        font-size: 0.8rem;
+      }
+      .add-submit-label {
+        display: inline;
       }
     }
 

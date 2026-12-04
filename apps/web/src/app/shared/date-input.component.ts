@@ -125,7 +125,7 @@ import {
       position: relative;
       display: inline-flex;
       align-items: center;
-      height: 40px;
+      height: var(--date-trigger-height, 40px);
       border: 1px solid var(--color-input-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
@@ -161,7 +161,7 @@ import {
       justify-content: center;
       gap: 5px;
       height: 100%;
-      min-width: 40px;
+      min-width: var(--date-trigger-height, 40px);
       padding: 0 10px;
       border: 0;
       background: transparent;
