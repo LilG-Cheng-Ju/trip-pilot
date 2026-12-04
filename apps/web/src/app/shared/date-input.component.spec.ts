@@ -25,10 +25,26 @@ class TestHostComponent {
   readonly date = signal('2026-04-02');
 }
 
+@Component({
+  imports: [AppDateInputComponent],
+  template: `
+    <app-date-input
+      variant="trigger"
+      name="triggerDate"
+      [allowClear]="true"
+      [value]="date()"
+      (valueChange)="date.set($event)"
+    />
+  `,
+})
+class TriggerHostComponent {
+  readonly date = signal('2026-10-15');
+}
+
 describe('AppDateInputComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [TestHostComponent],
+      imports: [TestHostComponent, TriggerHostComponent],
       providers: [
         provideTripilotDateAdapter(),
         {
@@ -82,5 +98,19 @@ describe('AppDateInputComponent', () => {
     const input = fixture.nativeElement.querySelector('input[name="testDate"]') as HTMLInputElement;
     expect(fixture.componentInstance.date()).toBe('');
     expect(input.value).toBe('');
+  });
+
+  it('supports compact trigger variant showing MM/DD and clearing without visible text input', () => {
+    const fixture = TestBed.createComponent(TriggerHostComponent);
+    fixture.detectChanges();
+
+    const triggerBtn = fixture.nativeElement.querySelector('.date-trigger-btn') as HTMLButtonElement;
+    expect(triggerBtn.textContent).toContain('10/15');
+    expect(fixture.nativeElement.querySelector('mat-form-field')).toBeNull();
+
+    const clearBtn = fixture.nativeElement.querySelector('.trigger-clear-btn') as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.date()).toBe('');
   });
 });

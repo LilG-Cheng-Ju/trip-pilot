@@ -32,33 +32,36 @@ export interface UpdateChecklistItemEvent {
 }
 
 /**
- * Pure presentational pre-trip checklist & packing ledger styled in Editorial Ink hairlines.
+ * Pure presentational pre-trip checklist & packing ledger unified into a single
+ * Editorial Ink surface (Deep Ink-Navy hero + inline quick-add + two hairline columns).
  */
 @Component({
   selector: 'app-trip-checklist-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, AppDateInputComponent],
   template: `
-    <section class="prep-shell">
-      <div class="progress-bar-card">
-        <div class="progress-head">
-          <div class="progress-left">
-            <span class="progress-kicker">{{ 'checklist.progressLabel' | t }}</span>
-            <strong class="progress-fraction font-display tabular-nums">
-              {{ doneCount() }}<span class="progress-total">/{{ totalCount() }}</span>
-            </strong>
-            @if (urgentCount() > 0) {
-              <span class="urgent-chip font-mono tabular-nums">
-                {{ 'checklist.urgentBadge' | t: { count: urgentCount() } }}
-              </span>
-            }
+    <section class="prep-ledger">
+      <header class="ledger-hero">
+        <div class="hero-top">
+          <div class="hero-metrics">
+            <span class="hero-kicker">{{ 'checklist.progressLabel' | t }}</span>
+            <div class="hero-score-row">
+              <strong class="hero-fraction font-display tabular-nums">
+                {{ doneCount() }}<span class="hero-total"> / {{ totalCount() }}</span>
+              </strong>
+              @if (urgentCount() > 0) {
+                <span class="urgent-chip font-mono tabular-nums">
+                  {{ 'checklist.urgentBadge' | t: { count: urgentCount() } }}
+                </span>
+              }
+            </div>
           </div>
 
-          <div class="progress-actions">
+          <div class="hero-actions">
             @if (totalCount() > 0) {
               <button
                 type="button"
-                class="pill-btn compact-pill"
+                class="hero-btn ghost"
                 [disabled]="mutating()"
                 (click)="saveCurrentRequested.emit()"
               >
@@ -68,7 +71,7 @@ export interface UpdateChecklistItemEvent {
             }
             <button
               type="button"
-              class="btn-primary compact-btn"
+              class="hero-btn accent hero-load-btn"
               [disabled]="mutating()"
               (click)="openLibraryRequested.emit()"
             >
@@ -87,7 +90,7 @@ export interface UpdateChecklistItemEvent {
         >
           <div class="progress-fill" [style.width.%]="progressPercent()"></div>
         </div>
-      </div>
+      </header>
 
       <form class="quick-add-form" (submit)="$event.preventDefault(); submitNew()">
         <div class="group-toggle" role="group" [attr.aria-label]="'checklist.tabPrep' | t">
@@ -120,19 +123,13 @@ export interface UpdateChecklistItemEvent {
           />
 
           @if (draftGroup() === 'TODO') {
-            <button
-              type="button"
-              class="pill-btn due-toggle-btn"
-              [class.active-pill]="showDueInput() || !!draftDueDate()"
-              [attr.aria-pressed]="showDueInput()"
-              [title]="'checklist.addDueToggle' | t"
-              (click)="toggleDueInput()"
-            >
-              <span class="ms-icon sm" aria-hidden="true">event</span>
-              <span class="font-mono tabular-nums">
-                {{ draftDueDate() ? formatDue(draftDueDate()) : ('checklist.addDueToggle' | t) }}
-              </span>
-            </button>
+            <app-date-input
+              variant="trigger"
+              [value]="draftDueDate()"
+              [allowClear]="true"
+              [ariaLabel]="'checklist.addDueToggle' | t"
+              (valueChange)="draftDueDate.set($event)"
+            />
           }
 
           <button
@@ -143,22 +140,10 @@ export interface UpdateChecklistItemEvent {
             {{ 'checklist.addButton' | t }}
           </button>
         </div>
-
-        @if (draftGroup() === 'TODO' && showDueInput()) {
-          <div class="due-picker-row">
-            <app-date-input
-              class="due-date-field"
-              [value]="draftDueDate()"
-              [allowClear]="true"
-              [ariaLabel]="'checklist.addDueToggle' | t"
-              (valueChange)="draftDueDate.set($event)"
-            />
-          </div>
-        }
       </form>
 
-      <div class="columns-grid">
-        <section class="ledger-section">
+      <div class="ledger-body">
+        <section class="ledger-col">
           <div class="section-head">
             <h3 class="font-display">{{ 'checklist.groupTodo' | t }}</h3>
             <span class="section-count font-mono tabular-nums">
@@ -224,7 +209,8 @@ export interface UpdateChecklistItemEvent {
                         (keydown.enter)="$event.preventDefault(); saveEdit(item.id)"
                       />
                       <app-date-input
-                        class="edit-date"
+                        variant="trigger"
+                        [compact]="true"
                         [value]="editDueDate()"
                         [allowClear]="true"
                         [ariaLabel]="'checklist.addDueToggle' | t"
@@ -288,7 +274,7 @@ export interface UpdateChecklistItemEvent {
           }
         </section>
 
-        <section class="ledger-section">
+        <section class="ledger-col packing-col">
           <div class="section-head">
             <h3 class="font-display">{{ 'checklist.groupPacking' | t }}</h3>
             <span class="section-count font-mono tabular-nums">
@@ -316,7 +302,7 @@ export interface UpdateChecklistItemEvent {
                   </button>
 
                   @if (editingId() === item.id) {
-                    <div class="edit-block single-line">
+                    <div class="edit-block">
                       <input
                         type="text"
                         class="edit-input"
@@ -379,100 +365,140 @@ export interface UpdateChecklistItemEvent {
     </section>
   `,
   styles: `
-    .prep-shell {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-    }
-
-    .progress-bar-card,
-    .quick-add-form,
-    .ledger-section {
+    .prep-ledger {
+      border-radius: var(--radius-md);
+      overflow: hidden;
       background: var(--color-surface);
       border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
       box-shadow: var(--shadow-card);
     }
 
-    .progress-bar-card {
-      padding: 14px var(--space-4);
+    .ledger-hero {
+      padding: 15px 18px 14px;
+      background:
+        radial-gradient(circle at 100% 0%, rgba(196, 146, 76, 0.2), transparent 55%),
+        var(--color-primary);
+      color: var(--color-text-on-primary);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .progress-head {
+    .hero-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 10px 14px;
     }
 
-    .progress-left {
+    .hero-metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .hero-kicker {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: rgba(248, 247, 244, 0.72);
+    }
+
+    .hero-score-row {
       display: flex;
       align-items: baseline;
       flex-wrap: wrap;
       gap: 8px;
     }
 
-    .progress-kicker {
-      font-size: 0.78rem;
+    .hero-fraction {
+      font-size: 1.55rem;
       font-weight: 600;
-      color: var(--color-text-secondary);
+      line-height: 1.1;
+      color: #f8f7f4;
     }
 
-    .progress-fraction {
-      font-size: 1.35rem;
-      font-weight: 600;
-      color: var(--color-primary);
-    }
-
-    .progress-total {
-      font-size: 0.92rem;
-      color: var(--color-text-muted);
+    .hero-total {
+      font-size: 0.96rem;
+      color: rgba(248, 247, 244, 0.6);
     }
 
     .urgent-chip {
-      font-size: 0.72rem;
-      font-weight: 700;
+      font-size: 0.71rem;
+      font-weight: 600;
       padding: 2px 8px;
       border-radius: var(--radius-xs);
-      background: var(--color-accent-soft);
-      color: var(--color-accent-ink);
+      border: 1px solid rgba(196, 146, 76, 0.45);
+      background: rgba(196, 146, 76, 0.16);
+      color: var(--color-accent-light);
     }
 
-    .progress-actions {
+    .hero-actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
 
-    .compact-pill,
-    .compact-btn {
-      height: 34px;
-      padding: 0 12px;
-      font-size: 0.8rem;
+    .hero-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
+      font: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
       white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .hero-btn.ghost {
+      border: 1px solid rgba(248, 247, 244, 0.24);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8f7f4;
+    }
+
+    .hero-btn.ghost:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(248, 247, 244, 0.4);
+    }
+
+    .hero-btn.accent {
+      border: 1px solid rgba(196, 146, 76, 0.65);
+      background: var(--color-accent);
+      color: #ffffff;
+    }
+
+    .hero-btn.accent:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .hero-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
 
     .progress-track {
-      height: 5px;
+      height: 4px;
       border-radius: var(--radius-pill);
-      background: var(--color-surface-muted);
+      background: rgba(248, 247, 244, 0.16);
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
       border-radius: var(--radius-pill);
-      background: var(--color-accent);
+      background: var(--color-accent-light);
       transition: width 220ms ease;
     }
 
     .quick-add-form {
-      padding: 12px var(--space-4);
+      padding: 12px 16px;
+      background: var(--color-surface-alt);
+      border-bottom: 1px solid var(--color-border);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -482,15 +508,17 @@ export interface UpdateChecklistItemEvent {
       display: inline-grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-self: flex-start;
-      padding: 2px;
-      gap: 2px;
+      height: 40px;
+      padding: 3px;
+      gap: 3px;
       border-radius: var(--radius-sm);
       background: var(--color-surface-muted);
       border: 1px solid var(--color-border);
+      box-sizing: border-box;
     }
 
     .toggle-chip {
-      height: 28px;
+      height: 100%;
       padding: 0 12px;
       border: 0;
       border-radius: var(--radius-xs);
@@ -511,19 +539,20 @@ export interface UpdateChecklistItemEvent {
 
     .input-submit-row {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 6px;
+      min-width: 0;
     }
 
     .quick-input {
-      flex: 1 1 180px;
+      flex: 1 1 0;
       min-width: 0;
-      height: 38px;
-      padding: 6px 11px;
+      height: 40px;
+      padding: 8px 11px;
       border: 1px solid var(--color-input-border);
       border-radius: var(--radius-sm);
-      background: var(--color-bg);
+      background: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
       font-size: 0.86rem;
@@ -535,40 +564,25 @@ export interface UpdateChecklistItemEvent {
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
 
-    .due-toggle-btn {
-      height: 38px;
-      padding: 0 10px;
-      font-size: 0.76rem;
-      white-space: nowrap;
-    }
-
-    .due-toggle-btn.active-pill {
-      border-color: var(--color-accent-border);
-      background: var(--color-accent-soft);
-      color: var(--color-accent-ink);
-      font-weight: 600;
-    }
-
     .add-submit-btn {
-      height: 38px;
+      height: 40px;
       padding: 0 14px;
       white-space: nowrap;
       flex-shrink: 0;
     }
 
-    .due-picker-row {
-      max-width: 220px;
-    }
-
-    .columns-grid {
+    .ledger-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-3);
-      align-items: start;
     }
 
-    .ledger-section {
-      padding: var(--space-4);
+    .ledger-col {
+      padding: 14px 16px 16px;
+      min-width: 0;
+    }
+
+    .packing-col {
+      border-top: 1px solid var(--color-border);
     }
 
     .section-head {
@@ -590,14 +604,14 @@ export interface UpdateChecklistItemEvent {
     .section-count {
       font-size: 0.8rem;
       font-weight: 600;
-      color: var(--color-text-muted);
+      color: var(--color-accent-ink);
     }
 
     .alerts-strip {
       display: flex;
       flex-direction: column;
       border-bottom: 1px solid var(--color-border-soft);
-      padding: 6px 0;
+      padding: 8px 0;
       gap: 6px;
     }
 
@@ -744,12 +758,8 @@ export interface UpdateChecklistItemEvent {
       gap: 6px;
     }
 
-    .edit-block.single-line {
-      flex-wrap: nowrap;
-    }
-
     .edit-input {
-      flex: 1 1 140px;
+      flex: 1 1 130px;
       min-width: 0;
       height: 34px;
       padding: 4px 9px;
@@ -761,28 +771,32 @@ export interface UpdateChecklistItemEvent {
       font-size: 0.85rem;
     }
 
-    .edit-date {
-      width: 150px;
-    }
-
     .edit-actions {
       display: inline-flex;
       align-items: center;
       gap: 2px;
     }
 
-    @media (min-width: 900px) {
-      .columns-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-4);
-      }
+    @media (min-width: 640px) {
       .quick-add-form {
         flex-direction: row;
         align-items: center;
-        flex-wrap: wrap;
       }
       .input-submit-row {
-        flex: 1 1 320px;
+        flex: 1 1 auto;
+      }
+    }
+
+    @media (min-width: 900px) {
+      .ledger-body {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .ledger-col {
+        padding: 16px 20px 18px;
+      }
+      .packing-col {
+        border-top: 0;
+        border-left: 1px solid var(--color-border);
       }
     }
   `,
@@ -808,7 +822,6 @@ export class TripChecklistPanelComponent {
   protected readonly draftGroup = signal<ChecklistGroup>('TODO');
   protected readonly draftTitle = signal('');
   protected readonly draftDueDate = signal('');
-  protected readonly showDueInput = signal(false);
 
   protected readonly editingId = signal<string | null>(null);
   protected readonly editTitle = signal('');
@@ -824,13 +837,8 @@ export class TripChecklistPanelComponent {
   protected setDraftGroup(group: ChecklistGroup): void {
     this.draftGroup.set(group);
     if (group === 'PACKING') {
-      this.showDueInput.set(false);
       this.draftDueDate.set('');
     }
-  }
-
-  protected toggleDueInput(): void {
-    this.showDueInput.update((v) => !v);
   }
 
   protected submitNew(): void {
@@ -843,7 +851,6 @@ export class TripChecklistPanelComponent {
     this.itemCreated.emit({ title, group, due_date: due });
     this.draftTitle.set('');
     this.draftDueDate.set('');
-    this.showDueInput.set(false);
   }
 
   protected startEdit(item: ChecklistItem): void {
@@ -878,10 +885,6 @@ export class TripChecklistPanelComponent {
   }
 
   protected formatDueShort(due: string): string {
-    return formatDueShort(due);
-  }
-
-  protected formatDue(due: string): string {
     return formatDueShort(due);
   }
 }

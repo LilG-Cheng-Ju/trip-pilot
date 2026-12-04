@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
+import { provideTripilotDateAdapter } from '../../core/config/material-date-formats';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ChecklistItem, TripDetail } from '../../core/models/tripilot.models';
 import { ChecklistStore } from '../../state/checklist.store';
@@ -185,6 +186,7 @@ describe('TripBriefPageComponent', () => {
       providers: [
         provideRouter([]),
         provideHttpClient(),
+        provideTripilotDateAdapter(),
         {
           provide: ActivatedRoute,
           useValue: {
@@ -265,7 +267,7 @@ describe('TripBriefPageComponent', () => {
     });
 
     // Open Load Lists modal and import selected preset + personal saved list.
-    const loadBtn = host.querySelector('.progress-actions button.btn-primary') as HTMLButtonElement;
+    const loadBtn = host.querySelector('.hero-actions button.hero-load-btn') as HTMLButtonElement;
     loadBtn.click();
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 20));
