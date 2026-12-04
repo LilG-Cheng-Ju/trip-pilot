@@ -49,8 +49,18 @@ def upgrade() -> None:
             ),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-            sa.ForeignKeyConstraint(["trip_id"], ["trips.id"], ondelete="CASCADE"),
-            sa.PrimaryKeyConstraint("id"),
+            sa.ForeignKeyConstraint(
+                ["trip_id"],
+                ["trips.id"],
+                name=op.f("fk_trip_checklist_items_trip_id_trips"),
+                ondelete="CASCADE",
+            ),
+            sa.PrimaryKeyConstraint("id", name=op.f("pk_trip_checklist_items")),
+            # "group" is a reserved SQL word, so the CHECK body quotes it explicitly.
+            sa.CheckConstraint(
+                "\"group\" IN ('TODO', 'PACKING')",
+                name=op.f("ck_trip_checklist_items_group"),
+            ),
         )
         op.create_index(
             op.f("ix_trip_checklist_items_trip_id"),
@@ -68,8 +78,13 @@ def upgrade() -> None:
             sa.Column("items", sa.JSON(), nullable=False),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-            sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-            sa.PrimaryKeyConstraint("id"),
+            sa.ForeignKeyConstraint(
+                ["user_id"],
+                ["users.id"],
+                name=op.f("fk_checklist_lists_user_id_users"),
+                ondelete="CASCADE",
+            ),
+            sa.PrimaryKeyConstraint("id", name=op.f("pk_checklist_lists")),
         )
         op.create_index(
             op.f("ix_checklist_lists_user_id"),

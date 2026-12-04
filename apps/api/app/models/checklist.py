@@ -4,7 +4,16 @@ import uuid
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utcnow
@@ -19,6 +28,10 @@ class TripChecklistItem(Base):
     """Single pre-trip task or packing item belonging to a specific trip."""
 
     __tablename__ = "trip_checklist_items"
+    # "group" is a reserved SQL word, so the CHECK body quotes it explicitly.
+    __table_args__ = (
+        CheckConstraint("\"group\" IN ('TODO', 'PACKING')", name="group"),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())

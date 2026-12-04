@@ -149,9 +149,11 @@ async def test_remote_mcp_lifecycle_and_tool_calls(
         "delete_checklist_item",
         "list_saved_checklists",
         "create_saved_checklist",
+        "update_saved_checklist",
+        "delete_saved_checklist",
         "import_checklist_into_trip",
     }
-    assert len(expected) == 46
+    assert len(expected) == 48
     assert expected <= tool_names
 
     fx = await api_client.post(
@@ -483,7 +485,7 @@ async def test_mcp_auto_fx_expense_flat_patches_and_schema_parity(
     )
     assert tools_res.status_code == 200
     tools_by_name = {t["name"]: t for t in tools_res.json()["result"]["tools"]}
-    assert len(tools_by_name) == 46
+    assert len(tools_by_name) == 48
     add_props = tools_by_name["add_itinerary_item"]["inputSchema"]["properties"]
     assert "type" in add_props
     assert "item_type" not in add_props
@@ -776,7 +778,33 @@ async def test_remote_mcp_full_parity_tools(
 
     library = await _call("list_saved_checklists", {"lang": "zh-TW"})
     assert len(library["saved_lists"]) == 1
+    assert library["saved_lists"][0]["item_count"] == 1
+    assert "items" not in library["saved_lists"][0]
     assert any(p["id"] == "essentials" for p in library["built_in_presets"])
+
+    full_library = await _call(
+        "list_saved_checklists", {"lang": "en", "include_items": True}
+    )
+    assert full_library["saved_lists"][0]["items"][0]["title"] == "Camera batteries"
+    assert all(p["items"] for p in full_library["built_in_presets"])
+
+    renamed_list = await _call(
+        "update_saved_checklist",
+        {
+            "list_id": saved_list["id"],
+            "name": "Winter Camera Pack",
+            "items": [
+                {"title": "Camera batteries", "group": "PACKING"},
+                {"title": "camera batteries", "group": "PACKING"},
+                {"title": "Lens cloth", "group": "PACKING"},
+            ],
+        },
+    )
+    assert renamed_list["name"] == "Winter Camera Pack"
+    assert [e["title"] for e in renamed_list["items"]] == [
+        "Camera batteries",
+        "Lens cloth",
+    ]
 
     imported_ck = await _call(
         "import_checklist_into_trip",
@@ -819,6 +847,27 @@ async def test_remote_mcp_full_parity_tools(
         "deleted": True,
         "item_id": ck_item_id,
     }
+
+    assert (
+        await _call("delete_saved_checklist", {"list_id": saved_list["id"]})
+    ) == {"deleted": True, "list_id": saved_list["id"]}
+    assert (await _call("list_saved_checklists", {}))["saved_lists"] == []
+
+    no_source = await api_client.post(
+        "/mcp",
+        headers=dev_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 100,
+            "method": "tools/call",
+            "params": {
+                "name": "import_checklist_into_trip",
+                "arguments": {"trip_id": trip_id},
+            },
+        },
+    )
+    assert no_source.json()["result"]["isError"] is True
+    assert "at least one" in no_source.json()["result"]["content"][0]["text"]
 
     deleted_trip = await _call("delete_trip", {"trip_id": trip_id})
     assert deleted_trip == {"deleted": True, "trip_id": trip_id}

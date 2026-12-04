@@ -3,6 +3,8 @@
 from datetime import date
 from typing import Any, Literal
 
+from mcp.server.mcpserver.exceptions import ToolError
+
 from app.api.v1.mcp.runtime import json_text, mcp_server, tool_session
 from app.models.enums import ChecklistGroup
 from app.schemas.checklist import (
@@ -11,12 +13,14 @@ from app.schemas.checklist import (
     ChecklistItemUpdate,
     ChecklistListCreate,
     ChecklistListEntry,
+    ChecklistListUpdate,
     ImportChecklistRequest,
 )
 from app.services.checklist_presets import list_builtin_presets
 from app.services.checklist_service import ChecklistService
 
 ChecklistGroupLiteral = Literal["TODO", "PACKING"]
+ChecklistLangLiteral = Literal["zh-TW", "en"]
 
 
 def _parse_due_date(raw: str | None) -> date | None:
@@ -43,7 +47,12 @@ async def add_checklist_items(
     trip_id: str,
     items: list[ChecklistItemCreate],
 ) -> str:
-    """Batch-add TODO or PACKING checklist items (deduplicated within group)."""
+    """Batch-add up to 100 TODO or PACKING items to a trip.
+
+    Titles are deduplicated case-insensitively within each group (existing
+    matches are skipped and counted in `skipped_duplicates`). A trip holds at
+    most 300 checklist items. `due_date` is optional ISO YYYY-MM-DD.
+    """
     async with tool_session("trips:write") as ctx:
         result = await ChecklistService(ctx.db).batch_create_items(
             trip_id,
@@ -64,7 +73,11 @@ async def update_checklist_item(
     notes: str | None = None,
     clear_notes: bool = False,
 ) -> str:
-    """Update a checklist item's completion, title, group, notes, or due_date."""
+    """Update a checklist item's completion, title, group, notes, or due_date.
+
+    Omitted fields stay unchanged; use `clear_due_date` / `clear_notes` to
+    remove values. Renaming or regrouping into an existing item fails.
+    """
     async with tool_session("trips:write") as ctx:
         fields: dict[str, Any] = {}
         if title is not None:
@@ -99,18 +112,45 @@ async def delete_checklist_item(item_id: str) -> str:
 
 
 @mcp_server.tool()
-async def list_saved_checklists(lang: str = "zh-TW") -> str:
-    """List the user's reusable saved lists alongside built-in curated presets."""
+async def list_saved_checklists(
+    lang: ChecklistLangLiteral = "zh-TW",
+    include_items: bool = False,
+) -> str:
+    """List the user's saved lists and built-in presets for import.
+
+    Returns compact `{id, name, item_count}` summaries by default; pass
+    `include_items=true` to also return every entry. Preset names and entries
+    are localized by `lang` ("zh-TW" or "en").
+    """
     async with tool_session("trips:read") as ctx:
         saved = await ChecklistService(ctx.db).list_saved_lists(
             ctx.auth_ctx.user.id
         )
         presets = list_builtin_presets(lang)
+        if include_items:
+            saved_payload = [row.model_dump(mode="json") for row in saved]
+            preset_payload = [p.model_dump(mode="json") for p in presets]
+        else:
+            saved_payload = [
+                {
+                    "id": row.id,
+                    "name": row.name,
+                    "item_count": len(row.items),
+                    "updated_at": row.updated_at.isoformat(),
+                }
+                for row in saved
+            ]
+            preset_payload = [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "description": p.description,
+                    "item_count": len(p.items),
+                }
+                for p in presets
+            ]
         return json_text(
-            {
-                "saved_lists": [row.model_dump(mode="json") for row in saved],
-                "built_in_presets": [p.model_dump(mode="json") for p in presets],
-            }
+            {"saved_lists": saved_payload, "built_in_presets": preset_payload}
         )
 
 
@@ -119,7 +159,7 @@ async def create_saved_checklist(
     name: str,
     items: list[ChecklistListEntry],
 ) -> str:
-    """Save a named reusable checklist list (TODO/PACKING entries) for later."""
+    """Save a named reusable list of up to 100 TODO/PACKING entries (max 50 lists)."""
     async with tool_session("trips:write") as ctx:
         created = await ChecklistService(ctx.db).create_saved_list(
             ctx.auth_ctx.user.id,
@@ -129,14 +169,54 @@ async def create_saved_checklist(
 
 
 @mcp_server.tool()
+async def update_saved_checklist(
+    list_id: str,
+    name: str | None = None,
+    items: list[ChecklistListEntry] | None = None,
+) -> str:
+    """Rename a saved list and/or replace all of its entries (full overwrite)."""
+    if name is None and items is None:
+        raise ToolError("Provide `name` and/or `items` to update.")
+    async with tool_session("trips:write") as ctx:
+        fields: dict[str, Any] = {}
+        if name is not None:
+            fields["name"] = name
+        if items is not None:
+            fields["items"] = items
+        updated = await ChecklistService(ctx.db).update_saved_list(
+            list_id, ctx.auth_ctx.user.id, ChecklistListUpdate(**fields)
+        )
+        return json_text(updated.model_dump(mode="json"))
+
+
+@mcp_server.tool()
+async def delete_saved_checklist(list_id: str) -> str:
+    """Delete one of the user's saved checklist lists by ID."""
+    async with tool_session("trips:write") as ctx:
+        await ChecklistService(ctx.db).delete_saved_list(
+            list_id, ctx.auth_ctx.user.id
+        )
+        return json_text({"deleted": True, "list_id": list_id})
+
+
+@mcp_server.tool()
 async def import_checklist_into_trip(
     trip_id: str,
     preset_ids: list[str] | None = None,
     saved_list_ids: list[str] | None = None,
     source_trip_id: str | None = None,
-    lang: str = "zh-TW",
+    lang: ChecklistLangLiteral = "zh-TW",
 ) -> str:
-    """Import built-in presets, saved lists, or a past trip's checklist into a trip."""
+    """Import built-in presets, saved lists, and/or another trip's checklist.
+
+    Provide at least one source. `lang` ("zh-TW" or "en") selects the language
+    of built-in preset titles, so match it to the user's language. Existing
+    titles are skipped; completion and due dates are reset when cloning a trip.
+    """
+    if not preset_ids and not saved_list_ids and not (source_trip_id or "").strip():
+        raise ToolError(
+            "Provide at least one of preset_ids, saved_list_ids, or source_trip_id."
+        )
     async with tool_session("trips:write") as ctx:
         result = await ChecklistService(ctx.db).import_into_trip(
             trip_id,

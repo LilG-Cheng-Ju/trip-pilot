@@ -68,7 +68,7 @@ _BUILTIN_PRESETS: tuple[PresetDef, ...] = (
         id="winter",
         name_zh_tw="冬季與高海拔",
         name_en="Winter & Cold Weather",
-        desc_zh_tw="洋蔥式保暖衣物與乾燥氣候護膚小物",
+        desc_zh_tw="保暖衣物、手套與保濕用品",
         desc_en="Thermal layers, cold-weather accessories, and moisturizer",
         items=(
             PresetItemDef(_P, "防風防水外套", "Windproof outer jacket"),
@@ -82,8 +82,8 @@ _BUILTIN_PRESETS: tuple[PresetDef, ...] = (
         id="outdoor",
         name_zh_tw="海島與戶外",
         name_en="Beach & Outdoors",
-        desc_zh_tw="戲水防曬、防水收納與好走的裝備",
-        desc_en="Sun protection, waterproof gear, and walking comfort",
+        desc_zh_tw="防曬、防水與戲水用品",
+        desc_en="Sun protection, waterproof gear, and swimwear",
         items=(
             PresetItemDef(_P, "太陽眼鏡與遮陽帽", "Sunglasses & sun hat"),
             PresetItemDef(_P, "手機防水袋", "Waterproof phone pouch"),

@@ -65,6 +65,7 @@ class User(Base):
     checklist_lists: Mapped[list["ChecklistList"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
+        passive_deletes=True,
         order_by="ChecklistList.updated_at.desc()",
     )
 

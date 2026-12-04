@@ -62,7 +62,8 @@ mcp_server = MCPServer(
     version=get_settings().app_version,
     instructions=(
         "Tripilot remote MCP server for trips, Plan A/B day options, "
-        "itinerary items, places/airports lookups, expenses with live FX, "
+        "itinerary items, places/airports lookups, pre-trip TODO/packing "
+        "checklists with reusable saved lists, expenses with live FX, "
         "travel companions, multi-payer expense splitting "
         "(PERSONAL | EQUAL | EXACT), settlements, and travel statistics "
         "(which count strictly the user's \"Me\" share)."

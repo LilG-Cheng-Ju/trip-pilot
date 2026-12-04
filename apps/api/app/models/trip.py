@@ -90,6 +90,7 @@ class Trip(Base):
     checklist_items: Mapped[list["TripChecklistItem"]] = relationship(
         back_populates="trip",
         cascade="all, delete-orphan",
+        passive_deletes=True,
         order_by="(TripChecklistItem.sort_order, TripChecklistItem.created_at)",
     )
 

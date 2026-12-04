@@ -1,6 +1,8 @@
 """Integration tests for pre-trip checklists, saved lists, and imports."""
 
+import logging
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -15,6 +17,9 @@ from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
 from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
+from app.models import ChecklistList
+from app.services import checklist_service
+from app.services.checklist_service import saved_list_to_response
 
 
 async def _create_trip(
@@ -265,3 +270,209 @@ async def test_checklist_cross_user_isolation() -> None:
 
     reset_rate_limiters()
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_checklist_contract_validation_and_dedup_conflicts(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    trip_id = await _create_trip(api_client, dev_headers, "Contract Trip")
+    base = f"/api/v1/trips/{trip_id}/checklist"
+
+    passport = await api_client.post(
+        base, headers=dev_headers, json={"title": "Passport", "group": "PACKING"}
+    )
+    assert passport.status_code == 201
+
+    dup = await api_client.post(
+        base, headers=dev_headers, json={"title": "  PASSPORT ", "group": "PACKING"}
+    )
+    assert dup.status_code == 409
+
+    blank_due = await api_client.post(
+        base,
+        headers=dev_headers,
+        json={"title": "Visa", "group": "TODO", "due_date": ""},
+    )
+    assert blank_due.status_code == 201
+    assert blank_due.json()["due_date"] is None
+    visa_id = blank_due.json()["id"]
+    visa_url = f"/api/v1/checklist-items/{visa_id}"
+
+    regroup_into_dup = await api_client.patch(
+        visa_url, headers=dev_headers, json={"title": "passport", "group": "PACKING"}
+    )
+    assert regroup_into_dup.status_code == 409
+
+    case_only = await api_client.patch(
+        visa_url, headers=dev_headers, json={"title": "VISA"}
+    )
+    assert case_only.status_code == 200
+    assert case_only.json()["title"] == "VISA"
+    assert case_only.json()["updated_at"]
+
+    for field in ("title", "group", "is_done", "sort_order"):
+        null_patch = await api_client.patch(
+            visa_url, headers=dev_headers, json={field: None}
+        )
+        assert null_patch.status_code == 422, field
+    clear_due = await api_client.patch(
+        visa_url, headers=dev_headers, json={"due_date": None}
+    )
+    assert clear_due.status_code == 200
+
+    same_trip = await api_client.post(
+        f"{base}/import", headers=dev_headers, json={"source_trip_id": trip_id}
+    )
+    assert same_trip.status_code == 400
+
+    unknown = await api_client.post(
+        f"{base}/import", headers=dev_headers, json={"preset_ids": ["nope"]}
+    )
+    assert unknown.status_code == 404
+    assert "essentials" in unknown.json()["detail"]
+
+    for empty_payload in ({}, {"source_trip_id": "  "}, {"preset_ids": [" "]}):
+        empty = await api_client.post(
+            f"{base}/import", headers=dev_headers, json=empty_payload
+        )
+        assert empty.status_code == 422, empty_payload
+
+    repeated = await api_client.post(
+        f"{base}/import",
+        headers=dev_headers,
+        json={"preset_ids": ["essentials", "essentials"], "lang": "en"},
+    )
+    assert repeated.status_code == 201
+    assert repeated.json()["added_count"] == 6
+    assert repeated.json()["skipped_duplicates"] == 0
+
+    saved = await api_client.post(
+        "/api/v1/checklist-lists",
+        headers=dev_headers,
+        json={
+            "name": "Dupes",
+            "items": [
+                {"title": "Adapter", "group": "PACKING"},
+                {"title": " adapter", "group": "PACKING"},
+                {"title": "Adapter", "group": "TODO"},
+            ],
+        },
+    )
+    assert saved.status_code == 201
+    assert [(e["title"], e["group"]) for e in saved.json()["items"]] == [
+        ("Adapter", "PACKING"),
+        ("Adapter", "TODO"),
+    ]
+    for field in ("name", "items"):
+        null_list_patch = await api_client.patch(
+            f"/api/v1/checklist-lists/{saved.json()['id']}",
+            headers=dev_headers,
+            json={field: None},
+        )
+        assert null_list_patch.status_code == 422, field
+
+    missing_list = await api_client.post(
+        f"{base}/import",
+        headers=dev_headers,
+        json={"saved_list_ids": [saved.json()["id"], "missing-id"]},
+    )
+    assert missing_list.status_code == 404
+
+    deleted_trip = await api_client.delete(
+        f"/api/v1/trips/{trip_id}", headers=dev_headers
+    )
+    assert deleted_trip.status_code == 204
+    orphan = await api_client.patch(
+        visa_url, headers=dev_headers, json={"is_done": True}
+    )
+    assert orphan.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_checklist_caps_reject_oversized_writes(
+    api_client: AsyncClient,
+    dev_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(checklist_service, "MAX_CHECKLIST_ITEMS_PER_TRIP", 3)
+    monkeypatch.setattr(checklist_service, "MAX_SAVED_CHECKLIST_LISTS_PER_USER", 1)
+    monkeypatch.setattr(checklist_service, "MAX_CHECKLIST_IMPORT_CANDIDATES", 5)
+
+    trip_id = await _create_trip(api_client, dev_headers, "Capped Trip")
+    base = f"/api/v1/trips/{trip_id}/checklist"
+
+    filled = await api_client.post(
+        f"{base}/batch",
+        headers=dev_headers,
+        json={"items": [{"title": t, "group": "TODO"} for t in ("A", "B", "C")]},
+    )
+    assert filled.status_code == 201
+    assert [i["sort_order"] for i in filled.json()["added_items"]] == [0, 1, 2]
+
+    over_single = await api_client.post(
+        base, headers=dev_headers, json={"title": "D", "group": "TODO"}
+    )
+    assert over_single.status_code == 422
+    assert "limit" in over_single.json()["detail"]
+
+    over_batch = await api_client.post(
+        f"{base}/batch",
+        headers=dev_headers,
+        json={"items": [{"title": "a", "group": "TODO"}, {"title": "E"}]},
+    )
+    assert over_batch.status_code == 422
+
+    only_dupes = await api_client.post(
+        f"{base}/batch",
+        headers=dev_headers,
+        json={"items": [{"title": "a", "group": "TODO"}]},
+    )
+    assert only_dupes.status_code == 201
+    assert only_dupes.json()["added_count"] == 0
+    assert only_dupes.json()["skipped_duplicates"] == 1
+
+    other_trip = await _create_trip(api_client, dev_headers, "Import Cap Trip")
+    too_large = await api_client.post(
+        f"/api/v1/trips/{other_trip}/checklist/import",
+        headers=dev_headers,
+        json={"preset_ids": ["international"]},
+    )
+    assert too_large.status_code == 422
+    assert "Import too large" in too_large.json()["detail"]
+
+    first_list = await api_client.post(
+        "/api/v1/checklist-lists",
+        headers=dev_headers,
+        json={"name": "One", "items": [{"title": "X"}]},
+    )
+    assert first_list.status_code == 201
+    second_list = await api_client.post(
+        "/api/v1/checklist-lists",
+        headers=dev_headers,
+        json={"name": "Two", "items": [{"title": "Y"}]},
+    )
+    assert second_list.status_code == 422
+
+
+def test_saved_list_response_skips_malformed_legacy_entries(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    now = datetime.now(UTC)
+    legacy = ChecklistList(
+        id="legacy-list",
+        user_id="someone",
+        name="Legacy",
+        items=[
+            {"title": "Adapter", "group": "PACKING"},
+            {"title": "   ", "group": "PACKING"},
+            {"title": "Bogus group", "group": "LUGGAGE"},
+            "not-an-object",
+        ],
+        created_at=now,
+        updated_at=now,
+    )
+    with caplog.at_level(logging.WARNING):
+        response = saved_list_to_response(legacy)
+    assert [entry.title for entry in response.items] == ["Adapter"]
+    assert "Skipped 3 malformed entries" in caplog.text
