@@ -98,8 +98,17 @@ function makeBriefTrip(): TripDetail {
   };
 }
 
+function isoDayOffset(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 describe('TripBriefPageComponent', () => {
   let apiMock: Record<string, ReturnType<typeof vi.fn>>;
+  let checklistFixture: ChecklistItem[];
 
   const initialTodo: ChecklistItem = {
     id: 'ck-1',
@@ -116,16 +125,18 @@ describe('TripBriefPageComponent', () => {
 
   beforeEach(async () => {
     localStorage.clear();
+    checklistFixture = [initialTodo];
 
     apiMock = {
       getTrip: vi.fn().mockResolvedValue(makeBriefTrip()),
       listTrips: vi.fn().mockResolvedValue([]),
-      getTripChecklist: vi.fn().mockResolvedValue({
+      getTripChecklist: vi.fn().mockImplementation(async () => ({
         trip_id: 'trip-brief-1',
-        total_count: 1,
+        total_count: checklistFixture.length,
         done_count: 0,
-        items: [initialTodo],
-      }),
+        items: checklistFixture,
+      })),
+      deleteSavedChecklistList: vi.fn().mockResolvedValue(undefined),
       createChecklistItem: vi.fn().mockImplementation(async (_tripId, payload) => ({
         id: 'ck-2',
         trip_id: 'trip-brief-1',
@@ -345,5 +356,164 @@ describe('TripBriefPageComponent', () => {
     await fixture.whenStable();
 
     expect(apiMock['deleteChecklistItem']).toHaveBeenCalledWith('ck-1');
+  });
+
+  async function openChecklistTab(): Promise<{
+    fixture: ReturnType<typeof TestBed.createComponent<TripBriefPageComponent>>;
+    host: HTMLElement;
+  }> {
+    const fixture = TestBed.createComponent(TripBriefPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabBtns = host.querySelectorAll('.brief-view-tabs button.seg-btn');
+    (tabBtns[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, host };
+  }
+
+  async function openLibraryModal(
+    fixture: ReturnType<typeof TestBed.createComponent<TripBriefPageComponent>>,
+    host: HTMLElement,
+  ): Promise<void> {
+    (host.querySelector('.hero-actions button.hero-load-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('keeps the quick-add submit and hero actions text-only without decorative icons', async () => {
+    const { host } = await openChecklistTab();
+
+    const addBtn = host.querySelector('button.add-submit-btn') as HTMLButtonElement;
+    expect(addBtn.textContent?.trim()).toBe('Add');
+    expect(addBtn.querySelector('.ms-icon')).toBeNull();
+
+    const loadBtn = host.querySelector('button.hero-load-btn') as HTMLButtonElement;
+    expect(loadBtn.textContent?.trim()).toBe('Import Lists');
+    expect(loadBtn.querySelector('.ms-icon')).toBeNull();
+    expect(host.querySelector('.ledger-hero')).not.toBeNull();
+  });
+
+  it('shows a single first-run prompt instead of the hero when the checklist is empty', async () => {
+    checklistFixture = [];
+    const { host } = await openChecklistTab();
+
+    expect(host.querySelector('.ledger-hero')).toBeNull();
+    expect(host.querySelector('.ledger-body')).toBeNull();
+    expect(host.querySelectorAll('.first-run').length).toBe(1);
+    expect(host.querySelector('.first-run .text-link')).not.toBeNull();
+  });
+
+  it('distinguishes due-today (amber) from overdue (red) badges', async () => {
+    checklistFixture = [
+      { ...initialTodo, id: 'ck-late', title: 'Renew passport', due_date: isoDayOffset(-2) },
+      { ...initialTodo, id: 'ck-now', title: 'Print visa', due_date: isoDayOffset(0) },
+    ];
+    const { host } = await openChecklistTab();
+
+    const rows = Array.from(host.querySelectorAll('.check-row'));
+    const lateRow = rows.find((row) => row.textContent?.includes('Renew passport'));
+    const todayRow = rows.find((row) => row.textContent?.includes('Print visa'));
+
+    const latePill = lateRow?.querySelector('.due-pill') as HTMLElement;
+    expect(latePill.classList.contains('overdue')).toBe(true);
+    expect(latePill.textContent).toContain('Overdue');
+
+    const todayPill = todayRow?.querySelector('.due-pill') as HTMLElement;
+    expect(todayPill.classList.contains('today')).toBe(true);
+    expect(todayPill.classList.contains('overdue')).toBe(false);
+    expect(todayPill.textContent).toContain('Due today');
+  });
+
+  it('shows the selected count on the sticky import action', async () => {
+    const { fixture, host } = await openChecklistTab();
+    await openLibraryModal(fixture, host);
+
+    const importBtn = host.querySelector(
+      'app-checklist-library-modal .modal-actions button.btn-primary',
+    ) as HTMLButtonElement;
+    expect(importBtn.textContent?.trim()).toBe('Import');
+    expect(importBtn.disabled).toBe(true);
+
+    const checkboxes = host.querySelectorAll('app-checklist-library-modal input[type="checkbox"]');
+    (checkboxes[0] as HTMLInputElement).click();
+    (checkboxes[1] as HTMLInputElement).click();
+    fixture.detectChanges();
+
+    expect(importBtn.textContent?.trim()).toBe('Import (2)');
+    expect(importBtn.disabled).toBe(false);
+  });
+
+  it('requires an inline confirmation before deleting a saved list', async () => {
+    const { fixture, host } = await openChecklistTab();
+    await openLibraryModal(fixture, host);
+
+    const menuTrigger = host.querySelector(
+      'app-checklist-library-modal app-itinerary-card-menu button.icon-btn',
+    ) as HTMLButtonElement;
+    menuTrigger.click();
+    fixture.detectChanges();
+    const menuItems = document.querySelectorAll('.action-menu button[role="menuitem"]');
+    expect(menuItems.length).toBe(2);
+    (menuItems[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(apiMock['deleteSavedChecklistList']).not.toHaveBeenCalled();
+    expect(host.querySelector('.confirm-text')?.textContent).toContain('Camera Gear');
+
+    // Cancel restores the row without deleting anything.
+    (host.querySelector('.confirm-actions .inline-btn:not(.danger)') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.confirm-text')).toBeNull();
+    expect(apiMock['deleteSavedChecklistList']).not.toHaveBeenCalled();
+
+    (host.querySelector('app-checklist-library-modal app-itinerary-card-menu button.icon-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (document.querySelectorAll('.action-menu button[role="menuitem"]')[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (host.querySelector('.confirm-actions .inline-btn.danger') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(apiMock['deleteSavedChecklistList']).toHaveBeenCalledWith('list-1');
+  });
+
+  it('clears the quick-add draft only after the item is created', async () => {
+    const { fixture, host } = await openChecklistTab();
+
+    const quickInput = host.querySelector('input.quick-input') as HTMLInputElement;
+    quickInput.value = 'Pick up JR Pass';
+    quickInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('form.quick-add-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(apiMock['createChecklistItem']).toHaveBeenCalled();
+    expect(quickInput.value).toBe('');
+  });
+
+  it('keeps the quick-add draft when creating the item fails', async () => {
+    apiMock['createChecklistItem'].mockRejectedValueOnce(new Error('boom'));
+    const { fixture, host } = await openChecklistTab();
+
+    const quickInput = host.querySelector('input.quick-input') as HTMLInputElement;
+    quickInput.value = 'Pick up JR Pass';
+    quickInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('form.quick-add-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(quickInput.value).toBe('Pick up JR Pass');
   });
 });

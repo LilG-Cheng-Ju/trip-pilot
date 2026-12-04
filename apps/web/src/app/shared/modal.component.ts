@@ -117,12 +117,15 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 export class AppModalComponent {
   readonly open = input(false);
   readonly title = input('');
+  /** Disable while the sheet holds unsaved work so a stray tap outside cannot discard it. */
+  readonly closeOnBackdrop = input(true);
+  readonly closeOnEscape = input(true);
   readonly closed = output<void>();
 
   private readonly document = inject(DOCUMENT);
 
   protected onEscape(): void {
-    if (!this.open()) {
+    if (!this.open() || !this.closeOnEscape()) {
       return;
     }
     // Let open Material overlays (datepickers, selects, timepickers) consume Escape first.
@@ -133,7 +136,7 @@ export class AppModalComponent {
   }
 
   protected onBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
+    if (this.closeOnBackdrop() && event.target === event.currentTarget) {
       this.closed.emit();
     }
   }

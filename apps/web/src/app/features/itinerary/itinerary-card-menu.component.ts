@@ -37,6 +37,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
         [class.head-menu-btn]="variant() === 'standard'"
         [title]="'item.moreActions' | t"
         [attr.aria-label]="'item.moreActions' | t"
+        aria-haspopup="menu"
         [attr.aria-expanded]="menuOpen()"
         (click)="toggleMenu($event)"
       >
@@ -274,6 +275,7 @@ export class ItineraryCardMenuComponent {
     if (event.key === 'Escape') {
       event.stopPropagation();
       this.menuOpen.set(false);
+      this.triggerBtn()?.nativeElement.focus();
     }
   }
 }

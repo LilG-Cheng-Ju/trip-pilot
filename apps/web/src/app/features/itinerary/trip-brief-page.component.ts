@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { COPY_FEEDBACK_DURATION_MS, MS_PER_DAY } from '../../core/constants/app-limits';
@@ -77,19 +85,23 @@ interface TripAttachmentEntry {
           [dateRange]="trip.start_date + ' — ' + trip.end_date"
         />
 
-        <div class="seg-row brief-view-tabs">
+        <div class="seg-row brief-view-tabs" role="tablist">
           <button
             type="button"
+            role="tab"
             class="seg-btn"
             [class.active]="activeView() === 'summary'"
+            [attr.aria-selected]="activeView() === 'summary'"
             (click)="activeView.set('summary')"
           >
             {{ 'checklist.tabSummary' | t }}
           </button>
           <button
             type="button"
+            role="tab"
             class="seg-btn"
             [class.active]="activeView() === 'checklist'"
+            [attr.aria-selected]="activeView() === 'checklist'"
             (click)="activeView.set('checklist')"
           >
             <span>{{ 'checklist.tabPrep' | t }}</span>
@@ -330,7 +342,7 @@ interface TripAttachmentEntry {
           </section>
         </div>
         } @else {
-          @if (checklistStore.error(); as ckErr) {
+          @if (!libraryModalOpen() && checklistStore.error(); as ckErr) {
             <div class="error-banner" role="alert">
               <span>{{ ckErr }}</span>
               <button
@@ -345,7 +357,7 @@ interface TripAttachmentEntry {
           }
 
           @if (importFeedback(); as feedback) {
-            <div class="feedback-pill">{{ feedback }}</div>
+            <div class="feedback-pill" role="status">{{ feedback }}</div>
           }
 
           <app-trip-checklist-panel
@@ -357,6 +369,7 @@ interface TripAttachmentEntry {
             [progressPercent]="checklistStore.progressPercent()"
             [urgentCount]="checklistStore.urgentCount()"
             [mutating]="checklistStore.mutating()"
+            [createSuccessSeq]="createSuccessSeq()"
             (itemCreated)="onItemCreated(trip.id, $event)"
             (itemToggled)="onItemToggled($event)"
             (itemUpdated)="onItemUpdated($event)"
@@ -375,8 +388,11 @@ interface TripAttachmentEntry {
               [currentTripId]="trip.id"
               [currentTripEntries]="currentTripEntries()"
               [busy]="checklistStore.mutating()"
+              [loading]="checklistStore.libraryLoading()"
               [error]="checklistStore.error()"
-              (closed)="libraryModalOpen.set(false)"
+              [defaultListName]="trip.title"
+              [saveCompletedSeq]="saveCompletedSeq()"
+              (closed)="closeLibrary()"
               (importConfirmed)="onImportConfirmed(trip.id, $event)"
               (savedListSubmitted)="onSavedListSubmitted($event)"
               (savedListDeleted)="onSavedListDeleted($event)"
@@ -455,8 +471,10 @@ interface TripAttachmentEntry {
     .feedback-pill {
       margin-bottom: var(--space-3);
       padding: 8px 12px;
+      border: 1px solid var(--color-border);
+      border-left: 2px solid var(--color-accent);
       border-radius: var(--radius-sm);
-      background: var(--color-primary-tint);
+      background: var(--color-surface);
       color: var(--color-primary);
       font-size: 0.82rem;
       font-weight: 600;
@@ -739,12 +757,15 @@ export class TripBriefPageComponent implements OnInit {
   protected readonly tripStore = inject(TripStore);
   private readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute);
+  private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly copiedId = signal<string | null>(null);
   protected readonly activeView = signal<'summary' | 'checklist'>('summary');
   protected readonly libraryModalOpen = signal(false);
   protected readonly libraryModalMode = signal<'import' | 'save-current'>('import');
   protected readonly importFeedback = signal<string | null>(null);
+  protected readonly createSuccessSeq = signal(0);
+  protected readonly saveCompletedSeq = signal(0);
 
   protected readonly deadlineAlerts = computed<TripDeadlineAlert[]>(() =>
     extractTripDeadlineAlerts(this.store.trip()),
@@ -818,6 +839,10 @@ export class TripBriefPageComponent implements OnInit {
     return result;
   });
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearFeedbackTimer());
+  }
+
   ngOnInit(): void {
     const tripId = this.route.snapshot.paramMap.get('tripId');
     if (tripId) {
@@ -844,12 +869,15 @@ export class TripBriefPageComponent implements OnInit {
     tripId: string,
     event: CreateChecklistItemEvent,
   ): Promise<void> {
-    await this.checklistStore.createItem({
+    const created = await this.checklistStore.createItem({
       tripId,
       title: event.title,
       group: event.group,
       due_date: event.due_date,
     });
+    if (created) {
+      this.createSuccessSeq.update((seq) => seq + 1);
+    }
   }
 
   protected async onItemToggled(item: ChecklistItem): Promise<void> {
@@ -871,46 +899,73 @@ export class TripBriefPageComponent implements OnInit {
     tripId: string,
     event: ImportChecklistConfirmEvent,
   ): Promise<void> {
-    try {
-      const count = await this.checklistStore.importIntoTrip(tripId, {
-        preset_ids: event.presetIds,
-        saved_list_ids: event.savedListIds,
-        source_trip_id: event.sourceTripId,
-      });
-      this.libraryModalOpen.set(false);
-      this.importFeedback.set(this.i18n.t('checklist.importSuccess', { count }));
-      setTimeout(() => this.importFeedback.set(null), COPY_FEEDBACK_DURATION_MS + 1200);
-    } catch {
-      // ChecklistStore surfaces the API error inside the open modal.
+    const result = await this.checklistStore.importIntoTrip(tripId, {
+      preset_ids: event.presetIds,
+      saved_list_ids: event.savedListIds,
+      source_trip_id: event.sourceTripId,
+    });
+    // ChecklistStore surfaces API errors inside the open modal and returns null.
+    if (!result) {
+      return;
+    }
+    this.closeLibrary();
+    if (result.added_count === 0) {
+      this.showFeedback(this.i18n.t('checklist.importNoop'));
+    } else if (result.skipped_duplicates > 0) {
+      this.showFeedback(
+        this.i18n.t('checklist.importSkipped', {
+          count: result.added_count,
+          skipped: result.skipped_duplicates,
+        }),
+      );
+    } else {
+      this.showFeedback(this.i18n.t('checklist.importSuccess', { count: result.added_count }));
     }
   }
 
   protected async onSavedListSubmitted(event: SaveListSubmitEvent): Promise<void> {
-    try {
-      if (event.listId) {
-        await this.checklistStore.updateSavedList(event.listId, {
+    const saved = event.listId
+      ? await this.checklistStore.updateSavedList(event.listId, {
+          name: event.name,
+          items: event.items,
+        })
+      : await this.checklistStore.createSavedList({
           name: event.name,
           items: event.items,
         });
-      } else {
-        await this.checklistStore.createSavedList({
-          name: event.name,
-          items: event.items,
-        });
-        if (this.libraryModalMode() === 'save-current') {
-          this.libraryModalOpen.set(false);
-        }
-      }
-    } catch {
-      // ChecklistStore surfaces the API error inside the open modal.
+    if (!saved) {
+      return;
+    }
+    if (this.libraryModalMode() === 'save-current') {
+      this.closeLibrary();
+      this.showFeedback(this.i18n.t('checklist.saveListSuccess', { name: saved.name }));
+    } else {
+      this.saveCompletedSeq.update((seq) => seq + 1);
     }
   }
 
   protected async onSavedListDeleted(listId: string): Promise<void> {
-    try {
-      await this.checklistStore.deleteSavedList(listId);
-    } catch {
-      // ChecklistStore surfaces the API error inside the open modal.
+    await this.checklistStore.deleteSavedList(listId);
+  }
+
+  protected closeLibrary(): void {
+    this.libraryModalOpen.set(false);
+    this.checklistStore.clearError();
+  }
+
+  private showFeedback(message: string): void {
+    this.clearFeedbackTimer();
+    this.importFeedback.set(message);
+    this.feedbackTimer = setTimeout(
+      () => this.importFeedback.set(null),
+      COPY_FEEDBACK_DURATION_MS + 1200,
+    );
+  }
+
+  private clearFeedbackTimer(): void {
+    if (this.feedbackTimer !== null) {
+      clearTimeout(this.feedbackTimer);
+      this.feedbackTimer = null;
     }
   }
 

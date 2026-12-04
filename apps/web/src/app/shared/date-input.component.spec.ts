@@ -113,4 +113,17 @@ describe('AppDateInputComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.date()).toBe('');
   });
+
+  it('announces the selected date and a localized clear label on the trigger variant', () => {
+    const fixture = TestBed.createComponent(TriggerHostComponent);
+    fixture.detectChanges();
+
+    const triggerBtn = fixture.nativeElement.querySelector('.date-trigger-btn') as HTMLButtonElement;
+    expect(triggerBtn.getAttribute('aria-label')).toContain('2026-10-15');
+
+    const clearBtn = fixture.nativeElement.querySelector('.trigger-clear-btn') as HTMLButtonElement;
+    const clearLabel = clearBtn.getAttribute('aria-label');
+    expect(clearLabel).toBeTruthy();
+    expect(clearLabel).not.toBe('Clear date');
+  });
 });

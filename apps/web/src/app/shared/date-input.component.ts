@@ -20,12 +20,13 @@ import {
   formatIsoDateString,
   parseIsoDateString,
 } from '../core/config/material-date-formats';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** Material 3 date input supporting direct YYYY-MM-DD entry, clear button, or compact calendar trigger. */
 @Component({
   selector: 'app-date-input',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatDatepickerModule, MatFormFieldModule, MatInputModule],
+  imports: [MatButtonModule, MatDatepickerModule, MatFormFieldModule, MatInputModule, TranslatePipe],
   template: `
     @if (variant() === 'trigger') {
       <div class="trigger-anchor" [class.has-value]="!!value()" [class.compact]="compact()">
@@ -45,8 +46,8 @@ import {
           class="date-trigger-btn"
           [class.has-value]="!!value()"
           [class.compact]="compact()"
-          [attr.aria-label]="ariaLabel()"
-          [title]="ariaLabel()"
+          [attr.aria-label]="triggerLabel()"
+          [title]="triggerLabel()"
           (click)="picker.open()"
         >
           <span class="ms-icon sm" aria-hidden="true">calendar_today</span>
@@ -62,7 +63,7 @@ import {
             class="trigger-clear-btn clear-btn"
             [class.compact]="compact()"
             (click)="$event.stopPropagation(); clearDate()"
-            aria-label="Clear date"
+            [attr.aria-label]="'common.clear' | t"
           >
             <span class="ms-icon sm" aria-hidden="true">close</span>
           </button>
@@ -90,7 +91,7 @@ import {
             matIconSuffix
             class="clear-btn"
             (click)="$event.stopPropagation(); clearDate()"
-            aria-label="Clear date"
+            [attr.aria-label]="'common.clear' | t"
           >
             <span class="ms-icon sm" aria-hidden="true">close</span>
           </button>
@@ -180,9 +181,9 @@ import {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 28px;
+      width: 32px;
       height: 100%;
-      padding: 0 6px 0 0;
+      padding: 0 8px 0 0;
       border: 0;
       background: transparent;
       color: inherit;
@@ -205,6 +206,10 @@ export class AppDateInputComponent {
   readonly valueChange = output<string>();
 
   protected readonly parsedDate = computed<Date | null>(() => parseIsoDateString(this.value()));
+  protected readonly triggerLabel = computed(() => {
+    const val = this.value().trim();
+    return val ? `${this.ariaLabel()}: ${val}` : this.ariaLabel();
+  });
   protected readonly shortDateLabel = computed(() => {
     const val = this.value().trim();
     const parts = val.slice(0, 10).split('-');

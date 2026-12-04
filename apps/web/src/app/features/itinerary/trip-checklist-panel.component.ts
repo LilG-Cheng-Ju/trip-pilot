@@ -1,10 +1,18 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  afterNextRender,
   input,
   output,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -39,27 +47,27 @@ export interface UpdateChecklistItemEvent {
 @Component({
   selector: 'app-trip-checklist-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, AppDateInputComponent, ItineraryCardMenuComponent],
+  imports: [TranslatePipe, AppDateInputComponent, ItineraryCardMenuComponent, NgTemplateOutlet],
   template: `
     <section class="prep-ledger">
-      <header class="ledger-hero">
-        <div class="hero-top">
-          <div class="hero-metrics">
-            <span class="hero-kicker">{{ 'checklist.progressLabel' | t }}</span>
-            <div class="hero-score-row">
-              <strong class="hero-fraction font-display tabular-nums">
-                {{ doneCount() }}<span class="hero-total"> / {{ totalCount() }}</span>
-              </strong>
-              @if (urgentCount() > 0) {
-                <span class="urgent-chip font-mono tabular-nums">
-                  {{ 'checklist.urgentBadge' | t: { count: urgentCount() } }}
-                </span>
-              }
+      @if (totalCount() > 0) {
+        <header class="ledger-hero">
+          <div class="hero-top">
+            <div class="hero-metrics">
+              <span class="hero-kicker">{{ 'checklist.progressLabel' | t }}</span>
+              <div class="hero-score-row">
+                <strong class="hero-fraction font-display tabular-nums">
+                  {{ doneCount() }}<span class="hero-total"> / {{ totalCount() }}</span>
+                </strong>
+                @if (urgentCount() > 0) {
+                  <span class="urgent-chip font-mono tabular-nums">
+                    {{ 'checklist.urgentBadge' | t: { count: urgentCount() } }}
+                  </span>
+                }
+              </div>
             </div>
-          </div>
 
-          <div class="hero-actions">
-            @if (totalCount() > 0) {
+            <div class="hero-actions">
               <button
                 type="button"
                 class="hero-btn ghost hero-save-btn"
@@ -68,59 +76,66 @@ export interface UpdateChecklistItemEvent {
                 [disabled]="mutating()"
                 (click)="saveCurrentRequested.emit()"
               >
-                <span class="ms-icon sm" aria-hidden="true">bookmark_add</span>
-                <span class="hero-btn-label">{{ 'checklist.saveAsList' | t }}</span>
+                <span class="ms-icon sm hero-save-icon" aria-hidden="true">bookmark_add</span>
+                <span class="hero-save-label">{{ 'checklist.saveAsList' | t }}</span>
               </button>
-            }
+              <button
+                type="button"
+                class="hero-btn accent hero-load-btn"
+                [disabled]="mutating()"
+                (click)="openLibraryRequested.emit()"
+              >
+                {{ 'checklist.loadLists' | t }}
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="progress-track"
+            role="progressbar"
+            [attr.aria-label]="'checklist.progressLabel' | t"
+            [attr.aria-valuenow]="progressPercent()"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+          </div>
+        </header>
+      }
+
+      <form class="quick-add-form" (submit)="$event.preventDefault(); submitNew()">
+        <div class="group-picker">
+          <span class="group-label">{{ 'checklist.addTo' | t }}</span>
+          <div class="group-toggle" role="group" [attr.aria-label]="'checklist.addTo' | t">
             <button
               type="button"
-              class="hero-btn accent hero-load-btn"
-              [disabled]="mutating()"
-              (click)="openLibraryRequested.emit()"
+              class="toggle-chip"
+              [class.active]="draftGroup() === 'TODO'"
+              [attr.aria-pressed]="draftGroup() === 'TODO'"
+              (click)="setDraftGroup('TODO')"
             >
-              <span class="ms-icon sm" aria-hidden="true">playlist_add</span>
-              <span>{{ 'checklist.loadLists' | t }}</span>
+              {{ 'checklist.groupTodo' | t }}
+            </button>
+            <button
+              type="button"
+              class="toggle-chip"
+              [class.active]="draftGroup() === 'PACKING'"
+              [attr.aria-pressed]="draftGroup() === 'PACKING'"
+              (click)="setDraftGroup('PACKING')"
+            >
+              {{ 'checklist.groupPacking' | t }}
             </button>
           </div>
         </div>
 
-        <div
-          class="progress-track"
-          role="progressbar"
-          [attr.aria-valuenow]="progressPercent()"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <div class="progress-fill" [style.width.%]="progressPercent()"></div>
-        </div>
-      </header>
-
-      <form class="quick-add-form" (submit)="$event.preventDefault(); submitNew()">
-        <div class="group-toggle" role="group" [attr.aria-label]="'checklist.tabPrep' | t">
-          <button
-            type="button"
-            class="toggle-chip"
-            [class.active]="draftGroup() === 'TODO'"
-            (click)="setDraftGroup('TODO')"
-          >
-            {{ 'checklist.groupTodo' | t }}
-          </button>
-          <button
-            type="button"
-            class="toggle-chip"
-            [class.active]="draftGroup() === 'PACKING'"
-            (click)="setDraftGroup('PACKING')"
-          >
-            {{ 'checklist.groupPacking' | t }}
-          </button>
-        </div>
-
         <div class="input-submit-row">
           <input
+            #quickInput
             type="text"
             class="quick-input"
             maxlength="160"
             [placeholder]="'checklist.addPlaceholder' | t"
+            [attr.aria-label]="'checklist.addPlaceholder' | t"
             [value]="draftTitle()"
             (input)="draftTitle.set(readInputValue($event))"
           />
@@ -138,211 +153,194 @@ export interface UpdateChecklistItemEvent {
           <button
             type="submit"
             class="btn-primary add-submit-btn"
-            [attr.aria-label]="'checklist.addButton' | t"
-            [title]="'checklist.addButton' | t"
             [disabled]="mutating() || !draftTitle().trim()"
+            (mousedown)="$event.preventDefault()"
           >
-            <span class="ms-icon sm" aria-hidden="true">add</span>
-            <span class="add-submit-label">{{ 'checklist.addButton' | t }}</span>
+            {{ 'checklist.addButton' | t }}
           </button>
         </div>
       </form>
 
-      <div class="ledger-body">
-        <section class="ledger-col">
-          <div class="section-head">
-            <h3 class="font-display">{{ 'checklist.groupTodo' | t }}</h3>
-            <span class="section-count font-mono tabular-nums">
-              {{ todoDoneCount() }}/{{ todoItems().length }}
-            </span>
-          </div>
+      @if (totalCount() === 0) {
+        <div class="first-run">
+          <p class="first-run-hint">{{ 'checklist.firstRunHint' | t }}</p>
+          <button type="button" class="text-link" (click)="openLibraryRequested.emit()">
+            {{ 'checklist.firstRunCta' | t }}
+          </button>
+        </div>
+      } @else {
+        <div class="ledger-body">
+          <section class="ledger-col">
+            <div class="section-head">
+              <h3 class="font-display">{{ 'checklist.groupTodo' | t }}</h3>
+              <span class="section-count font-mono tabular-nums">
+                {{ todoDoneCount() }}/{{ todoItems().length }}
+              </span>
+            </div>
 
-          @if (deadlineAlerts().length > 0) {
-            <div class="alerts-strip">
-              @for (alert of deadlineAlerts(); track alert.id + '-' + alert.deadline) {
-                <div class="alert-row">
-                  <span class="ms-icon sm alert-ico" aria-hidden="true">event_upcoming</span>
-                  <div class="alert-body">
-                    <span class="alert-title">
-                      {{ 'checklist.stayCancelReminder' | t: { title: alert.stayTitle } }}
+            @if (deadlineAlerts().length > 0) {
+              <div class="alerts-strip">
+                @for (alert of deadlineAlerts(); track alert.id + '-' + alert.deadline) {
+                  <div class="alert-row">
+                    <div class="alert-body">
+                      <span class="alert-title">
+                        {{ 'checklist.stayCancelReminder' | t: { title: alert.stayTitle } }}
+                      </span>
+                    </div>
+                    <span
+                      class="due-pill font-mono tabular-nums"
+                      [class.overdue]="alert.urgency === 'overdue'"
+                      [class.today]="alert.urgency === 'today'"
+                      [class.soon]="alert.urgency === 'soon'"
+                    >
+                      {{ formatDueShort(alert.deadline) }}
+                      @if (alert.daysLeft !== null && alert.daysLeft < 0) {
+                        · {{ 'checklist.overdue' | t }}
+                      } @else if (alert.daysLeft === 0) {
+                        · {{ 'checklist.dueToday' | t }}
+                      } @else if (alert.daysLeft !== null && alert.daysLeft <= 7) {
+                        · {{ 'checklist.dueDaysLeft' | t: { days: alert.daysLeft } }}
+                      }
                     </span>
-                    <span class="alert-source">{{ 'checklist.fromItinerary' | t }}</span>
                   </div>
-                  <span
-                    class="due-pill font-mono tabular-nums"
-                    [class.overdue]="alert.urgency === 'overdue'"
-                    [class.soon]="alert.urgency === 'soon'"
-                  >
-                    {{ formatDueShort(alert.deadline) }}
-                    @if (alert.daysLeft !== null && alert.daysLeft <= 0) {
-                      · {{ 'checklist.dueTodayOrPast' | t }}
-                    } @else if (alert.daysLeft !== null && alert.daysLeft <= 7) {
-                      · {{ 'checklist.dueDaysLeft' | t: { days: alert.daysLeft } }}
-                    }
-                  </span>
-                </div>
-              }
+                }
+              </div>
+            }
+
+            @if (todoItems().length === 0) {
+              <p class="empty-hint">{{ 'checklist.todoEmpty' | t }}</p>
+            } @else {
+              <div class="check-list">
+                @for (item of todoItems(); track item.id) {
+                  <ng-container
+                    [ngTemplateOutlet]="itemRow"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                }
+              </div>
+            }
+          </section>
+
+          <section class="ledger-col packing-col">
+            <div class="section-head">
+              <h3 class="font-display">{{ 'checklist.groupPacking' | t }}</h3>
+              <span class="section-count font-mono tabular-nums">
+                {{ packingDoneCount() }}/{{ packingItems().length }}
+              </span>
             </div>
-          }
 
-          @if (todoItems().length === 0) {
-            <p class="empty-hint">{{ 'checklist.todoEmpty' | t }}</p>
-          } @else {
-            <div class="check-list">
-              @for (item of todoItems(); track item.id) {
-                <div class="check-row" [class.done]="item.is_done">
-                  <button
-                    type="button"
-                    class="check-box"
-                    [class.checked]="item.is_done"
-                    [attr.aria-pressed]="item.is_done"
-                    [attr.aria-label]="item.title"
-                    (click)="itemToggled.emit(item)"
-                  >
-                    @if (item.is_done) {
-                      <span class="ms-icon sm" aria-hidden="true">check</span>
-                    }
-                  </button>
-
-                  @if (editingId() === item.id) {
-                    <div class="edit-block">
-                      <input
-                        type="text"
-                        class="edit-input"
-                        maxlength="160"
-                        [value]="editTitle()"
-                        (input)="editTitle.set(readInputValue($event))"
-                        (keydown.enter)="$event.preventDefault(); saveEdit(item.id)"
-                      />
-                      <app-date-input
-                        variant="trigger"
-                        [compact]="true"
-                        [value]="editDueDate()"
-                        [allowClear]="true"
-                        [ariaLabel]="'checklist.addDueToggle' | t"
-                        (valueChange)="editDueDate.set($event)"
-                      />
-                      <div class="edit-actions">
-                        <button
-                          type="button"
-                          class="icon-btn edit-save-btn"
-                          [disabled]="!editTitle().trim()"
-                          (click)="saveEdit(item.id)"
-                        >
-                          <span class="ms-icon sm" aria-hidden="true">check</span>
-                        </button>
-                        <button type="button" class="icon-btn" (click)="cancelEdit()">
-                          <span class="ms-icon sm" aria-hidden="true">close</span>
-                        </button>
-                      </div>
-                    </div>
-                  } @else {
-                    <button type="button" class="row-content" (click)="itemToggled.emit(item)">
-                      <span class="row-title">{{ item.title }}</span>
-                      @if (item.due_date; as due) {
-                        <span
-                          class="due-pill font-mono tabular-nums"
-                          [class.overdue]="!item.is_done && dueUrgency(due) === 'overdue'"
-                          [class.soon]="!item.is_done && dueUrgency(due) === 'soon'"
-                        >
-                          {{ formatDueShort(due) }}
-                          @if (!item.is_done && dueUrgency(due) === 'overdue') {
-                            · {{ 'checklist.dueTodayOrPast' | t }}
-                          } @else if (!item.is_done && dueUrgency(due) === 'soon') {
-                            · {{ 'checklist.dueDaysLeft' | t: { days: dueDaysLeft(due) ?? 1 } }}
-                          }
-                        </span>
-                      }
-                    </button>
-
-                    <app-itinerary-card-menu
-                      variant="connector"
-                      (edited)="startEdit(item)"
-                      (deleted)="itemDeleted.emit(item.id)"
-                    />
-                  }
-                </div>
-              }
-            </div>
-          }
-        </section>
-
-        <section class="ledger-col packing-col">
-          <div class="section-head">
-            <h3 class="font-display">{{ 'checklist.groupPacking' | t }}</h3>
-            <span class="section-count font-mono tabular-nums">
-              {{ packingDoneCount() }}/{{ packingItems().length }}
-            </span>
-          </div>
-
-          @if (packingItems().length === 0) {
-            <p class="empty-hint">{{ 'checklist.packingEmpty' | t }}</p>
-          } @else {
-            <div class="check-list">
-              @for (item of packingItems(); track item.id) {
-                <div class="check-row" [class.done]="item.is_done">
-                  <button
-                    type="button"
-                    class="check-box"
-                    [class.checked]="item.is_done"
-                    [attr.aria-pressed]="item.is_done"
-                    [attr.aria-label]="item.title"
-                    (click)="itemToggled.emit(item)"
-                  >
-                    @if (item.is_done) {
-                      <span class="ms-icon sm" aria-hidden="true">check</span>
-                    }
-                  </button>
-
-                  @if (editingId() === item.id) {
-                    <div class="edit-block">
-                      <input
-                        type="text"
-                        class="edit-input"
-                        maxlength="160"
-                        [value]="editTitle()"
-                        (input)="editTitle.set(readInputValue($event))"
-                        (keydown.enter)="$event.preventDefault(); saveEdit(item.id)"
-                      />
-                      <button
-                        type="button"
-                        class="icon-btn edit-save-btn"
-                        [disabled]="!editTitle().trim()"
-                        (click)="saveEdit(item.id)"
-                      >
-                        <span class="ms-icon sm" aria-hidden="true">check</span>
-                      </button>
-                      <button type="button" class="icon-btn" (click)="cancelEdit()">
-                        <span class="ms-icon sm" aria-hidden="true">close</span>
-                      </button>
-                    </div>
-                  } @else {
-                    <button type="button" class="row-content" (click)="itemToggled.emit(item)">
-                      <span class="row-title">{{ item.title }}</span>
-                      @if (item.due_date; as due) {
-                        <span
-                          class="due-pill font-mono tabular-nums"
-                          [class.overdue]="!item.is_done && dueUrgency(due) === 'overdue'"
-                          [class.soon]="!item.is_done && dueUrgency(due) === 'soon'"
-                        >
-                          {{ formatDueShort(due) }}
-                        </span>
-                      }
-                    </button>
-
-                    <app-itinerary-card-menu
-                      variant="connector"
-                      (edited)="startEdit(item)"
-                      (deleted)="itemDeleted.emit(item.id)"
-                    />
-                  }
-                </div>
-              }
-            </div>
-          }
-        </section>
-      </div>
+            @if (packingItems().length === 0) {
+              <p class="empty-hint">{{ 'checklist.packingEmpty' | t }}</p>
+            } @else {
+              <div class="check-list">
+                @for (item of packingItems(); track item.id) {
+                  <ng-container
+                    [ngTemplateOutlet]="itemRow"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                }
+              </div>
+            }
+          </section>
+        </div>
+      }
     </section>
+
+    <ng-template #itemRow let-item>
+      <div class="check-row" [class.done]="item.is_done">
+        @if (editingId() === item.id) {
+          <div class="edit-block" (keydown.escape)="cancelEdit()">
+            <input
+              #editInput
+              type="text"
+              class="edit-input"
+              maxlength="160"
+              [attr.aria-label]="'common.edit' | t"
+              [value]="editTitle()"
+              (input)="editTitle.set(readInputValue($event))"
+              (keydown.enter)="$event.preventDefault(); saveEdit(item.id)"
+            />
+            <div class="edit-foot">
+              @if (item.group === 'TODO' || item.due_date) {
+                <app-date-input
+                  variant="trigger"
+                  [compact]="true"
+                  [value]="editDueDate()"
+                  [allowClear]="true"
+                  [ariaLabel]="'checklist.addDueToggle' | t"
+                  (valueChange)="editDueDate.set($event)"
+                />
+              }
+              <div class="edit-actions">
+                <button
+                  type="button"
+                  class="icon-btn edit-save-btn"
+                  [attr.aria-label]="'common.save' | t"
+                  [title]="'common.save' | t"
+                  [disabled]="!editTitle().trim()"
+                  (click)="saveEdit(item.id)"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">check</span>
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  [attr.aria-label]="'common.cancel' | t"
+                  [title]="'common.cancel' | t"
+                  (click)="cancelEdit()"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">close</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        } @else {
+          @let urgency = rowUrgency(item);
+          <button
+            type="button"
+            class="check-box row-toggle"
+            [attr.aria-pressed]="item.is_done"
+            (click)="itemToggled.emit(item)"
+          >
+            <span class="check-indicator" [class.checked]="item.is_done" aria-hidden="true">
+              @if (item.is_done) {
+                <span class="ms-icon sm">check</span>
+              }
+            </span>
+            <span class="row-text">
+              <span class="row-title">{{ item.title }}</span>
+              @if (item.due_date; as due) {
+                <span
+                  class="due-pill font-mono tabular-nums"
+                  [class.overdue]="urgency === 'overdue'"
+                  [class.today]="urgency === 'today'"
+                  [class.soon]="urgency === 'soon'"
+                >
+                  {{ formatDueShort(due) }}
+                  @switch (urgency) {
+                    @case ('overdue') {
+                      · {{ 'checklist.overdue' | t }}
+                    }
+                    @case ('today') {
+                      · {{ 'checklist.dueToday' | t }}
+                    }
+                    @case ('soon') {
+                      · {{ 'checklist.dueDaysLeft' | t: { days: dueDaysLeft(due) ?? 1 } }}
+                    }
+                  }
+                </span>
+              }
+            </span>
+          </button>
+
+          <app-itinerary-card-menu
+            variant="connector"
+            (edited)="startEdit(item)"
+            (deleted)="itemDeleted.emit(item.id)"
+          />
+        }
+      </div>
+    </ng-template>
   `,
   styles: `
     .prep-ledger {
@@ -354,10 +352,8 @@ export interface UpdateChecklistItemEvent {
     }
 
     .ledger-hero {
-      padding: 15px 18px 14px;
-      background:
-        radial-gradient(circle at 100% 0%, rgba(196, 146, 76, 0.2), transparent 55%),
-        var(--color-primary);
+      padding: 14px 16px 0;
+      background: var(--color-primary);
       color: var(--color-text-on-primary);
       display: flex;
       flex-direction: column;
@@ -423,10 +419,10 @@ export interface UpdateChecklistItemEvent {
     .hero-btn {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
       height: 30px;
-      padding: 0 11px;
-      border-radius: var(--radius-pill);
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
       font: inherit;
       font-size: 0.76rem;
       font-weight: 600;
@@ -449,23 +445,21 @@ export interface UpdateChecklistItemEvent {
 
     .hero-save-btn {
       width: 30px;
-      height: 30px;
       padding: 0;
-      justify-content: center;
     }
 
-    .hero-btn-label {
+    .hero-save-label {
       display: none;
     }
 
     .hero-btn.accent {
       border: 1px solid rgba(217, 179, 124, 0.5);
-      background: rgba(196, 146, 76, 0.14);
+      background: transparent;
       color: var(--color-accent-light);
     }
 
     .hero-btn.accent:hover:not(:disabled) {
-      background: rgba(196, 146, 76, 0.24);
+      background: rgba(196, 146, 76, 0.2);
       border-color: var(--color-accent-light);
       color: #ffffff;
     }
@@ -476,16 +470,15 @@ export interface UpdateChecklistItemEvent {
     }
 
     .progress-track {
-      height: 4px;
-      border-radius: var(--radius-pill);
-      background: rgba(248, 247, 244, 0.16);
+      height: 3px;
+      margin: 0 -16px;
+      background: rgba(248, 247, 244, 0.14);
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
-      border-radius: var(--radius-pill);
-      background: var(--color-accent-light);
+      background: var(--color-accent);
       transition: width 220ms ease;
     }
 
@@ -495,47 +488,57 @@ export interface UpdateChecklistItemEvent {
       border-bottom: 1px solid var(--color-border);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
+    }
+
+    .group-picker {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .group-label {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--color-text-muted);
     }
 
     .group-toggle {
-      display: inline-flex;
-      align-items: center;
-      align-self: flex-start;
-      gap: 14px;
-      height: auto;
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      box-sizing: border-box;
+      display: inline-grid;
+      grid-template-columns: repeat(2, auto);
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-muted);
     }
 
     .toggle-chip {
-      height: auto;
-      padding: 2px 0 4px;
+      min-height: 34px;
+      padding: 0 14px;
       border: 0;
-      border-bottom: 1.5px solid transparent;
-      border-radius: 0;
       background: transparent;
-      color: var(--color-text-muted);
+      color: var(--color-text-secondary);
       font: inherit;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
-      transition: color 140ms ease, border-color 140ms ease;
+      transition: color 140ms ease, background-color 140ms ease;
     }
 
     .toggle-chip.active {
-      background: transparent;
-      box-shadow: none;
+      background: var(--color-surface);
       color: var(--color-primary);
-      border-bottom-color: var(--color-accent);
+      box-shadow: var(--shadow-card);
+    }
+
+    .toggle-chip:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
     }
 
     .input-submit-row {
-      --date-trigger-height: 36px;
+      --date-trigger-height: 40px;
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
@@ -546,14 +549,14 @@ export interface UpdateChecklistItemEvent {
     .quick-input {
       flex: 1 1 0;
       min-width: 0;
-      height: 36px;
-      padding: 6px 10px;
+      height: 40px;
+      padding: 0 12px;
       border: 1px solid var(--color-input-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.84rem;
+      font-size: 1rem;
     }
 
     .quick-input:focus {
@@ -563,22 +566,56 @@ export interface UpdateChecklistItemEvent {
     }
 
     .add-submit-btn {
-      width: 36px;
-      height: 36px;
-      padding: 0;
-      white-space: nowrap;
       flex-shrink: 0;
+      min-width: 56px;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--color-primary);
+      font-size: 0.84rem;
+      white-space: nowrap;
     }
 
     .add-submit-btn:disabled {
-      background: var(--color-surface-muted);
+      background: transparent;
+      border-color: var(--color-border-strong);
       color: var(--color-text-muted);
-      border: 1px solid var(--color-border);
       opacity: 1;
     }
 
-    .add-submit-label {
-      display: none;
+    .first-run {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 28px 24px 30px;
+      text-align: center;
+    }
+
+    .first-run-hint {
+      margin: 0;
+      max-width: 32ch;
+      font-size: 0.88rem;
+      line-height: 1.65;
+      color: var(--color-text-secondary);
+    }
+
+    .text-link {
+      min-height: 40px;
+      padding: 0 2px;
+      border: 0;
+      border-bottom: 1px solid var(--color-accent);
+      border-radius: 0;
+      background: transparent;
+      color: var(--color-accent-ink);
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .text-link:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
 
     .ledger-body {
@@ -620,23 +657,15 @@ export interface UpdateChecklistItemEvent {
     .alerts-strip {
       display: flex;
       flex-direction: column;
-      border-bottom: 1px solid var(--color-border-soft);
-      padding: 8px 0;
-      gap: 6px;
     }
 
     .alert-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 10px;
-      border-radius: var(--radius-sm);
-      background: var(--color-accent-soft);
-    }
-
-    .alert-ico {
-      color: var(--color-accent-ink);
-      flex-shrink: 0;
+      gap: 10px;
+      padding: 9px 0 9px 10px;
+      border-left: 2px solid var(--color-accent);
+      border-bottom: 1px solid var(--color-border-soft);
     }
 
     .alert-body {
@@ -645,18 +674,13 @@ export interface UpdateChecklistItemEvent {
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
-      gap: 6px;
+      gap: 2px 8px;
     }
 
     .alert-title {
       font-size: 0.82rem;
       font-weight: 600;
-      color: var(--color-accent-ink);
-    }
-
-    .alert-source {
-      font-size: 0.7rem;
-      color: var(--color-text-secondary);
+      color: var(--color-text-primary);
     }
 
     .empty-hint {
@@ -673,21 +697,41 @@ export interface UpdateChecklistItemEvent {
     .check-row {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 9px 0;
+      gap: 4px;
+      min-height: 44px;
       border-bottom: 1px solid var(--color-border-soft);
     }
 
     .check-row:last-child {
       border-bottom: none;
-      padding-bottom: 2px;
     }
 
-    .check-box {
+    .row-toggle {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 44px;
+      padding: 6px 0;
+      border: 0;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .row-toggle:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+
+    .check-indicator {
       width: 20px;
       height: 20px;
       flex-shrink: 0;
-      padding: 0;
       border-radius: var(--radius-xs);
       border: 1.5px solid var(--color-border-strong);
       background: var(--color-surface);
@@ -695,28 +739,21 @@ export interface UpdateChecklistItemEvent {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
       transition: background-color 140ms ease, border-color 140ms ease;
     }
 
-    .check-box.checked {
+    .check-indicator.checked {
       border-color: var(--color-primary);
       background: var(--color-primary);
     }
 
-    .row-content {
+    .row-text {
       flex: 1 1 auto;
       min-width: 0;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      font: inherit;
-      text-align: left;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px 8px;
-      cursor: pointer;
+      gap: 4px 8px;
     }
 
     .row-title {
@@ -747,6 +784,12 @@ export interface UpdateChecklistItemEvent {
       color: var(--color-accent-ink);
     }
 
+    .due-pill.today {
+      background: var(--color-accent-soft);
+      color: var(--color-accent-ink);
+      box-shadow: inset 0 0 0 1px var(--color-accent-border);
+    }
+
     .due-pill.overdue {
       background: var(--color-alert-soft);
       color: var(--color-alert-ink);
@@ -758,72 +801,83 @@ export interface UpdateChecklistItemEvent {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
+      padding: 8px 0;
     }
 
     .edit-input {
-      flex: 1 1 130px;
+      flex: 1 1 100%;
       min-width: 0;
-      height: 34px;
-      padding: 4px 9px;
+      height: 40px;
+      padding: 0 12px;
       border: 1px solid var(--color-primary);
       border-radius: var(--radius-sm);
       background: var(--color-bg);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.85rem;
+      font-size: 1rem;
+    }
+
+    .edit-input:focus {
+      outline: none;
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
+
+    .edit-foot {
+      flex: 1 1 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
 
     .edit-actions {
       display: inline-flex;
       align-items: center;
       gap: 2px;
+      margin-left: auto;
     }
 
     .edit-save-btn:not(:disabled) {
       color: var(--color-primary);
     }
 
+    @media (min-width: 480px) {
+      .edit-block {
+        flex-wrap: nowrap;
+      }
+      .edit-input {
+        flex: 1 1 160px;
+        height: 36px;
+        font-size: 0.86rem;
+      }
+      .edit-foot {
+        flex: 0 0 auto;
+      }
+    }
+
     @media (min-width: 640px) {
       .hero-btn {
         height: 32px;
-        padding: 0 12px;
+        padding: 0 14px;
         font-size: 0.78rem;
       }
       .hero-save-btn {
         width: auto;
-        height: 32px;
-        padding: 0 11px;
+        padding: 0 14px;
       }
-      .hero-btn-label {
+      .hero-save-icon {
+        display: none;
+      }
+      .hero-save-label {
         display: inline;
       }
       .quick-add-form {
         flex-direction: row;
         align-items: center;
       }
-      .group-toggle {
-        display: inline-grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        height: 38px;
-        padding: 3px;
-        gap: 3px;
-        border-radius: var(--radius-sm);
-        background: var(--color-surface-muted);
-        border: 1px solid var(--color-border);
-      }
-      .toggle-chip {
-        height: 100%;
-        padding: 0 11px;
-        border-bottom: 0;
-        border-radius: var(--radius-xs);
-        color: var(--color-text-secondary);
-        font-size: 0.78rem;
-      }
-      .toggle-chip.active {
-        background: var(--color-surface);
-        color: var(--color-primary);
-        box-shadow: var(--shadow-card);
+      .group-label {
+        display: none;
       }
       .input-submit-row {
         --date-trigger-height: 38px;
@@ -831,17 +885,13 @@ export interface UpdateChecklistItemEvent {
       }
       .quick-input {
         height: 38px;
-        padding: 7px 11px;
+        padding: 0 11px;
         font-size: 0.86rem;
       }
       .add-submit-btn {
-        width: auto;
         height: 38px;
-        padding: 0 12px;
+        padding: 0 18px;
         font-size: 0.8rem;
-      }
-      .add-submit-label {
-        display: inline;
       }
     }
 
@@ -868,6 +918,8 @@ export class TripChecklistPanelComponent {
   readonly progressPercent = input.required<number>();
   readonly urgentCount = input<number>(0);
   readonly mutating = input<boolean>(false);
+  /** Bumped by the parent after each successful add so the draft is only cleared on success. */
+  readonly createSuccessSeq = input<number>(0);
 
   readonly itemCreated = output<CreateChecklistItemEvent>();
   readonly itemToggled = output<ChecklistItem>();
@@ -875,6 +927,11 @@ export class TripChecklistPanelComponent {
   readonly itemDeleted = output<string>();
   readonly openLibraryRequested = output<void>();
   readonly saveCurrentRequested = output<void>();
+
+  private readonly injector = inject(Injector);
+  private readonly quickInput = viewChild<ElementRef<HTMLInputElement>>('quickInput');
+  private readonly editInput = viewChild<ElementRef<HTMLInputElement>>('editInput');
+  private lastCreateSeq: number | null = null;
 
   protected readonly readInputValue = readInputValue;
   protected readonly draftGroup = signal<ChecklistGroup>('TODO');
@@ -892,6 +949,26 @@ export class TripChecklistPanelComponent {
     () => this.packingItems().filter((i) => i.is_done).length,
   );
 
+  constructor() {
+    effect(() => {
+      const seq = this.createSuccessSeq();
+      // The first run only seeds the baseline so re-mounting the tab never steals focus.
+      if (this.lastCreateSeq === null) {
+        this.lastCreateSeq = seq;
+        return;
+      }
+      if (seq === this.lastCreateSeq) {
+        return;
+      }
+      this.lastCreateSeq = seq;
+      untracked(() => {
+        this.draftTitle.set('');
+        this.draftDueDate.set('');
+        this.quickInput()?.nativeElement.focus();
+      });
+    });
+  }
+
   protected setDraftGroup(group: ChecklistGroup): void {
     this.draftGroup.set(group);
     if (group === 'PACKING') {
@@ -901,20 +978,21 @@ export class TripChecklistPanelComponent {
 
   protected submitNew(): void {
     const title = this.draftTitle().trim();
-    if (!title) {
+    if (!title || this.mutating()) {
       return;
     }
     const group = this.draftGroup();
     const due = group === 'TODO' && this.draftDueDate() ? this.draftDueDate() : null;
     this.itemCreated.emit({ title, group, due_date: due });
-    this.draftTitle.set('');
-    this.draftDueDate.set('');
   }
 
   protected startEdit(item: ChecklistItem): void {
     this.editingId.set(item.id);
     this.editTitle.set(item.title);
     this.editDueDate.set(item.due_date ?? '');
+    afterNextRender(() => this.editInput()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected cancelEdit(): void {
@@ -934,8 +1012,8 @@ export class TripChecklistPanelComponent {
     this.editingId.set(null);
   }
 
-  protected dueUrgency(due: string): DueUrgency {
-    return classifyDueUrgency(due);
+  protected rowUrgency(item: ChecklistItem): DueUrgency {
+    return item.is_done ? 'normal' : classifyDueUrgency(item.due_date);
   }
 
   protected dueDaysLeft(due: string): number | null {
