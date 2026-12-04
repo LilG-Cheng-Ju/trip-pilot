@@ -1,0 +1,146 @@
+import { MS_PER_DAY } from '../constants/app-limits';
+import { ChecklistItem, ChecklistListEntry, TripDetail } from '../models/tripilot.models';
+import { formatLocalIsoDate, getItemDetailString, getSelectedDayItems } from './travel-format.utils';
+
+export type DueUrgency = 'none' | 'overdue' | 'soon' | 'upcoming';
+
+export interface TripDeadlineAlert {
+  id: string;
+  stayTitle: string;
+  deadline: string;
+  urgency: DueUrgency;
+  daysLeft: number | null;
+}
+
+/** Return signed integer day difference (`dueDate - todayIso`), or null if unparseable. */
+export function diffDaysFromToday(
+  dueDateIso: string | null | undefined,
+  todayIso: string = formatLocalIsoDate(),
+): number | null {
+  if (!dueDateIso || dueDateIso.length < 10) {
+    return null;
+  }
+  const dueMs = Date.parse(`${dueDateIso.slice(0, 10)}T00:00:00Z`);
+  const todayMs = Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) {
+    return null;
+  }
+  return Math.round((dueMs - todayMs) / MS_PER_DAY);
+}
+
+/** Classify a due date into urgency tiers for pill highlighting. */
+export function classifyDueUrgency(
+  dueDateIso: string | null | undefined,
+  todayIso: string = formatLocalIsoDate(),
+): DueUrgency {
+  const days = diffDaysFromToday(dueDateIso, todayIso);
+  if (days === null) {
+    return 'none';
+  }
+  if (days <= 0) {
+    return 'overdue';
+  }
+  if (days <= 7) {
+    return 'soon';
+  }
+  return 'upcoming';
+}
+
+/** Format an ISO YYYY-MM-DD date concisely as MM/DD. */
+export function formatDueShort(isoDate: string): string {
+  const clean = isoDate.slice(0, 10);
+  const parts = clean.split('-');
+  if (parts.length !== 3) {
+    return clean;
+  }
+  return `${parts[1]}/${parts[2]}`;
+}
+
+/**
+ * Sort checklist items cleanly:
+ * - Unchecked before checked
+ * - Dated unchecked items first (earliest deadline first), then undated by sort_order
+ */
+export function sortChecklistItems(items: readonly ChecklistItem[]): ChecklistItem[] {
+  return [...items].sort((a, b) => {
+    if (a.is_done !== b.is_done) {
+      return a.is_done ? 1 : -1;
+    }
+    if (!a.is_done) {
+      if (a.due_date && b.due_date && a.due_date !== b.due_date) {
+        return a.due_date.localeCompare(b.due_date);
+      }
+      if (a.due_date && !b.due_date) {
+        return -1;
+      }
+      if (!a.due_date && b.due_date) {
+        return 1;
+      }
+    }
+    if (a.sort_order !== b.sort_order) {
+      return a.sort_order - b.sort_order;
+    }
+    return a.created_at.localeCompare(b.created_at);
+  });
+}
+
+/** Auto-extract unique STAY free_cancellation_deadline items from the trip itinerary. */
+export function extractTripDeadlineAlerts(
+  trip: TripDetail | null,
+  todayIso: string = formatLocalIsoDate(),
+): TripDeadlineAlert[] {
+  if (!trip) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const alerts: TripDeadlineAlert[] = [];
+  const sortedDays = [...trip.days].sort((a, b) => a.day_index - b.day_index);
+
+  for (const day of sortedDays) {
+    for (const item of getSelectedDayItems(day)) {
+      if (item.type !== 'STAY') {
+        continue;
+      }
+      const deadline = getItemDetailString(item.details, 'free_cancellation_deadline');
+      if (!deadline) {
+        continue;
+      }
+      const dedupKey = `${item.title.trim().toLowerCase()}|${deadline}`;
+      if (seen.has(dedupKey)) {
+        continue;
+      }
+      seen.add(dedupKey);
+      const isoMatch = /^(\d{4}-\d{2}-\d{2})/.exec(deadline.trim());
+      const isoCandidate = isoMatch ? isoMatch[1] : null;
+      alerts.push({
+        id: item.id,
+        stayTitle: item.title,
+        deadline: deadline.trim(),
+        urgency: classifyDueUrgency(isoCandidate, todayIso),
+        daysLeft: diffDaysFromToday(isoCandidate, todayIso),
+      });
+    }
+  }
+  return alerts;
+}
+
+/** Convert a trip's checklist rows into deduplicated reusable saved-list entries. */
+export function buildSavedEntriesFromItems(
+  items: readonly ChecklistItem[],
+): ChecklistListEntry[] {
+  const seen = new Set<string>();
+  const entries: ChecklistListEntry[] = [];
+  for (const item of items) {
+    const key = `${item.group}|${item.title.trim().toLowerCase()}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    entries.push({
+      title: item.title.trim(),
+      group: item.group,
+      notes: item.notes,
+    });
+  }
+  return entries;
+}

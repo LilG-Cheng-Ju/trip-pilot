@@ -10,12 +10,19 @@ import {
   AirportEntry,
   ApiTokenCreated,
   ApiTokenItem,
+  ChecklistGroup,
+  ChecklistItem,
+  ChecklistListEntry,
+  ChecklistPreset,
+  ChecklistSavedList,
   DayOption,
   ExpenseCategory,
   ExpenseItem,
   ExpenseSplitInput,
   ExpenseSplitType,
   FxRateResponse,
+  ImportChecklistPayload,
+  ImportChecklistResponse,
   InviteCodeItem,
   ItemType,
   ItineraryItem,
@@ -24,6 +31,7 @@ import {
   ShareVisibilityPolicy,
   StatsScope,
   TravelStats,
+  TripChecklistSummary,
   TripDay,
   TripDetail,
   TripExpensesSummary,
@@ -485,6 +493,99 @@ export class TripilotApiService {
   ): Promise<AdminAnnouncement> {
     return firstValueFrom(
       this.http.put<AdminAnnouncement>(`${this.baseUrl}/admin/announcement`, payload),
+    );
+  }
+
+  getTripChecklist(tripId: string): Promise<TripChecklistSummary> {
+    return firstValueFrom(
+      this.http.get<TripChecklistSummary>(`${this.baseUrl}/trips/${tripId}/checklist`),
+    );
+  }
+
+  createChecklistItem(
+    tripId: string,
+    payload: {
+      title: string;
+      group: ChecklistGroup;
+      due_date?: string | null;
+      notes?: string | null;
+    },
+  ): Promise<ChecklistItem> {
+    return firstValueFrom(
+      this.http.post<ChecklistItem>(`${this.baseUrl}/trips/${tripId}/checklist`, payload),
+    );
+  }
+
+  updateChecklistItem(
+    itemId: string,
+    payload: Partial<{
+      title: string;
+      group: ChecklistGroup;
+      due_date: string | null;
+      is_done: boolean;
+      notes: string | null;
+    }>,
+  ): Promise<ChecklistItem> {
+    return firstValueFrom(
+      this.http.patch<ChecklistItem>(`${this.baseUrl}/checklist-items/${itemId}`, payload),
+    );
+  }
+
+  deleteChecklistItem(itemId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.baseUrl}/checklist-items/${itemId}`),
+    );
+  }
+
+  importChecklist(
+    tripId: string,
+    payload: ImportChecklistPayload,
+  ): Promise<ImportChecklistResponse> {
+    return firstValueFrom(
+      this.http.post<ImportChecklistResponse>(
+        `${this.baseUrl}/trips/${tripId}/checklist/import`,
+        payload,
+      ),
+    );
+  }
+
+  listChecklistPresets(lang: string): Promise<ChecklistPreset[]> {
+    const params = new HttpParams().set('lang', lang);
+    return firstValueFrom(
+      this.http.get<ChecklistPreset[]>(`${this.baseUrl}/checklist-presets`, { params }),
+    );
+  }
+
+  listSavedChecklistLists(): Promise<ChecklistSavedList[]> {
+    return firstValueFrom(
+      this.http.get<ChecklistSavedList[]>(`${this.baseUrl}/checklist-lists`),
+    );
+  }
+
+  createSavedChecklistList(payload: {
+    name: string;
+    items: ChecklistListEntry[];
+  }): Promise<ChecklistSavedList> {
+    return firstValueFrom(
+      this.http.post<ChecklistSavedList>(`${this.baseUrl}/checklist-lists`, payload),
+    );
+  }
+
+  updateSavedChecklistList(
+    listId: string,
+    payload: { name?: string; items?: ChecklistListEntry[] },
+  ): Promise<ChecklistSavedList> {
+    return firstValueFrom(
+      this.http.patch<ChecklistSavedList>(
+        `${this.baseUrl}/checklist-lists/${listId}`,
+        payload,
+      ),
+    );
+  }
+
+  deleteSavedChecklistList(listId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.baseUrl}/checklist-lists/${listId}`),
     );
   }
 }

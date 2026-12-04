@@ -2,8 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } 
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { COPY_FEEDBACK_DURATION_MS, MS_PER_DAY } from '../../core/constants/app-limits';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ItemAttachment, ItineraryItem } from '../../core/models/tripilot.models';
+import {
+  ChecklistItem,
+  ChecklistListEntry,
+  ItemAttachment,
+  ItineraryItem,
+} from '../../core/models/tripilot.models';
+import {
+  buildSavedEntriesFromItems,
+  extractTripDeadlineAlerts,
+  TripDeadlineAlert,
+} from '../../core/utils/checklist.utils';
 import {
   buildGoogleMapsUrl,
   extractItemAttachments,
@@ -11,7 +22,19 @@ import {
   getSelectedDayItems,
 } from '../../core/utils/travel-format.utils';
 import { TripSubnavComponent } from '../../shared/trip-subnav.component';
+import { ChecklistStore } from '../../state/checklist.store';
 import { ItineraryStore } from '../../state/itinerary.store';
+import { TripStore } from '../../state/trip.store';
+import {
+  ChecklistLibraryModalComponent,
+  ImportChecklistConfirmEvent,
+  SaveListSubmitEvent,
+} from './checklist-library-modal.component';
+import {
+  CreateChecklistItemEvent,
+  TripChecklistPanelComponent,
+  UpdateChecklistItemEvent,
+} from './trip-checklist-panel.component';
 
 interface StaySpan {
   item: ItineraryItem;
@@ -38,7 +61,13 @@ interface TripAttachmentEntry {
 @Component({
   selector: 'app-trip-brief-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe, TripSubnavComponent],
+  imports: [
+    RouterLink,
+    TranslatePipe,
+    TripSubnavComponent,
+    TripChecklistPanelComponent,
+    ChecklistLibraryModalComponent,
+  ],
   template: `
     <div class="page">
       @if (store.trip(); as trip) {
@@ -48,6 +77,34 @@ interface TripAttachmentEntry {
           [dateRange]="trip.start_date + ' — ' + trip.end_date"
         />
 
+        <div class="seg-row brief-view-tabs">
+          <button
+            type="button"
+            class="seg-btn"
+            [class.active]="activeView() === 'summary'"
+            (click)="activeView.set('summary')"
+          >
+            {{ 'checklist.tabSummary' | t }}
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            [class.active]="activeView() === 'checklist'"
+            (click)="activeView.set('checklist')"
+          >
+            <span>{{ 'checklist.tabPrep' | t }}</span>
+            @if (checklistStore.totalCount() > 0) {
+              <span class="tab-count font-mono tabular-nums">
+                {{ checklistStore.doneCount() }}/{{ checklistStore.totalCount() }}
+              </span>
+            }
+            @if (checklistStore.urgentCount() > 0) {
+              <span class="tab-urgent-dot" aria-hidden="true"></span>
+            }
+          </button>
+        </div>
+
+        @if (activeView() === 'summary') {
         <div class="brief-grid">
           <!-- 1. Accommodations & Hotel Changes -->
           <section class="brief-section">
@@ -272,6 +329,59 @@ interface TripAttachmentEntry {
             }
           </section>
         </div>
+        } @else {
+          @if (checklistStore.error(); as ckErr) {
+            <div class="error-banner" role="alert">
+              <span>{{ ckErr }}</span>
+              <button
+                type="button"
+                class="error-dismiss"
+                [attr.aria-label]="'common.close' | t"
+                (click)="checklistStore.clearError()"
+              >
+                <span class="ms-icon sm" aria-hidden="true">close</span>
+              </button>
+            </div>
+          }
+
+          @if (importFeedback(); as feedback) {
+            <div class="feedback-pill">{{ feedback }}</div>
+          }
+
+          <app-trip-checklist-panel
+            [todoItems]="checklistStore.todoItems()"
+            [packingItems]="checklistStore.packingItems()"
+            [deadlineAlerts]="deadlineAlerts()"
+            [totalCount]="checklistStore.totalCount()"
+            [doneCount]="checklistStore.doneCount()"
+            [progressPercent]="checklistStore.progressPercent()"
+            [urgentCount]="checklistStore.urgentCount()"
+            [mutating]="checklistStore.mutating()"
+            (itemCreated)="onItemCreated(trip.id, $event)"
+            (itemToggled)="onItemToggled($event)"
+            (itemUpdated)="onItemUpdated($event)"
+            (itemDeleted)="onItemDeleted($event)"
+            (openLibraryRequested)="openLibrary('import')"
+            (saveCurrentRequested)="openLibrary('save-current')"
+          />
+
+          @defer (when libraryModalOpen()) {
+            <app-checklist-library-modal
+              [open]="libraryModalOpen()"
+              [mode]="libraryModalMode()"
+              [presets]="checklistStore.presets()"
+              [savedLists]="checklistStore.savedLists()"
+              [trips]="tripStore.trips()"
+              [currentTripId]="trip.id"
+              [currentTripEntries]="currentTripEntries()"
+              [busy]="checklistStore.mutating()"
+              (closed)="libraryModalOpen.set(false)"
+              (importConfirmed)="onImportConfirmed(trip.id, $event)"
+              (savedListSubmitted)="onSavedListSubmitted($event)"
+              (savedListDeleted)="onSavedListDeleted($event)"
+            />
+          }
+        }
       } @else if (store.loading()) {
         <p class="empty-hint">{{ 'common.loading' | t }}</p>
       } @else {
@@ -289,6 +399,37 @@ interface TripAttachmentEntry {
     </div>
   `,
   styles: `
+    .brief-view-tabs {
+      max-width: 300px;
+      margin: var(--space-2) 0 var(--space-3);
+    }
+    .brief-view-tabs .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .tab-count {
+      font-size: 0.72rem;
+      color: var(--color-text-muted);
+    }
+    .tab-urgent-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-accent);
+      flex-shrink: 0;
+    }
+    .feedback-pill {
+      margin-bottom: var(--space-3);
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--color-primary-tint);
+      color: var(--color-primary);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
     .brief-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -563,9 +704,24 @@ interface TripAttachmentEntry {
 })
 export class TripBriefPageComponent implements OnInit {
   protected readonly store = inject(ItineraryStore);
+  protected readonly checklistStore = inject(ChecklistStore);
+  protected readonly tripStore = inject(TripStore);
+  private readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute);
 
   protected readonly copiedId = signal<string | null>(null);
+  protected readonly activeView = signal<'summary' | 'checklist'>('summary');
+  protected readonly libraryModalOpen = signal(false);
+  protected readonly libraryModalMode = signal<'import' | 'save-current'>('import');
+  protected readonly importFeedback = signal<string | null>(null);
+
+  protected readonly deadlineAlerts = computed<TripDeadlineAlert[]>(() =>
+    extractTripDeadlineAlerts(this.store.trip()),
+  );
+
+  protected readonly currentTripEntries = computed<ChecklistListEntry[]>(() =>
+    buildSavedEntriesFromItems(this.checklistStore.items()),
+  );
 
   /** Derive check-in -> check-out spans and detect hotel changes across Day 1..N. */
   protected readonly staySpans = computed<StaySpan[]>(() => {
@@ -633,9 +789,85 @@ export class TripBriefPageComponent implements OnInit {
 
   ngOnInit(): void {
     const tripId = this.route.snapshot.paramMap.get('tripId');
-    if (tripId && this.store.trip()?.id !== tripId) {
-      void this.store.loadTrip(tripId);
+    if (tripId) {
+      if (this.store.trip()?.id !== tripId) {
+        void this.store.loadTrip(tripId);
+      }
+      void this.checklistStore.loadTripChecklist(tripId);
     }
+  }
+
+  protected openLibrary(mode: 'import' | 'save-current'): void {
+    this.libraryModalMode.set(mode);
+    this.libraryModalOpen.set(true);
+    if (mode === 'import') {
+      void this.checklistStore.loadLibrary();
+      if (this.tripStore.trips().length === 0) {
+        void this.tripStore.loadTrips();
+      }
+    }
+  }
+
+  protected async onItemCreated(
+    tripId: string,
+    event: CreateChecklistItemEvent,
+  ): Promise<void> {
+    await this.checklistStore.createItem({
+      tripId,
+      title: event.title,
+      group: event.group,
+      due_date: event.due_date,
+    });
+  }
+
+  protected async onItemToggled(item: ChecklistItem): Promise<void> {
+    await this.checklistStore.toggleItem(item);
+  }
+
+  protected async onItemUpdated(event: UpdateChecklistItemEvent): Promise<void> {
+    await this.checklistStore.updateItem(event.itemId, {
+      title: event.title,
+      due_date: event.due_date,
+    });
+  }
+
+  protected async onItemDeleted(itemId: string): Promise<void> {
+    await this.checklistStore.deleteItem(itemId);
+  }
+
+  protected async onImportConfirmed(
+    tripId: string,
+    event: ImportChecklistConfirmEvent,
+  ): Promise<void> {
+    const count = await this.checklistStore.importIntoTrip(tripId, {
+      preset_ids: event.presetIds,
+      saved_list_ids: event.savedListIds,
+      source_trip_id: event.sourceTripId,
+    });
+    this.libraryModalOpen.set(false);
+    this.importFeedback.set(this.i18n.t('checklist.importSuccess', { count }));
+    setTimeout(() => this.importFeedback.set(null), COPY_FEEDBACK_DURATION_MS + 1200);
+  }
+
+  protected async onSavedListSubmitted(event: SaveListSubmitEvent): Promise<void> {
+    if (event.listId) {
+      await this.checklistStore.updateSavedList(event.listId, {
+        name: event.name,
+        items: event.items,
+      });
+    } else {
+      await this.checklistStore.createSavedList({
+        name: event.name,
+        items: event.items,
+      });
+      if (this.libraryModalMode() === 'save-current') {
+        this.libraryModalOpen.set(false);
+      }
+    }
+  }
+
+  protected async onSavedListDeleted(listId: string): Promise<void> {
+    await this.checklistStore.deleteSavedList(listId);
   }
 
   protected retryLoad(): void {

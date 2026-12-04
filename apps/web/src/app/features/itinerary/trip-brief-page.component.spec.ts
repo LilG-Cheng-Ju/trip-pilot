@@ -1,11 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { TripDetail } from '../../core/models/tripilot.models';
+import { ChecklistItem, TripDetail } from '../../core/models/tripilot.models';
+import { ChecklistStore } from '../../state/checklist.store';
 import { ItineraryStore } from '../../state/itinerary.store';
+import { TripStore } from '../../state/trip.store';
 import { TripBriefPageComponent } from './trip-brief-page.component';
 
 function makeBriefTrip(): TripDetail {
@@ -81,7 +84,10 @@ function makeBriefTrip(): TripDetail {
                 end_time: null,
                 timezone: null,
                 notes: null,
-                details: { confirmation_code: 'CONF778' },
+                details: {
+                  confirmation_code: 'CONF778',
+                  free_cancellation_deadline: '2026-02-26',
+                },
               },
             ],
           },
@@ -92,8 +98,87 @@ function makeBriefTrip(): TripDetail {
 }
 
 describe('TripBriefPageComponent', () => {
+  let apiMock: Record<string, ReturnType<typeof vi.fn>>;
+
+  const initialTodo: ChecklistItem = {
+    id: 'ck-1',
+    trip_id: 'trip-brief-1',
+    group: 'TODO',
+    title: 'Buy Skyliner ticket',
+    due_date: '2026-02-25',
+    is_done: false,
+    notes: null,
+    sort_order: 0,
+    created_at: '2026-02-01T00:00:00Z',
+    updated_at: '2026-02-01T00:00:00Z',
+  };
+
   beforeEach(async () => {
     localStorage.clear();
+
+    apiMock = {
+      getTrip: vi.fn().mockResolvedValue(makeBriefTrip()),
+      listTrips: vi.fn().mockResolvedValue([]),
+      getTripChecklist: vi.fn().mockResolvedValue({
+        trip_id: 'trip-brief-1',
+        total_count: 1,
+        done_count: 0,
+        items: [initialTodo],
+      }),
+      createChecklistItem: vi.fn().mockImplementation(async (_tripId, payload) => ({
+        id: 'ck-2',
+        trip_id: 'trip-brief-1',
+        group: payload.group,
+        title: payload.title,
+        due_date: payload.due_date ?? null,
+        is_done: false,
+        notes: null,
+        sort_order: 1,
+        created_at: '2026-02-01T00:01:00Z',
+        updated_at: '2026-02-01T00:01:00Z',
+      })),
+      updateChecklistItem: vi.fn().mockImplementation(async (id, payload) => ({
+        ...initialTodo,
+        id,
+        ...payload,
+      })),
+      deleteChecklistItem: vi.fn().mockResolvedValue(undefined),
+      listChecklistPresets: vi.fn().mockResolvedValue([
+        {
+          id: 'essentials',
+          name: 'Travel Essentials',
+          description: 'Chargers and basics',
+          items: [{ title: 'Power bank', group: 'PACKING' }],
+        },
+      ]),
+      listSavedChecklistLists: vi.fn().mockResolvedValue([
+        {
+          id: 'list-1',
+          name: 'Camera Gear',
+          items: [{ title: 'SD Cards', group: 'PACKING' }],
+          created_at: '2026-02-01T00:00:00Z',
+          updated_at: '2026-02-01T00:00:00Z',
+        },
+      ]),
+      importChecklist: vi.fn().mockResolvedValue({
+        added_count: 2,
+        skipped_duplicates: 0,
+        added_items: [
+          {
+            id: 'ck-imp-1',
+            trip_id: 'trip-brief-1',
+            group: 'PACKING',
+            title: 'Power bank',
+            due_date: null,
+            is_done: false,
+            notes: null,
+            sort_order: 2,
+            created_at: '2026-02-01T00:02:00Z',
+            updated_at: '2026-02-01T00:02:00Z',
+          },
+        ],
+      }),
+    };
 
     await TestBed.configureTestingModule({
       imports: [TripBriefPageComponent],
@@ -108,15 +193,15 @@ describe('TripBriefPageComponent', () => {
         },
         {
           provide: TripilotApiService,
-          useValue: {
-            getTrip: async () => makeBriefTrip(),
-          },
+          useValue: apiMock,
         },
       ],
     }).compileComponents();
 
     TestBed.inject(I18nService).setLocale('en');
     TestBed.inject(ItineraryStore).reset();
+    TestBed.inject(ChecklistStore).reset();
+    TestBed.inject(TripStore).reset();
   });
 
   afterEach(() => {
@@ -139,5 +224,71 @@ describe('TripBriefPageComponent', () => {
     expect(host.textContent).toContain('Asakusa View Hotel');
     expect(host.textContent).toContain('CONF778');
     expect(host.textContent).toContain('BR9912');
+  });
+
+  it('switches to Prep Checklist tab, creates and toggles items, and imports saved lists', async () => {
+    const fixture = TestBed.createComponent(TripBriefPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabBtns = host.querySelectorAll('.brief-view-tabs button.seg-btn');
+    expect(tabBtns.length).toBe(2);
+    (tabBtns[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Hotel free cancellation deadline is surfaced automatically alongside checklist tasks.
+    expect(host.textContent).toContain('Asakusa View Hotel');
+    expect(host.textContent).toContain('Buy Skyliner ticket');
+
+    // Toggle item done optimistically.
+    const checkbox = host.querySelector('button.check-box') as HTMLButtonElement;
+    checkbox.click();
+    await fixture.whenStable();
+    expect(apiMock['updateChecklistItem']).toHaveBeenCalledWith('ck-1', { is_done: true });
+
+    // Quick-add a new item.
+    const quickInput = host.querySelector('input.quick-input') as HTMLInputElement;
+    quickInput.value = 'Pick up JR Pass';
+    quickInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const form = host.querySelector('form.quick-add-form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(apiMock['createChecklistItem']).toHaveBeenCalledWith('trip-brief-1', {
+      title: 'Pick up JR Pass',
+      group: 'TODO',
+      due_date: null,
+    });
+
+    // Open Load Lists modal and import selected preset + personal saved list.
+    const loadBtn = host.querySelector('.progress-actions button.btn-primary') as HTMLButtonElement;
+    loadBtn.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const checkboxes = host.querySelectorAll('app-checklist-library-modal input[type="checkbox"]');
+    expect(checkboxes.length).toBe(2);
+    (checkboxes[0] as HTMLInputElement).click();
+    (checkboxes[1] as HTMLInputElement).click();
+    fixture.detectChanges();
+
+    const importBtn = host.querySelector(
+      'app-checklist-library-modal .modal-actions button.btn-primary',
+    ) as HTMLButtonElement;
+    importBtn.click();
+    await fixture.whenStable();
+
+    expect(apiMock['importChecklist']).toHaveBeenCalledWith('trip-brief-1', {
+      preset_ids: ['essentials'],
+      saved_list_ids: ['list-1'],
+      source_trip_id: null,
+      lang: 'en',
+    });
   });
 });

@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { OfflineCacheService } from '../cache/offline-cache.service';
 import { AnnouncementStore } from '../../state/announcement.store';
 import { AuthStore } from '../../state/auth.store';
+import { ChecklistStore } from '../../state/checklist.store';
 import { ExpenseStore } from '../../state/expense.store';
 import { ItineraryStore } from '../../state/itinerary.store';
 import { StatsStore } from '../../state/stats.store';
@@ -17,6 +18,7 @@ export class SessionCleanupService {
   private readonly offlineCache = inject(OfflineCacheService);
   private readonly announcementStore = inject(AnnouncementStore);
   private readonly authStore = inject(AuthStore);
+  private readonly checklistStore = inject(ChecklistStore);
   private readonly tripStore = inject(TripStore);
   private readonly itineraryStore = inject(ItineraryStore);
   private readonly expenseStore = inject(ExpenseStore);
@@ -28,6 +30,7 @@ export class SessionCleanupService {
     this.offlineCache.clearAll();
     this.announcementStore.reset();
     this.authStore.reset();
+    this.checklistStore.reset();
     this.tripStore.reset();
     this.itineraryStore.reset();
     this.expenseStore.reset();

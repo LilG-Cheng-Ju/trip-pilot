@@ -351,3 +351,59 @@ export interface ItemAttachment {
   name: string;
   url: string;
 }
+
+export type ChecklistGroup = 'TODO' | 'PACKING';
+
+export interface ChecklistItem {
+  id: string;
+  trip_id: string;
+  group: ChecklistGroup;
+  title: string;
+  due_date: string | null;
+  is_done: boolean;
+  notes: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TripChecklistSummary {
+  trip_id: string;
+  total_count: number;
+  done_count: number;
+  items: ChecklistItem[];
+}
+
+export interface ChecklistListEntry {
+  title: string;
+  group: ChecklistGroup;
+  notes?: string | null;
+}
+
+export interface ChecklistSavedList {
+  id: string;
+  name: string;
+  items: ChecklistListEntry[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChecklistPreset {
+  id: string;
+  name: string;
+  description: string;
+  items: ChecklistListEntry[];
+}
+
+export interface ImportChecklistPayload {
+  preset_ids?: string[];
+  saved_list_ids?: string[];
+  source_trip_id?: string | null;
+  lang?: string;
+}
+
+export interface ImportChecklistResponse {
+  added_count: number;
+  skipped_duplicates: number;
+  added_items: ChecklistItem[];
+}
