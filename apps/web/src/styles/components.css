@@ -103,8 +103,8 @@
   padding: 8px 16px;
   border: none;
   border-radius: var(--radius-sm);
-  background: var(--color-alert);
-  color: var(--color-on-alert);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
@@ -144,14 +144,14 @@
 }
 
 .pill-btn.danger {
-  color: var(--color-alert);
-  border-color: var(--color-alert);
+  color: var(--color-danger);
+  border-color: var(--color-danger);
 }
 
 @media (hover: hover) {
   .pill-btn.danger:hover:not(:disabled) {
-    background: var(--color-alert-soft);
-    border-color: var(--color-alert);
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger);
   }
 }
 
@@ -202,18 +202,23 @@
 
 @media (hover: hover) {
   .icon-btn--danger:hover:not(:disabled) {
-    background: var(--color-alert-soft);
-    color: var(--color-alert);
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
   }
 }
 
 .icon-btn--danger:active:not(:disabled),
 .icon-btn--danger:focus-visible:not(:disabled) {
-  background: var(--color-alert-soft);
-  color: var(--color-alert);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   margin: 0;
   padding: var(--space-6) var(--space-5);
   text-align: center;
@@ -227,6 +232,34 @@
 
 .empty-state p {
   margin: 0;
+  max-width: 36ch;
+}
+
+.empty-state--inline {
+  padding: var(--space-5) var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.skeleton-line,
+.skeleton-block {
+  display: block;
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-muted);
+  animation: tripilot-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line {
+  height: 12px;
+}
+
+@keyframes tripilot-skeleton-shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
 }
 
 .modal-form {
@@ -303,17 +336,17 @@
 
 .field.has-error input,
 .field.has-error select {
-  border-color: var(--color-alert);
+  border-color: var(--color-danger);
 }
 
 .req {
-  color: var(--color-alert);
+  color: var(--color-danger);
   font-style: normal;
   font-weight: 600;
 }
 
 .err-msg {
-  color: var(--color-alert);
+  color: var(--color-danger);
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -373,9 +406,9 @@
   padding: 8px 12px;
   margin-bottom: var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--color-alert-soft);
-  border: 1px solid var(--color-alert);
-  color: var(--color-alert);
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger-ink);
   font-size: 0.8125rem;
 }
 
@@ -579,9 +612,9 @@
 }
 
 .map-defer-state.is-error {
-  color: var(--color-alert);
-  background: var(--color-alert-soft);
-  border-color: var(--color-alert);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
 }
 
 .map-defer-sheet {
@@ -718,6 +751,12 @@
 
   .spin {
     animation: none;
+  }
+
+  .skeleton-line,
+  .skeleton-block {
+    animation: none;
+    opacity: 0.72;
   }
 
   .day-strip {

@@ -392,8 +392,8 @@ export interface GenerateInvitesEvent {
     }
 
     .badge.status-revoked {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
 
     .invite-code {

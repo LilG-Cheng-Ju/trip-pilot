@@ -177,8 +177,8 @@ import { AuthStore } from '../../state/auth.store';
     }
 
     .status-icon.alert {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
 
     .card-title {

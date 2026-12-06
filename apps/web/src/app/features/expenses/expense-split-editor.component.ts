@@ -441,8 +441,8 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       color: var(--color-accent-ink);
     }
     .balance-bar.over {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
     .update-total-btn {
       padding: 3px 8px;

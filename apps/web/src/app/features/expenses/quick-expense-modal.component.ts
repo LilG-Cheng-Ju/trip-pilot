@@ -300,7 +300,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       color: var(--color-text-secondary);
     }
     .req {
-      color: var(--color-alert);
+      color: var(--color-danger);
       font-style: normal;
       font-weight: 600;
     }
@@ -333,9 +333,9 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       gap: 6px;
       padding: 8px 10px;
       border-radius: var(--radius-sm);
-      background: var(--color-alert-soft);
-      border: 1px solid var(--color-alert);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      border: 1px solid var(--color-danger);
+      color: var(--color-danger);
       font-size: 0.78rem;
       font-weight: 600;
     }
@@ -372,7 +372,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       margin: 0;
     }
     .field.has-error .rate-box {
-      border-color: var(--color-alert);
+      border-color: var(--color-danger);
     }
     .fx-btn {
       display: inline-flex;

@@ -550,9 +550,22 @@
     (closed)="showShareModal.set(false)"
   />
 } @else if (store.loading()) {
-  <div class="cold-start-box">
-    <span class="ms-icon lg spin" aria-hidden="true">progress_activity</span>
-    <p>{{ 'sync.wakingServer' | t }}</p>
+  <div class="itinerary-skeleton" role="status" aria-busy="true">
+    <p class="sr-only">{{ 'sync.wakingServer' | t }}</p>
+    <div class="skeleton-strip" aria-hidden="true">
+      @for (day of [1, 2, 3, 4]; track day) {
+        <span class="skeleton-block skeleton-day"></span>
+      }
+    </div>
+    <div class="skeleton-cards" aria-hidden="true">
+      @for (card of [1, 2, 3]; track card) {
+        <div class="skeleton-card">
+          <span class="skeleton-line w-tag"></span>
+          <span class="skeleton-line w-title"></span>
+          <span class="skeleton-line w-sub"></span>
+        </div>
+      }
+    </div>
   </div>
 } @else {
   <div class="cold-start-box" role="alert">

@@ -379,13 +379,13 @@ import { AuthStore } from '../../state/auth.store';
     }
     .pill-btn.danger {
       border-color: rgba(217, 107, 82, 0.45);
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
     .pill-btn.danger:hover {
-      background: var(--color-alert);
-      border-color: var(--color-alert);
-      color: var(--color-on-alert);
+      background: var(--color-danger);
+      border-color: var(--color-danger);
+      color: var(--color-on-danger);
     }
     .theme-seg-group {
       display: grid;
@@ -433,14 +433,14 @@ import { AuthStore } from '../../state/auth.store';
       outline-offset: 2px;
     }
     .token-form input.has-error {
-      border-color: var(--color-alert);
-      background: var(--color-alert-soft);
+      border-color: var(--color-danger);
+      background: var(--color-danger-soft);
     }
     .err-msg {
       margin: -8px 0 var(--space-3);
       font-size: 0.78rem;
       font-weight: 600;
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     .token-form {
       display: flex;

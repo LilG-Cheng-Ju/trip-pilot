@@ -44,10 +44,10 @@ html {
 
   --mat-sys-outline: var(--color-border-strong);
   --mat-sys-outline-variant: var(--color-border);
-  --mat-sys-error: var(--color-alert);
-  --mat-sys-on-error: var(--color-on-alert);
-  --mat-sys-error-container: var(--color-alert-soft);
-  --mat-sys-on-error-container: var(--color-alert-ink);
+  --mat-sys-error: var(--color-danger);
+  --mat-sys-on-error: var(--color-on-danger);
+  --mat-sys-error-container: var(--color-danger-soft);
+  --mat-sys-on-error-container: var(--color-danger-ink);
 
   --mat-sys-corner-extra-small: var(--radius-sm);
   --mat-sys-corner-small: var(--radius-sm);

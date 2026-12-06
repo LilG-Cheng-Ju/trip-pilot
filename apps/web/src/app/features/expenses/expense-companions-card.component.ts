@@ -408,7 +408,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     }
     .undo-btn:hover:not(:disabled) {
       background: var(--color-surface-alt);
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     .manage-link:focus-visible,
     .copy-btn:focus-visible,

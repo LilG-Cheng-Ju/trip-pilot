@@ -406,7 +406,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       color: var(--color-text-secondary);
     }
     .req {
-      color: var(--color-alert);
+      color: var(--color-danger);
       font-style: normal;
       font-weight: 600;
     }
@@ -492,8 +492,8 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       margin: 0;
       padding: 8px 10px;
       border-radius: var(--radius-sm);
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
       font-size: 0.78rem;
       font-weight: 600;
     }

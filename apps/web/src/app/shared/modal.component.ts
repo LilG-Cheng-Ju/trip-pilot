@@ -80,7 +80,7 @@ let nextModalTitleId = 0;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      background: var(--color-backdrop);
+      background: var(--color-scrim);
       backdrop-filter: blur(3px);
     }
     .modal-panel {
@@ -138,9 +138,9 @@ let nextModalTitleId = 0;
       justify-content: space-between;
       gap: var(--space-2) var(--space-3);
       padding: var(--space-3) var(--space-5);
-      background: var(--color-alert-soft);
-      border-bottom: 1px solid var(--color-alert);
-      color: var(--color-alert-ink);
+      background: var(--color-danger-soft);
+      border-bottom: 1px solid var(--color-danger);
+      color: var(--color-danger-ink);
     }
     .dirty-guard-copy {
       margin: 0;

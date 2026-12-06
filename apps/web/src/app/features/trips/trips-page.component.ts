@@ -535,12 +535,12 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       color: var(--color-heading);
     }
     .card-ghost-action.alert {
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     .card-ghost-action.alert:hover,
     .card-ghost-action.alert:focus-visible {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
     @media (min-width: 640px) {
       .trip-title {

@@ -44,7 +44,9 @@ import { AppModalComponent } from '../../shared/modal.component';
 
         <div class="member-list">
           @if (members().length === 0) {
-            <p class="empty-copy">{{ 'expenses.members.empty' | t }}</p>
+            <div class="empty-state empty-state--inline">
+              <p>{{ 'expenses.members.empty' | t }}</p>
+            </div>
           } @else {
             @for (m of members(); track m.id) {
               <div class="member-row">
@@ -171,8 +173,8 @@ import { AppModalComponent } from '../../shared/modal.component';
       margin: 0;
       padding: 8px 10px;
       border-radius: var(--radius-sm);
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
       font-size: 0.8rem;
     }
     .member-list {
@@ -180,11 +182,6 @@ import { AppModalComponent } from '../../shared/modal.component';
       flex-direction: column;
       max-height: 240px;
       overflow-y: auto;
-    }
-    .empty-copy {
-      margin: 8px 0;
-      font-size: 0.84rem;
-      color: var(--color-text-muted);
     }
     .member-row {
       display: flex;
@@ -257,8 +254,8 @@ import { AppModalComponent } from '../../shared/modal.component';
       color: var(--color-heading);
     }
     .icon-btn.danger:hover:not(:disabled) {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
     .modal-footer {
       padding-top: 6px;

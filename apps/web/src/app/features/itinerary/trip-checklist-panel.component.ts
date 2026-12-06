@@ -497,8 +497,8 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
     }
 
     .due-pill.overdue {
-      background: var(--color-alert-soft);
-      color: var(--color-alert-ink);
+      background: var(--color-danger-soft);
+      color: var(--color-danger-ink);
     }
 
     .check-list {

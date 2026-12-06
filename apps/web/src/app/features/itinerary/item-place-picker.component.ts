@@ -127,7 +127,7 @@ export function isGoogleMapsUrl(raw: string): boolean {
       color: var(--color-text-muted);
     }
     .err-msg {
-      color: var(--color-alert);
+      color: var(--color-danger);
       font-size: 0.75rem;
       font-weight: 600;
     }

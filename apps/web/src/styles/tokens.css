@@ -1,6 +1,6 @@
 /*
  * Tripilot Design Tokens — Single Source of Truth
- * Palette, topbar theme, surfaces, centralized typography, radii, and elevation.
+ * Suite Spine canonical tokens + Editorial Travel & Night Aviation Domain Skin.
  */
 :root {
   color-scheme: light;
@@ -19,18 +19,18 @@
   --color-hero-border: #253552;
   --color-on-hero: #f8fafc;
 
-  /* Accent: Burnished Champagne Gold & Terracotta Alert */
+  /* Accent (Champagne Gold) & Canonical Suite Danger Tokens */
   --color-accent: #c4924c;
   --color-accent-ink: #8b652d;
   --color-accent-light: #f3d7a4;
   --color-accent-soft: #faf3e8;
   --color-accent-tint: rgba(196, 146, 76, 0.12);
   --color-accent-border: rgba(196, 146, 76, 0.34);
-  --color-alert: #c84b3b;
-  --color-alert-light: #fecaca;
-  --color-alert-soft: #fdf2f0;
-  --color-alert-ink: #8a2c20;
-  --color-on-alert: #ffffff;
+  --color-danger: #c84b3b;
+  --color-danger-light: #fecaca;
+  --color-danger-soft: #fdf2f0;
+  --color-danger-ink: #8a2c20;
+  --color-on-danger: #ffffff;
 
   /* Surfaces & Hairline Borders */
   --color-bg: #f8f7f4;
@@ -44,11 +44,11 @@
   --color-border-strong: rgba(20, 24, 31, 0.18);
   --color-input-border-hover: rgba(20, 24, 31, 0.24);
 
-  /* Interactive Washes, Backdrop & Map Pins */
+  /* Interactive Washes, Scrim & Map Pins */
   --color-hover-wash: rgba(20, 24, 31, 0.055);
   --color-chip-idle: rgba(20, 24, 31, 0.04);
   --color-chip-hover: rgba(20, 24, 31, 0.08);
-  --color-backdrop: rgba(20, 29, 46, 0.5);
+  --color-scrim: rgba(20, 29, 46, 0.5);
   --color-pin-fg: #ffffff;
   --color-pin-border: #ffffff;
 
@@ -99,13 +99,15 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --control-height: 40px;
   --topbar-height: 48px;
   --nav-bottom-height: 54px;
 
-  /* Centralized Typography Roles (single CJK serif weight keeps display headings cohesive; sans falls back to system CJK) */
+  /* Centralized Typography & Icon Roles (single CJK serif weight keeps display headings cohesive; sans falls back to system CJK) */
   --font-display: 'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif;
   --font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-icon: 'Material Symbols Outlined';
 
   /* Centralized Card Type Scale */
   --text-card-hero: 1.3rem;
@@ -132,18 +134,18 @@
   --color-hero-border: rgba(217, 172, 103, 0.24);
   --color-on-hero: #f2efe9;
 
-  /* Accent & Desaturated Coral Alert */
+  /* Accent & Desaturated Coral Danger Tokens */
   --color-accent: #d9ac67;
   --color-accent-ink: #e8c78e;
   --color-accent-light: #f3d7a4;
   --color-accent-soft: rgba(217, 172, 103, 0.16);
   --color-accent-tint: rgba(217, 172, 103, 0.14);
   --color-accent-border: rgba(217, 172, 103, 0.36);
-  --color-alert: #f07163;
-  --color-alert-light: #fecaca;
-  --color-alert-soft: rgba(240, 113, 99, 0.16);
-  --color-alert-ink: #fca5a5;
-  --color-on-alert: #121721;
+  --color-danger: #f07163;
+  --color-danger-light: #fecaca;
+  --color-danger-soft: rgba(240, 113, 99, 0.16);
+  --color-danger-ink: #fca5a5;
+  --color-on-danger: #121721;
 
   /* Elevated Night-Ink Surfaces (+3-4% lightness steps) & Translucent Hairlines */
   --color-bg: #121721;
@@ -157,11 +159,11 @@
   --color-border-strong: rgba(248, 247, 244, 0.3);
   --color-input-border-hover: rgba(248, 247, 244, 0.38);
 
-  /* Interactive Washes, Backdrop & Map Pins */
+  /* Interactive Washes, Scrim & Map Pins */
   --color-hover-wash: rgba(248, 247, 244, 0.07);
   --color-chip-idle: rgba(248, 247, 244, 0.05);
   --color-chip-hover: rgba(248, 247, 244, 0.1);
-  --color-backdrop: rgba(8, 12, 20, 0.68);
+  --color-scrim: rgba(8, 12, 20, 0.68);
   --color-pin-fg: #121721;
   --color-pin-border: #121721;
 

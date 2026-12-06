@@ -58,9 +58,9 @@ import { SystemAnnouncementPublic } from '../core/models/tripilot.models';
     }
 
     .system-banner.tone-error {
-      background: var(--color-alert-soft);
+      background: var(--color-danger-soft);
       border-color: rgba(200, 75, 59, 0.34);
-      color: var(--color-alert-ink);
+      color: var(--color-danger-ink);
     }
 
     .banner-inner {
@@ -77,7 +77,7 @@ import { SystemAnnouncementPublic } from '../core/models/tripilot.models';
     }
 
     .tone-error .banner-icon {
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
 
     .banner-copy {

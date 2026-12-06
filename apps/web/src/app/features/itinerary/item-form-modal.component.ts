@@ -404,16 +404,16 @@ const ADDED_BANNER_DURATION_MS = 4000;
       color: var(--color-text-secondary);
     }
     .field.has-error input {
-      border-color: var(--color-alert);
-      background: var(--color-alert-soft);
+      border-color: var(--color-danger);
+      background: var(--color-danger-soft);
     }
     .req {
-      color: var(--color-alert);
+      color: var(--color-danger);
       font-style: normal;
       font-weight: 600;
     }
     .err-msg {
-      color: var(--color-alert);
+      color: var(--color-danger);
       font-size: 0.75rem;
       font-weight: 600;
     }

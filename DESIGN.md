@@ -1,15 +1,40 @@
 # Tripilot Design System (`DESIGN.md`)
 
-**Surface Mode**: **Operate** (high-clarity trip planning, expense ledger, and travel logbook).
-**Aesthetic Direction**: **Editorial Travel & Precision Aviation** — calm warm-alabaster paper canvas in Light Mode (`:root`), paired with a sibling **Night Aviation Logbook** Dark Mode (`:root[data-theme='dark']`), crisp `1px` hairline borders, always-dark matte ink-navy topbar and cockpit heroes with burnished champagne gold accents, and high-contrast editorial typography.
+## 1. Surface Mode & Aesthetic Thesis
+- **Primary Mode**: **Operate** (high-clarity trip planning, route map workbench, expense ledger, and travel logbook).
+- **Domain Thesis**: **Editorial Travel & Precision Aviation** — calm warm-alabaster paper canvas in Light Mode (`:root`), paired with a sibling **Night Aviation Logbook** Dark Mode (`:root[data-theme='dark']`), crisp `1px` hairline borders, always-dark matte ink-navy topbar and cockpit heroes with burnished champagne gold accents, and translucent frosted glass map/navigation chrome.
 
-All visual tokens live in [`apps/web/src/styles/tokens.css`](apps/web/src/styles/tokens.css), reusable UI primitives live in [`apps/web/src/styles/components.css`](apps/web/src/styles/components.css), and the Angular Material M3 token bridge lives in [`apps/web/src/styles/material-theme.scss`](apps/web/src/styles/material-theme.scss).
+All visual tokens live in [`apps/web/src/styles/tokens.css`](apps/web/src/styles/tokens.css), shared UI primitives live in [`apps/web/src/styles/components.css`](apps/web/src/styles/components.css), global utilities and MapLibre glass controls live in [`apps/web/src/styles.scss`](apps/web/src/styles.scss), and the Angular Material M3 token bridge lives in [`apps/web/src/styles/material-theme.scss`](apps/web/src/styles/material-theme.scss).
 
 ---
 
-## 1. Color Palette & Sibling Theme Scopes
+## 2. Suite Spine vs. Domain Skin Architecture
 
-Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Logbook Dark Mode (`:root[data-theme='dark']`, `color-scheme: dark`) as a true sibling system—never via `filter: invert()` or pure `#000000` / `#ffffff` extremes in dark mode.
+### Suite Spine (Shared Across Product Family)
+- **Canonical Semantic Tokens**: `--color-danger`, `--color-danger-light`, `--color-danger-soft`, `--color-danger-ink`, `--color-on-danger`, `--color-scrim`, `--radius-xs`..`--radius-pill`, `--space-1`..`--space-6`, `--control-height` (`40px`).
+- **Shared Typography & Single Icon Font Core**: `--font-sans` (`Inter` + CJK system fallback), `--font-mono` (`JetBrains Mono`), and `--font-icon` (`Material Symbols Outlined` via `.ms-icon` only).
+- **Mandatory 3-Way Theme Switcher (`light | dark | system`)**:
+  - Pre-render initialization via `provideAppInitializer(() => inject(ThemeService).init())` in [`app.config.ts`](apps/web/src/app/app.config.ts) (`localStorage` key `tripilot.theme`, default `'system'`).
+  - Live OS `(prefers-color-scheme: dark)` tracking when `'system'` is active.
+  - Synchronized `<meta name="theme-color">` (`#F8F7F4` Light / `#121721` Dark) and `document.documentElement.dataset['theme']`.
+  - Transient `html.theme-switching` class (two `requestAnimationFrame`s / `80ms` fallback) in `styles.scss` to suppress transition flashes without `!important`.
+  - Accessible `aria-pressed` 3-segment control in both the topbar account menu (`App`) and Settings (`ProfilePageComponent`).
+- **Unified Suite Chrome & Concise Release Notes**: Consistent Account, Settings, AI-Connect (MCP Setup), and Release Notes (`AppModalComponent`) entry points; release notes grouped by outcome at 1–2 concise lines per bullet.
+- **Loading Skeleton + Centered `.empty-state` Contract**:
+  - Loading states use geometry-matched skeletons (`role="status" aria-busy="true"` with `.skeleton-line` / `.skeleton-block` and `prefers-reduced-motion` static fallback).
+  - Empty states use centered `.empty-state` (or `.empty-state.empty-state--inline` inside cards/modals) with constrained `36ch` copy and one clear primary CTA where applicable.
+
+### Domain Skin (Tripilot-Owned)
+- **Palette**: Warm alabaster paper (`#f8f7f4`), matte ink-navy (`#162136`) cockpit heroes, burnished champagne gold (`#c4924c` / `#d9ac67`) accents, and Night Aviation Logbook dark mode (`#121721`).
+- **Editorial Display Font**: `--font-display` (`'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif`) reserved for page titles, trip card titles, day chapter themes, and hero KPI numerals.
+- **Glass / Blur Policy**: Permitted strictly on the translucent matte navy topbar (`rgba(20, 29, 46, 0.94)` + `backdrop-filter: blur(14px)`), `--color-surface-glass` sticky headers / mobile bottom navigation / MapLibre +/- zoom controls (`blur(8px–12px)`), and `--color-scrim` modal overlays (`blur(3px)`), with high-opacity fallback colors (`0.92–0.94`) for readability without blur support.
+- **Layout Topology**: Split itinerary timeline + live MapLibre GL JS canvas on desktop (`>= 1024px`) with mobile bottom-sheet map toggle; hairline editorial dossier/ledger spreads for Trip Brief, Prep Checklist, Expenses, and Logbook.
+
+---
+
+## 3. Color Palette & Sibling Theme Scopes
+
+Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Logbook Dark Mode (`:root[data-theme='dark']`, `color-scheme: dark`) as a true sibling system—never via `filter: invert()`, `#000000`/`#ffffff` dark extremes, or JS-injected single-theme RGB tokens.
 
 ### Surfaces, Hairlines, Washes & Elevation
 
@@ -17,8 +42,8 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 |---|---|---|---|
 | `--color-bg` | `#f8f7f4` | `#121721` | Primary app canvas |
 | `--color-surface` | `#ffffff` | `#1a2130` | Elevated cards, modals, panels (`+3–4%` lightness in dark) |
-| `--color-surface-alt` | `#f3f1ec` | `#1f2839` | Secondary quiet card/empty-state wells & skeleton base |
-| `--color-surface-muted` | `#eeece6` | `#242e42` | Segmented tracks, chip wells & skeleton pulse |
+| `--color-surface-alt` | `#f3f1ec` | `#1f2839` | Secondary quiet card/empty-state wells |
+| `--color-surface-muted` | `#eeece6` | `#242e42` | Segmented tracks, chip wells & skeleton bars |
 | `--color-surface-glass` | `rgba(248, 247, 244, 0.94)` | `rgba(18, 23, 33, 0.92)` | Frosted floating bars, mobile nav & map controls |
 | `--color-border-soft` | `rgba(20, 24, 31, 0.06)` | `rgba(248, 247, 244, 0.07)` | Softest hairline separators |
 | `--color-border` | `rgba(20, 24, 31, 0.09)` | `rgba(248, 247, 244, 0.12)` | `1px` hairline dividers & card outlines |
@@ -28,14 +53,14 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--color-hover-wash` | `rgba(20, 24, 31, 0.055)` | `rgba(248, 247, 244, 0.07)` | Interactive hover/focus row & icon washes |
 | `--color-chip-idle` | `rgba(20, 24, 31, 0.04)` | `rgba(248, 247, 244, 0.05)` | Idle day/filter chip background |
 | `--color-chip-hover` | `rgba(20, 24, 31, 0.08)` | `rgba(248, 247, 244, 0.1)` | Hover day/filter chip background |
-| `--color-backdrop` | `rgba(20, 29, 46, 0.5)` | `rgba(8, 12, 20, 0.68)` | Modal dialog backdrop scrim |
+| `--color-scrim` | `rgba(20, 29, 46, 0.5)` | `rgba(8, 12, 20, 0.68)` | Modal dialog backdrop scrim |
 | `--color-pin-fg` | `#ffffff` | `#121721` | Map pin & badge foreground icon/numeral |
 | `--color-pin-border` | `#ffffff` | `#121721` | Map pin outer crisp ring |
 | `--shadow-card` | `0 1px 2px rgba(20, 24, 31, 0.04)` | `0 1px 2px rgba(4, 7, 13, 0.36)` | Subtle card hairline shadow |
 | `--shadow-float` | `0 12px 32px rgba(20, 24, 31, 0.12)` | `0 16px 38px rgba(4, 7, 13, 0.56)` | Popover, dropdown, sheet & modal elevation |
 | `--shadow-thumb` | `0 1px 3px rgba(15, 23, 42, 0.08)` | `0 1px 3px rgba(4, 7, 13, 0.42)` | Active segmented control thumb |
 
-### Ink, Primary, Cockpit Hero, Accent & Alert Tokens
+### Ink, Primary, Cockpit Hero, Accent & Danger Tokens
 
 | Token | Light Mode (`:root`) | Dark Mode (`:root[data-theme='dark']`) | Role |
 |---|---|---|---|
@@ -59,14 +84,14 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--color-accent-soft` | `#faf3e8` | `rgba(217, 172, 103, 0.16)` | Subtle warm gold surface fill |
 | `--color-accent-tint` | `rgba(196, 146, 76, 0.12)` | `rgba(217, 172, 103, 0.14)` | Translucent champagne gold tint |
 | `--color-accent-border` | `rgba(196, 146, 76, 0.34)` | `rgba(217, 172, 103, 0.36)` | Gold-tinted border for badges & banners |
-| `--color-alert` | `#c84b3b` | `#f07163` | Destructive actions, required asterisks, free-cancel warnings |
-| `--color-alert-light` | `#fecaca` | `#fecaca` | Light alert border/highlight |
-| `--color-alert-soft` | `#fdf2f0` | `rgba(240, 113, 99, 0.16)` | Alert banner/button soft background |
-| `--color-alert-ink` | `#8a2c20` | `#fca5a5` | High-contrast alert ink on `--color-alert-soft` |
-| `--color-on-alert` | `#ffffff` | `#121721` | High-contrast ink on solid `--color-alert` fills |
+| `--color-danger` | `#c84b3b` | `#f07163` | Destructive actions, required asterisks, free-cancel warnings |
+| `--color-danger-light` | `#fecaca` | `#fecaca` | Light danger border/highlight |
+| `--color-danger-soft` | `#fdf2f0` | `rgba(240, 113, 99, 0.16)` | Danger banner/button soft background |
+| `--color-danger-ink` | `#8a2c20` | `#fca5a5` | High-contrast danger ink on `--color-danger-soft` |
+| `--color-on-danger` | `#ffffff` | `#121721` | High-contrast ink on solid `--color-danger` fills |
 | `--select-chevron` | Stroke `#525b6b` SVG | Stroke `#a9b4c6` SVG | Native `<select>` dropdown chevron icon |
 
-> **Neutral vs. Primary Rule**: Never use `--color-primary` for neutral page headings, KPI numerals, or active card titles; always use `--color-heading` (because `--color-primary` flips from ink-navy in Light Mode to champagne gold in Dark Mode for primary CTAs). Always-dark cockpit surfaces (topbar, logbook hero, admin hero, flight boarding pass, login showcase) use `--color-hero-bg` + `--color-on-hero` + `--color-hero-border` (and `--color-topbar-*` for the topbar) so they never invert into light cards or lose text contrast.
+> **Neutral vs. Primary Rule**: Never use `--color-primary` for neutral page headings, KPI numerals, or active card titles; always use `--color-heading` (because `--color-primary` flips from ink-navy in Light Mode to champagne gold in Dark Mode for primary CTAs). Always-dark cockpit surfaces use `--color-hero-bg` + `--color-on-hero` + `--color-hero-border` (and `--color-topbar-*` for the topbar) so they never invert into light cards.
 
 ### 7 Semantic Item & Map Colors (1:1 Card Dot ↔ Map Pin Sync)
 
@@ -80,67 +105,31 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--category-shopping` | `#7c5cbf` | `#a98eda` | `--category-shopping-ink`: `#5f429c` / `#cbb8f0`<br>`--category-shopping-tint`: `rgba(124, 92, 191, 0.12)` / `rgba(169, 142, 218, 0.16)` | `SHOPPING` |
 | `--category-other` | `#8b93a1` | `#9aa6ba` | `--category-other-ink`: `#525b6b` / `#c1cad8` | `OTHER` |
 
-### Restraint Rule
-- **85–90% neutral canvas + elevated surfaces + crisp ink.**
-- Never use thick colored left stripes on cards or toasts — pair a quiet `7px` semantic dot on each card with the matching colored pin on the interactive map.
+---
+
+## 4. Component & Accessibility Stack (Synchronized with Implementation)
+- **Angular Material M3 (`@angular/material`)**: Used for `MatSelect`, `MatDatepicker`, and `MatTimepicker` via `--mat-sys-*` token bridging and official `mat.form-field-overrides` / `mat.datepicker-overrides` / `mat.timepicker-overrides` / `mat.select-overrides` / `mat.option-overrides` / `mat.icon-button-overrides` in `material-theme.scss` (zero `::ng-deep`, zero `!important`).
+- **Angular CDK (`@angular/cdk`)**: Powers `CdkTrapFocus` inside `AppModalComponent`, `@angular/cdk/overlay` (`CdkOverlayOrigin` / `CdkConnectedOverlay`) for overflow menus and pickers, `@angular/cdk/a11y` keyboard navigation (`handleTablistKeydown`, `handleMenuKeydown`), and `@angular/cdk/drag-drop` for itinerary slot reordering (paired with single-pointer up/down button alternatives).
+- **`AppModalComponent` (`apps/web/src/app/shared/modal.component.ts`)**: Centered modal on desktop (`>= 640px`), bottom sheet on mobile (`max-height: 90dvh`, `overscroll-behavior: contain`, safe-area padding), focus capture/restoration, `Escape` dismissal, and built-in non-native inline `[dirty]` close-guard bar (`modal.unsavedChangesPrompt`).
+- **MapLibre GL JS (`ItineraryMapComponent`)**: Paired Positron (Light) and Fiord (Dark) vector styles with camera-preserving style switch on `ThemeService.resolvedTheme()`, visible attribution, `role="region"` + `aria-label`, and `prefers-reduced-motion` instant camera fallback.
 
 ---
 
-## 2. Theme Runtime & Map Style Synchronization
+## 5. Typography, Geometry & Spacing
 
-### `ThemeService` (`apps/web/src/app/core/services/theme.service.ts`)
-- **Preferences & Persistence**: Supports `'light' | 'dark' | 'system'` (defaults to `'system'`), persisted in `localStorage` under `tripilot.theme` (`THEME_STORAGE_KEY`).
-- **Pre-Render Initialization**: Registered via `provideAppInitializer(() => inject(ThemeService).init())` in `app.config.ts` so `data-theme` is applied synchronously before first render and live-tracks OS `(prefers-color-scheme: dark)` changes when set to `'system'`.
-- **DOM & PWA Chrome Sync**: Sets `document.documentElement.dataset['theme']` (`'light'` or `'dark'`) and updates `<meta name="theme-color">` (`#F8F7F4` in Light Mode, `#121721` in Dark Mode).
-- **Flash-Free Toggling**: Adds `html.theme-switching` for two animation frames (with an `80ms` fallback) in `styles.scss` to suppress `transition-duration` during theme switches without `!important`.
-- **Switcher Entry Points**: Exposed in both the topbar account menu (`App` component) and Profile Preferences (`ProfilePageComponent`) as an accessible 3-way `aria-pressed` segmented control (`Light` / `Dark` / `System`).
-
-### MapLibre GL JS Basemap Sync (`ItineraryMapComponent`)
-- **Paired Vector Styles**:
-  - Light Mode: `https://tiles.openfreemap.org/styles/positron`
-  - Dark Mode: `https://tiles.openfreemap.org/styles/fiord`
-- **Camera-Preserving Style Switch**: When `ThemeService.resolvedTheme()` changes, `ItineraryMapComponent` calls `map.setStyle(nextStyleUrl)` only if the style URL actually changed, waits for `style.load`, and re-attaches route GeoJSON sources/layers (`day-route-source`, `stay-leg-source`) with freshly resolved theme tokens—preserving the user's current camera center and zoom without resetting bounds.
+- **Display / Editorial Serif (`--font-display`)**: `'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif`
+- **UI Sans (`--font-sans`)**: `'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
+- **Monospace (`--font-mono`)**: `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace`
+- **Icon Font (`--font-icon`)**: `'Material Symbols Outlined'`
+- **Card Type Scale**: `--text-card-hero: 1.3rem`, `--text-card-title: 0.98rem`, `--text-card-body: 0.84rem`, `--text-card-meta: 0.78rem`, `--text-badge: 0.71rem`
+- **Weight Discipline**: Cap weights at `600` (ban `700`/`800`); apply `.tabular-nums` to dates, times, distances, counts, and currency amounts.
+- **Radii**: `--radius-xs: 5px`, `--radius-sm: 7px`, `--radius-md: 12px`, `--radius-lg: 16px`, `--radius-pill: 9999px`
+- **Spacing & Shell Chrome**: `--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`, `--space-5: 20px`, `--space-6: 24px`, `--control-height: 40px`, `--topbar-height: 48px` (`54px` at `>= 768px`), `--nav-bottom-height: 54px` (`60px` at `>= 768px`).
 
 ---
 
-## 3. Typography & Type Scale
-
-- **Display / Editorial Serif (`--font-display`)**: `'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif` — page titles, trip card titles, dashboard hero KPI numerals, expenses hero total.
-- **UI Sans (`--font-sans`)**: `'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif` — body copy, controls, itinerary items.
-- **Monospace (`--font-mono`)**: `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace` — IATA codes, versions, API tokens, invite codes.
-
-### Centralized Card Type Scale
-- `--text-card-hero: 1.3rem` (Trip card serif title)
-- `--text-card-title: 0.98rem` (Itinerary card title)
-- `--text-card-body: 0.84rem` (Notes & body copy, `line-height: 1.55`)
-- `--text-card-meta: 0.78rem` (Unified size for destinations, dates, addresses)
-- `--text-badge: 0.71rem` (Compact category, country, day, and countdown pills)
-
-### Weight Discipline
-- Cap weights at `600` for headings, card titles, primary CTAs, and active tabs (ban `700`/`800`).
-- Use `500` for secondary buttons, form labels, and metadata chips; `400` for body/addresses.
-- Always apply `.tabular-nums` to dates, times, distances, counts, and currency amounts.
-
----
-
-## 4. Geometry, Spacing & Chrome
-
-- **Unified Radii Grammar**: `--radius-xs: 5px`, `--radius-sm: 7px`, `--radius-md: 12px`, `--radius-lg: 16px`, `--radius-pill: 9999px`
-  - **Containers (`--radius-md` / `--radius-lg`)**: Cards, panels, modals, dropdown menus.
-  - **Controls & Chips (`--radius-sm`)**: All rectangular buttons, segmented control tracks, form inputs, day ticks, and selectable chips.
-  - **Thumbs & Badges (`--radius-xs`)**: Active thumbs inside segmented controls and compact inline metadata badges.
-  - **Circles & Floating Map Chrome (`--radius-pill` / `50%`)**: Map pins/overlays, circular avatars/icon buttons, status dots, and progress bars.
-- **Spacing Scale**: `--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`, `--space-5: 20px`, `--space-6: 24px`.
-- **Shell Chrome Heights**: `--topbar-height: 48px` (`54px` at `>= 768px`), `--nav-bottom-height: 54px` (`60px` at `>= 768px`).
-- **Elevation & Borders**: Crisp `1px solid var(--color-border)` + light elevation (`--shadow-card`, `--shadow-float`) in Light Mode, and stepped surface lightness (`#121721 -> #1a2130 -> #1f2839 -> #242e42`) with translucent off-white hairlines (`rgba(248, 247, 244, 0.07–0.30)`) in Dark Mode.
-- **Chrome**: Translucent frosted glass (`backdrop-filter: blur(14px)`) for the matte navy topbar and `--color-surface-glass` mobile bottom navigation / map controls.
-- **CSS Craft Floor**: Zero `::ng-deep`, zero `!important`, zero `transition: all`.
-
----
-
-## 5. Microcopy & Voice Rules
-
-1. **Cut filler in half**: Write `尚未新增住宿`, never multi-sentence instructional walls.
-2. **No tutorial parentheses in placeholders**: Keep placeholders concise and natural.
-3. **Confident, quiet empty states**: 3–8 words maximum.
-4. **No technical jargon in user-facing labels**: Use `設定`, `儀表板`, `Personal API Tokens`.
+## 6. Domain Rules & Non-Goals
+- **85–90% neutral canvas + elevated surfaces + crisp ink**; zero thick colored left stripes on cards or toasts (use `7px` semantic dots + matching map pins).
+- **Zero native browser popups**: Ban `confirm()` / `alert()`; use Undo or `AppConfirmModalComponent` / `AppModalComponent` dirty-close guard.
+- **Zero AI-slop clichés**: No purple-cyan gradients, no neon glassmorphism, no emoji UI icons, no marketing heroes inside app workspaces, no `::ng-deep`, no `!important`, and no `transition: all`.
+- **Microcopy**: Concise, confident copy (`尚未新增住宿`, 3–8 word empty states, zero tutorial parentheses in placeholders).

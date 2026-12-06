@@ -192,14 +192,14 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       cursor: not-allowed;
     }
     .action-menu-item.danger {
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     @media (hover: hover) {
       .action-menu-item:hover:not(:disabled) {
         background: var(--color-hover-wash);
       }
       .action-menu-item.danger:hover:not(:disabled) {
-        background: var(--color-alert-soft);
+        background: var(--color-danger-soft);
       }
     }
     .action-menu-divider {

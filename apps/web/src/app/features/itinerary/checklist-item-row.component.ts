@@ -234,8 +234,8 @@ export interface UpdateChecklistItemEvent {
     }
 
     .due-pill.overdue {
-      background: var(--color-alert-soft);
-      color: var(--color-alert-ink);
+      background: var(--color-danger-soft);
+      color: var(--color-danger-ink);
     }
 
     .edit-block {

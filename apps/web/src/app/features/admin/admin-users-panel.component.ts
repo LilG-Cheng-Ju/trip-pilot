@@ -413,8 +413,8 @@ export interface AdminUserRoleChangeEvent {
     }
 
     .badge.alert {
-      background: var(--color-alert-soft);
-      color: var(--color-alert);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
 
     @media (min-width: 640px) {

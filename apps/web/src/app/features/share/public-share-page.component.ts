@@ -301,11 +301,26 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       }
     } @else if (errorKey(); as errKey) {
       <div class="state-wrap">
-        <p class="empty-state">{{ errKey | t }}</p>
+        <div class="empty-state">
+          <p>{{ errKey | t }}</p>
+        </div>
       </div>
     } @else {
-      <div class="state-wrap">
-        <p class="empty-state">{{ 'common.loading' | t }}</p>
+      <div class="state-wrap" role="status" aria-busy="true">
+        <span class="sr-only">{{ 'common.loading' | t }}</span>
+        <div class="share-skeleton" aria-hidden="true">
+          <span class="skeleton-line w-title"></span>
+          <span class="skeleton-line w-meta"></span>
+          <div class="skeleton-cards">
+            @for (slot of [1, 2, 3]; track slot) {
+              <div class="skeleton-card">
+                <span class="skeleton-line w-badge"></span>
+                <span class="skeleton-line w-card-title"></span>
+                <span class="skeleton-line w-card-sub"></span>
+              </div>
+            }
+          </div>
+        </div>
       </div>
     }
   `,
@@ -557,6 +572,43 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       max-width: 720px;
       margin: 0 auto;
       padding: var(--space-5) var(--space-4);
+    }
+    .share-skeleton {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .share-skeleton .w-title {
+      width: 48%;
+      height: 22px;
+    }
+    .share-skeleton .w-meta {
+      width: 30%;
+    }
+    .skeleton-cards {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      margin-top: var(--space-2);
+    }
+    .skeleton-card {
+      padding: var(--space-4);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .skeleton-card .w-badge {
+      width: 72px;
+    }
+    .skeleton-card .w-card-title {
+      width: 60%;
+      height: 15px;
+    }
+    .skeleton-card .w-card-sub {
+      width: 42%;
     }
     .desktop-map-pane {
       display: none;

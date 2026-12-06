@@ -291,9 +291,9 @@ const TONE_OPTIONS: readonly ToneOption[] = [
     }
 
     .tone-card.tone-error.selected {
-      background: var(--color-alert-soft);
-      border-color: var(--color-alert);
-      color: var(--color-alert-ink);
+      background: var(--color-danger-soft);
+      border-color: var(--color-danger);
+      color: var(--color-danger-ink);
     }
 
     .tone-active-hint {

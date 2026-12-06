@@ -171,10 +171,10 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       color: color-mix(in srgb, var(--color-on-hero) 45%, transparent);
     }
     .meta-item.alert {
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     .footer-meta.dark .meta-item.alert {
-      color: var(--color-alert-light);
+      color: var(--color-danger-light);
     }
     .attachment-chip,
     .head-expense-pill {

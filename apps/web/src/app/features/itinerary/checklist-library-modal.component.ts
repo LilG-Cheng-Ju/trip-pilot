@@ -229,7 +229,15 @@ const MAX_LIST_ENTRIES = 100;
 
           @if (activeTab() === 'saved') {
             @if (loading()) {
-              <p class="empty-hint" role="status">{{ 'common.loading' | t }}</p>
+              <div class="library-skeleton" role="status" aria-busy="true">
+                <span class="sr-only">{{ 'common.loading' | t }}</span>
+                @for (row of [1, 2, 3]; track row) {
+                  <div class="library-skeleton-row" aria-hidden="true">
+                    <span class="skeleton-line w-name"></span>
+                    <span class="skeleton-line w-meta"></span>
+                  </div>
+                }
+              </div>
             } @else {
               <div class="sub-block">
                 <div class="sub-head">
@@ -240,7 +248,9 @@ const MAX_LIST_ENTRIES = 100;
                 </div>
 
                 @if (savedLists().length === 0) {
-                  <p class="empty-hint">{{ 'checklist.myListsEmpty' | t }}</p>
+                  <div class="empty-state empty-state--inline">
+                    <p>{{ 'checklist.myListsEmpty' | t }}</p>
+                  </div>
                 } @else {
                   <div class="option-list">
                     @for (list of savedLists(); track list.id) {
@@ -320,7 +330,9 @@ const MAX_LIST_ENTRIES = 100;
             }
           } @else {
             @if (otherTrips().length === 0) {
-              <p class="empty-hint">{{ 'checklist.pastTripsEmpty' | t }}</p>
+              <div class="empty-state empty-state--inline">
+                <p>{{ 'checklist.pastTripsEmpty' | t }}</p>
+              </div>
             } @else {
               <div class="option-list" role="radiogroup" [attr.aria-label]="'checklist.tabPastTrips' | t">
                 @for (trip of otherTrips(); track trip.id) {
@@ -373,9 +385,9 @@ const MAX_LIST_ENTRIES = 100;
       margin-bottom: var(--space-3);
       padding: 8px 11px;
       border-radius: var(--radius-sm);
-      border: 1px solid var(--color-alert);
-      background: var(--color-alert-soft);
-      color: var(--color-alert-ink);
+      border: 1px solid var(--color-danger);
+      background: var(--color-danger-soft);
+      color: var(--color-danger-ink);
       font-size: 0.8rem;
       font-weight: 600;
     }
@@ -570,7 +582,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .inline-btn.danger {
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
 
     .inline-btn:hover:not(:disabled) {
@@ -578,7 +590,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .inline-btn.danger:hover:not(:disabled) {
-      background: var(--color-alert-soft);
+      background: var(--color-danger-soft);
     }
 
     .inline-btn:focus-visible {
@@ -591,11 +603,33 @@ const MAX_LIST_ENTRIES = 100;
       cursor: not-allowed;
     }
 
-    .empty-hint,
     .hint-copy {
       margin: 4px 0;
       font-size: 0.8rem;
       color: var(--color-text-muted);
+    }
+
+    .library-skeleton {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .library-skeleton-row {
+      padding: 10px 12px;
+      border: 1px solid var(--color-border-soft);
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .library-skeleton-row .w-name {
+      width: 55%;
+    }
+
+    .library-skeleton-row .w-meta {
+      width: 30%;
     }
 
     .editor-add {

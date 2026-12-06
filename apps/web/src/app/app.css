@@ -253,7 +253,7 @@
 }
 
 .menu-item.danger {
-  color: var(--color-alert);
+  color: var(--color-danger);
 }
 
 .nav-locked {

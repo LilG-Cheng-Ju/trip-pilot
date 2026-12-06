@@ -369,7 +369,7 @@ import {
       align-items: center;
       gap: 4px;
       font-weight: 600;
-      color: var(--color-alert);
+      color: var(--color-danger);
     }
     .dossier-action {
       display: inline-flex;
