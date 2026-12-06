@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.12.0-beta (2026-12-06) — 深色模式登場與夜間閱讀體驗優化
+*Dark Mode, Night Maps & Reading Polish*
+
+- 右上角選單與設定頁新增外觀切換，支援淺色、深色與跟隨系統
+- 深色模式下路線地圖與足跡圖表自動切換深海暗色主題
+- 優化行程天數列邊緣視覺與全站夜間配色，長時間瀏覽更舒適
+
 ## v0.11.1-beta (2026-12-06) — 介面操作細節與無障礙體驗優化
 *Accessibility, Keyboard & Mobile Input Polish*
 
