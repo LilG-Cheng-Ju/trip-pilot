@@ -3,15 +3,21 @@
  * Palette, topbar theme, surfaces, centralized typography, radii, and elevation.
  */
 :root {
+  color-scheme: light;
+
   /* Primary: Refined Deep Ink-Navy */
   --color-primary: #162136;
   --color-primary-soft: #253552;
   --color-primary-tint: #eef3fa;
+  --color-heading: #162136;
 
-  /* Topbar Theme: Matte Deep Navy + Champagne Gold Hairline */
+  /* Topbar & Deep Cockpit Hero Surfaces (always deep ink-navy) */
   --color-topbar-bg: rgba(20, 29, 46, 0.94);
   --color-topbar-text: #f8fafc;
   --color-topbar-border: rgba(200, 155, 91, 0.24);
+  --color-hero-bg: #162136;
+  --color-hero-border: #253552;
+  --color-on-hero: #f8fafc;
 
   /* Accent: Burnished Champagne Gold & Terracotta Alert */
   --color-accent: #c4924c;
@@ -24,6 +30,7 @@
   --color-alert-light: #fecaca;
   --color-alert-soft: #fdf2f0;
   --color-alert-ink: #8a2c20;
+  --color-on-alert: #ffffff;
 
   /* Surfaces & Hairline Borders */
   --color-bg: #f8f7f4;
@@ -36,6 +43,14 @@
   --color-input-border: rgba(20, 24, 31, 0.12);
   --color-border-strong: rgba(20, 24, 31, 0.18);
   --color-input-border-hover: rgba(20, 24, 31, 0.24);
+
+  /* Interactive Washes, Backdrop & Map Pins */
+  --color-hover-wash: rgba(20, 24, 31, 0.055);
+  --color-chip-idle: rgba(20, 24, 31, 0.04);
+  --color-chip-hover: rgba(20, 24, 31, 0.08);
+  --color-backdrop: rgba(20, 29, 46, 0.5);
+  --color-pin-fg: #ffffff;
+  --color-pin-border: #ffffff;
 
   /* Typography Hierarchy */
   --color-text-primary: #14181f;
@@ -74,6 +89,8 @@
   /* Subtle Hairline Elevation */
   --shadow-card: 0 1px 2px rgba(20, 24, 31, 0.04);
   --shadow-float: 0 12px 32px rgba(20, 24, 31, 0.12);
+  --shadow-thumb: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23525b6b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   /* Spacing & Layout */
   --space-1: 4px;
@@ -96,6 +113,90 @@
   --text-card-body: 0.84rem;
   --text-card-meta: 0.78rem;
   --text-badge: 0.71rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Primary & Accent: Burnished Champagne Gold on Midnight Ink */
+  --color-primary: #d9ac67;
+  --color-primary-soft: #e6be7e;
+  --color-primary-tint: rgba(217, 172, 103, 0.15);
+  --color-heading: #f2efe9;
+
+  /* Topbar & Deep Cockpit Hero Surfaces */
+  --color-topbar-bg: rgba(14, 19, 29, 0.92);
+  --color-topbar-text: #f2efe9;
+  --color-topbar-border: rgba(217, 172, 103, 0.24);
+  --color-hero-bg: #172235;
+  --color-hero-border: rgba(217, 172, 103, 0.24);
+  --color-on-hero: #f2efe9;
+
+  /* Accent & Desaturated Coral Alert */
+  --color-accent: #d9ac67;
+  --color-accent-ink: #e8c78e;
+  --color-accent-light: #f3d7a4;
+  --color-accent-soft: rgba(217, 172, 103, 0.16);
+  --color-accent-tint: rgba(217, 172, 103, 0.14);
+  --color-accent-border: rgba(217, 172, 103, 0.36);
+  --color-alert: #f07163;
+  --color-alert-light: #fecaca;
+  --color-alert-soft: rgba(240, 113, 99, 0.16);
+  --color-alert-ink: #fca5a5;
+  --color-on-alert: #121721;
+
+  /* Elevated Night-Ink Surfaces (+3-4% lightness steps) & Translucent Hairlines */
+  --color-bg: #121721;
+  --color-surface: #1a2130;
+  --color-surface-alt: #1f2839;
+  --color-surface-muted: #242e42;
+  --color-surface-glass: rgba(18, 23, 33, 0.92);
+  --color-border-soft: rgba(248, 247, 244, 0.07);
+  --color-border: rgba(248, 247, 244, 0.12);
+  --color-input-border: rgba(248, 247, 244, 0.2);
+  --color-border-strong: rgba(248, 247, 244, 0.3);
+  --color-input-border-hover: rgba(248, 247, 244, 0.38);
+
+  /* Interactive Washes, Backdrop & Map Pins */
+  --color-hover-wash: rgba(248, 247, 244, 0.07);
+  --color-chip-idle: rgba(248, 247, 244, 0.05);
+  --color-chip-hover: rgba(248, 247, 244, 0.1);
+  --color-backdrop: rgba(8, 12, 20, 0.68);
+  --color-pin-fg: #121721;
+  --color-pin-border: #121721;
+
+  /* Typography Hierarchy */
+  --color-text-primary: rgba(248, 247, 244, 0.92);
+  --color-text-secondary: #a9b4c6;
+  --color-text-muted: #8896ac;
+  --color-text-on-primary: #121721;
+
+  /* 7 Dark-Tuned Semantic Item & Map Colors (1:1 Card Dot <-> Map Pin Sync) */
+  --item-flight: #7aa7f7;
+  --item-reserved: #5fa0f5;
+  --item-stay: #d9ac67;
+  --item-food: #ee8468;
+  --item-spot: #4ec29a;
+  --category-shopping: #a98eda;
+  --category-other: #9aa6ba;
+  --category-food-ink: #f7ab96;
+  --category-food-tint: rgba(238, 132, 104, 0.16);
+  --category-transit-ink: #8cbaf9;
+  --category-transit-tint: rgba(95, 160, 245, 0.16);
+  --category-lodging-ink: #e8c78e;
+  --category-lodging-tint: rgba(217, 172, 103, 0.16);
+  --category-activity-ink: #7ee0bc;
+  --category-activity-tint: rgba(78, 194, 154, 0.16);
+  --category-shopping-ink: #cbb8f0;
+  --category-shopping-tint: rgba(169, 142, 218, 0.16);
+  --category-other-ink: #c1cad8;
+  --color-air-track: #93b4ec;
+
+  /* Dark Elevation Shadows & Chevron */
+  --shadow-card: 0 1px 2px rgba(4, 7, 13, 0.36);
+  --shadow-float: 0 16px 38px rgba(4, 7, 13, 0.56);
+  --shadow-thumb: 0 1px 3px rgba(4, 7, 13, 0.42);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a9b4c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 @media (min-width: 768px) {

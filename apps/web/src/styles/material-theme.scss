@@ -1,12 +1,12 @@
 @use '@angular/material' as mat;
 
-// Material 3 base theme tuned to Tripilot's warm paper editorial palette.
+// Material 3 base theme supporting Light and Dark color schemes via tokens.
 html {
   @include mat.theme((
     color: (
       primary: mat.$azure-palette,
       tertiary: mat.$orange-palette,
-      theme-type: light,
+      theme-type: color-scheme,
     ),
     typography: (
       plain-family: ('Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif),
@@ -21,11 +21,11 @@ html {
   --mat-sys-primary: var(--color-primary);
   --mat-sys-on-primary: var(--color-text-on-primary);
   --mat-sys-primary-container: var(--color-primary-tint);
-  --mat-sys-on-primary-container: var(--color-primary);
+  --mat-sys-on-primary-container: var(--color-heading);
   --mat-sys-secondary: var(--color-primary-soft);
   --mat-sys-on-secondary: var(--color-text-on-primary);
   --mat-sys-secondary-container: var(--color-primary-tint);
-  --mat-sys-on-secondary-container: var(--color-primary);
+  --mat-sys-on-secondary-container: var(--color-heading);
   --mat-sys-tertiary: var(--color-accent);
   --mat-sys-on-tertiary: var(--color-text-on-primary);
   --mat-sys-tertiary-container: var(--color-accent-soft);
@@ -45,7 +45,7 @@ html {
   --mat-sys-outline: var(--color-border-strong);
   --mat-sys-outline-variant: var(--color-border);
   --mat-sys-error: var(--color-alert);
-  --mat-sys-on-error: var(--color-text-on-primary);
+  --mat-sys-on-error: var(--color-on-alert);
   --mat-sys-error-container: var(--color-alert-soft);
   --mat-sys-on-error-container: var(--color-alert-ink);
 
@@ -83,15 +83,20 @@ html {
     calendar-container-shape: 14px,
     calendar-container-background-color: var(--color-surface),
     calendar-container-elevation-shadow: var(--shadow-float),
+    calendar-date-text-color: var(--color-text-primary),
+    calendar-body-label-text-color: var(--color-text-secondary),
+    calendar-date-disabled-state-text-color: var(--color-text-muted),
+    calendar-date-hover-state-background-color: var(--color-hover-wash),
+    calendar-date-focus-state-background-color: var(--color-hover-wash),
     calendar-date-selected-state-background-color: var(--color-primary),
     calendar-date-selected-state-text-color: var(--color-text-on-primary),
     calendar-date-today-outline-color: var(--color-primary),
     calendar-date-in-range-state-background-color: var(--color-primary-tint),
     calendar-date-preview-state-outline-color: var(--color-primary),
     calendar-header-text-color: var(--color-text-secondary),
-    calendar-period-button-text-color: var(--color-primary),
-    calendar-period-button-icon-color: var(--color-primary),
-    calendar-navigation-button-icon-color: var(--color-primary),
+    calendar-period-button-text-color: var(--color-heading),
+    calendar-period-button-icon-color: var(--color-heading),
+    calendar-navigation-button-icon-color: var(--color-heading),
     toggle-icon-color: var(--color-text-secondary),
     toggle-active-state-icon-color: var(--color-primary),
   ));
@@ -99,14 +104,19 @@ html {
   @include mat.select-overrides((
     panel-background-color: var(--color-surface),
     container-elevation-shadow: var(--shadow-float),
+    enabled-trigger-text-color: var(--color-text-primary),
+    enabled-arrow-color: var(--color-text-secondary),
+    focused-arrow-color: var(--color-primary),
     trigger-text-size: 0.875rem,
   ));
 
   @include mat.option-overrides((
     label-text-color: var(--color-text-primary),
     label-text-size: 0.875rem,
+    hover-state-layer-color: var(--color-hover-wash),
+    focus-state-layer-color: var(--color-hover-wash),
     selected-state-layer-color: var(--color-primary-tint),
-    selected-state-label-text-color: var(--color-primary),
+    selected-state-label-text-color: var(--color-heading),
   ));
 }
 

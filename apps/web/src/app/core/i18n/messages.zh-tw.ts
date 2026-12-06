@@ -558,4 +558,10 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'profile.tokenNameLabel': '金鑰名稱',
   'stats.spendSummarySr': '各類別花費佔比：{summary}',
   'stats.monthlySummarySr': '各月份出遊天數：{summary}',
+  'theme.label': '外觀主題',
+  'theme.hint': '切換暖白紙本、夜間深色模式，或自動跟隨裝置設定。',
+  'theme.light': '淺色',
+  'theme.dark': '深色',
+  'theme.system': '系統',
+  'theme.groupAria': '色彩主題',
 };

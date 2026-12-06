@@ -556,6 +556,12 @@ export const MESSAGES_EN = {
   'profile.tokenNameLabel': 'Token Name',
   'stats.spendSummarySr': 'Category breakdown: {summary}',
   'stats.monthlySummarySr': 'Active travel days by month: {summary}',
+  'theme.label': 'Appearance',
+  'theme.hint': 'Choose warm paper, night dark mode, or follow your device setting.',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.system': 'System',
+  'theme.groupAria': 'Color theme',
 } as const;
 
 export type TranslationKey = keyof typeof MESSAGES_EN;

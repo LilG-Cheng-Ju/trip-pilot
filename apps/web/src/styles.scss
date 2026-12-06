@@ -104,6 +104,34 @@ body:has(.mobile-map-sheet) {
   overflow: hidden;
 }
 
+/* Suppress CSS transition flash during Light <-> Dark theme toggles without !important. */
+html.theme-switching.theme-switching.theme-switching *,
+html.theme-switching.theme-switching.theme-switching *::before,
+html.theme-switching.theme-switching.theme-switching *::after {
+  transition-duration: 0ms;
+}
+
+/* Ensure native <select> option popups on Windows honor active theme surface & ink. */
+select option {
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+/* Align MapLibre built-in +/- zoom controls with Tripilot's glass surface across themes. */
+.maplibregl-ctrl-group {
+  background-color: var(--color-surface-glass);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(0.88) hue-rotate(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
