@@ -8,6 +8,7 @@ import {
   OnChanges,
   OnDestroy,
   output,
+  signal,
   SimpleChanges,
 } from '@angular/core';
 
@@ -15,7 +16,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 let nextModalTitleId = 0;
 
-/** Reusable modal (centered on desktop, bottom sheet on mobile) with focus trap and scroll lock. */
+/** Reusable modal (centered on desktop, bottom sheet on mobile) with focus trap, scroll lock, and dirty-close guard. */
 @Component({
   selector: 'app-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,12 +44,27 @@ let nextModalTitleId = 0;
             <button
               type="button"
               class="close-btn"
-              (click)="closed.emit()"
+              (click)="requestClose()"
               [attr.aria-label]="'common.close' | t"
             >
               <span class="ms-icon sm" aria-hidden="true">close</span>
             </button>
           </header>
+          @if (confirmingDiscard()) {
+            <div class="dirty-guard-bar" role="alert">
+              <p class="dirty-guard-copy">
+                {{ dirtyGuardMessage() || ('modal.unsavedChangesPrompt' | t) }}
+              </p>
+              <div class="dirty-guard-actions">
+                <button type="button" class="btn-ghost dirty-keep-btn" (click)="cancelDiscard()">
+                  {{ keepEditingLabel() || ('modal.keepEditing' | t) }}
+                </button>
+                <button type="button" class="btn-danger dirty-discard-btn" (click)="confirmDiscard()">
+                  {{ discardLabel() || ('modal.discardChanges' | t) }}
+                </button>
+              </div>
+            </div>
+          }
           <div class="modal-body">
             <ng-content />
           </div>
@@ -115,6 +131,34 @@ let nextModalTitleId = 0;
       position: absolute;
       inset: -4px;
     }
+    .dirty-guard-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-3);
+      padding: var(--space-3) var(--space-5);
+      background: var(--color-alert-soft);
+      border-bottom: 1px solid var(--color-alert);
+      color: var(--color-alert-ink);
+    }
+    .dirty-guard-copy {
+      margin: 0;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .dirty-guard-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin-left: auto;
+    }
+    .dirty-guard-actions .btn-ghost,
+    .dirty-guard-actions .btn-danger {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+    }
     .modal-body {
       padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
       overflow-y: auto;
@@ -140,15 +184,24 @@ export class AppModalComponent implements OnChanges, OnDestroy {
   /** Disable while the sheet holds unsaved work so a stray tap outside cannot discard it. */
   readonly closeOnBackdrop = input(true);
   readonly closeOnEscape = input(true);
+  /** Prompt for inline discard confirmation before closing when unsaved changes exist. */
+  readonly dirty = input(false);
+  readonly dirtyGuardMessage = input('');
+  readonly discardLabel = input('');
+  readonly keepEditingLabel = input('');
   readonly closed = output<void>();
 
   protected readonly titleId = `app-modal-title-${++nextModalTitleId}`;
+  protected readonly confirmingDiscard = signal(false);
 
   private readonly document = inject(DOCUMENT);
   private openerElement: HTMLElement | null = null;
   private wasOpen = false;
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['dirty'] && !this.dirty()) {
+      this.confirmingDiscard.set(false);
+    }
     if (!changes['open']) {
       return;
     }
@@ -157,8 +210,10 @@ export class AppModalComponent implements OnChanges, OnDestroy {
       // Capture before @if renders .modal-panel and CdkTrapFocus moves focus inside.
       const active = this.document.activeElement;
       this.openerElement = active instanceof HTMLElement ? active : null;
+      this.confirmingDiscard.set(false);
       this.wasOpen = true;
     } else if (!isOpen && this.wasOpen) {
+      this.confirmingDiscard.set(false);
       this.wasOpen = false;
       this.restoreOpenerFocus();
     }
@@ -171,20 +226,48 @@ export class AppModalComponent implements OnChanges, OnDestroy {
     }
   }
 
+  requestClose(): void {
+    if (!this.open()) {
+      return;
+    }
+    if (this.dirty()) {
+      this.confirmingDiscard.set(true);
+      return;
+    }
+    this.confirmingDiscard.set(false);
+    this.closed.emit();
+  }
+
+  protected confirmDiscard(): void {
+    this.confirmingDiscard.set(false);
+    this.closed.emit();
+  }
+
+  protected cancelDiscard(): void {
+    this.confirmingDiscard.set(false);
+  }
+
   protected onEscape(): void {
-    if (!this.open() || !this.closeOnEscape()) {
+    if (!this.open()) {
+      return;
+    }
+    if (this.confirmingDiscard()) {
+      this.confirmingDiscard.set(false);
+      return;
+    }
+    if (!this.closeOnEscape()) {
       return;
     }
     // Let open Material overlays (datepickers, selects, timepickers) consume Escape first.
     if (this.document.querySelector('.cdk-overlay-pane')) {
       return;
     }
-    this.closed.emit();
+    this.requestClose();
   }
 
   protected onBackdropClick(event: MouseEvent): void {
     if (this.closeOnBackdrop() && event.target === event.currentTarget) {
-      this.closed.emit();
+      this.requestClose();
     }
   }
 

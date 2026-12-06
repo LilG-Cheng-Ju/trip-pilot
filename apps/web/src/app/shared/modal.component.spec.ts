@@ -13,6 +13,7 @@ import { AppModalComponent } from './modal.component';
       [open]="open()"
       [title]="title()"
       [closeOnEscape]="closeOnEscape()"
+      [dirty]="dirty()"
       (closed)="open.set(false)"
     >
       <input type="text" class="modal-input" aria-label="Trip title" />
@@ -23,6 +24,7 @@ class ModalHostComponent {
   readonly open = signal(false);
   readonly title = signal('Edit Trip');
   readonly closeOnEscape = signal(true);
+  readonly dirty = signal(false);
 }
 
 describe('AppModalComponent', () => {
@@ -146,5 +148,43 @@ describe('AppModalComponent', () => {
     await fixture.whenStable();
 
     expect(document.activeElement).not.toBe(detachedTrigger);
+  });
+
+  it('guards against accidental close when dirty and closes only after Discard is confirmed', async () => {
+    const fixture = TestBed.createComponent(ModalHostComponent);
+    fixture.componentInstance.open.set(true);
+    fixture.componentInstance.dirty.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    // Backdrop click, close button, and Escape all trigger the inline discard guard instead of closing.
+    (host.querySelector('.modal-backdrop') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(host.querySelector('.dirty-guard-bar')).toBeTruthy();
+
+    // Pressing Escape while the guard is visible cancels the discard prompt and keeps editing.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(host.querySelector('.dirty-guard-bar')).toBeNull();
+
+    // Close button re-opens the guard; clicking Keep Editing dismisses it without closing.
+    (host.querySelector('.close-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-bar')).toBeTruthy();
+    (host.querySelector('.dirty-keep-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(host.querySelector('.dirty-guard-bar')).toBeNull();
+
+    // Pressing Escape opens the guard again; clicking Discard closes the modal.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    (host.querySelector('.dirty-discard-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(host.querySelector('.modal-backdrop')).toBeNull();
   });
 });

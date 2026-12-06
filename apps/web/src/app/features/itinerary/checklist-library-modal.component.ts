@@ -50,8 +50,7 @@ const MAX_LIST_ENTRIES = 100;
     <app-modal
       [open]="open()"
       [title]="modalTitleKey() | t"
-      [closeOnBackdrop]="!editorDirty()"
-      [closeOnEscape]="!editorDirty()"
+      [dirty]="editorDirty()"
       (closed)="closed.emit()"
     >
       @if (error(); as err) {

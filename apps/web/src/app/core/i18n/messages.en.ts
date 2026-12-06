@@ -562,6 +562,9 @@ export const MESSAGES_EN = {
   'theme.dark': 'Dark',
   'theme.system': 'System',
   'theme.groupAria': 'Color theme',
+  'modal.unsavedChangesPrompt': 'You have unsaved changes. Discard them?',
+  'modal.keepEditing': 'Keep Editing',
+  'modal.discardChanges': 'Discard',
 } as const;
 
 export type TranslationKey = keyof typeof MESSAGES_EN;
