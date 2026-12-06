@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.11.1-beta (2026-12-06) — 介面操作細節與無障礙體驗優化
+*Accessibility, Keyboard & Mobile Input Polish*
+
+- 修正中文選字按 Enter 誤送出的問題，手機輸入不再自動放大畫面
+- 補齊視窗與選單的鍵盤方向鍵操作，焦點位置不被頂部列遮擋
+- 旅程、花費與足跡頁改用版面預覽載入畫面，離線提示更清楚
+
 ## v0.11.0-beta (2026-12-05) — 行前待辦與行李打包清單
 *Pre-Trip Checklists & Reusable Saved Lists*
 

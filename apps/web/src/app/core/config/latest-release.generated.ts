@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.11.0-beta",
-  "date": "2026-12-05",
+  "version": "0.11.1-beta",
+  "date": "2026-12-06",
   "title": {
-    "zh-TW": "行前待辦與行李打包清單",
-    "en": "Pre-Trip Checklists & Reusable Saved Lists"
+    "zh-TW": "介面操作細節與無障礙體驗優化",
+    "en": "Accessibility, Keyboard & Mobile Input Polish"
   },
   "changes": {
     "zh-TW": [
-      "行前摘要新增準備清單，集中管理待辦事項與打包物品",
-      "可建立常用清單或套用內建範本，也能從其他旅程直接匯入",
-      "支援設定截止日與住宿取消提醒，AI 助理也可協助管理清單"
+      "修正中文選字按 Enter 誤送出的問題，手機輸入不再自動放大畫面",
+      "補齊視窗與選單的鍵盤方向鍵操作，焦點位置不被頂部列遮擋",
+      "旅程、花費與足跡頁改用版面預覽載入畫面，離線提示更清楚"
     ],
     "en": [
-      "Added a Pre-Trip Checklist in Brief to track tasks and packing items",
-      "Save reusable personal lists, apply built-in templates, or copy items from other trips",
-      "Track due dates and hotel cancellation reminders, with full AI assistant support"
+      "Fixed premature Enter submission while typing Chinese and prevented mobile input zoom",
+      "Added full keyboard navigation across dialogs, menus, and tabs with clear focus rings",
+      "Added layout preview placeholders while loading pages and clearer offline status hints"
     ]
   }
 };
