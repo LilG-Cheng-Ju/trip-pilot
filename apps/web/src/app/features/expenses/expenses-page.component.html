@@ -9,6 +9,13 @@
     <app-trip-subnav [tripId]="tripId()" [title]="'expenses.title' | t" />
   }
 
+  @if (isOfflineReadOnly()) {
+    <p class="offline-notice" role="status">
+      <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
+      <span>{{ 'sync.offlineReadOnly' | t }}</span>
+    </p>
+  }
+
   @if (expenseStore.error(); as err) {
     <div class="error-banner" role="alert">
       <span>{{ err }}</span>
@@ -59,13 +66,14 @@
         </section>
       }
 
-      <div class="mobile-expense-tabs" role="tablist">
+      <div class="mobile-expense-tabs" role="tablist" (keydown)="onTablistKeydown($event)">
         <button
           type="button"
           role="tab"
           class="expense-tab-btn"
           [class.active]="mobileTab() === 'add'"
           [attr.aria-selected]="mobileTab() === 'add'"
+          [attr.tabindex]="mobileTab() === 'add' ? 0 : -1"
           (click)="setMobileTab('add')"
         >
           {{ 'expenses.quickAdd' | t }}
@@ -77,6 +85,7 @@
           [class.active]="mobileTab() === 'ledger'"
           [class.pulse]="justAddedFeedback()"
           [attr.aria-selected]="mobileTab() === 'ledger'"
+          [attr.tabindex]="mobileTab() === 'ledger' ? 0 : -1"
           (click)="setMobileTab('ledger')"
         >
           <span>{{ 'expenses.tabLedger' | t }}</span>
@@ -163,7 +172,7 @@
                 type="button"
                 class="fx-btn"
                 [disabled]="fetchingRate()"
-                [title]="'fx.refresh' | t"
+                [attr.aria-label]="'fx.refresh' | t"
                 (click)="resolveQuickRate()"
               >
                 <span class="ms-icon sm" [class.spin]="fetchingRate()" aria-hidden="true">
@@ -292,7 +301,6 @@
             !splitDraft.isBalanced(amount() ?? 0) ||
             (isQuickForeign() && exchangeRate() === null)
           "
-          [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
         >
           + {{ 'common.add' | t }}
         </button>
@@ -380,7 +388,32 @@
       }
 
       @if (expenseStore.loading()) {
-        <p class="empty-state">{{ 'common.loading' | t }}</p>
+        <div class="ledger-skeleton" role="status" aria-busy="true">
+          <span class="sr-only">{{ 'common.loading' | t }}</span>
+          <div class="ledger-list" aria-hidden="true">
+            @for (slot of [1, 2, 3, 4]; track slot) {
+              <div class="exp-row skeleton-row">
+                <div class="exp-top">
+                  <div class="skeleton-kicker">
+                    <span class="skeleton-bar w-cat"></span>
+                    <span class="skeleton-bar w-date"></span>
+                  </div>
+                  <span class="skeleton-bar w-actions"></span>
+                </div>
+                <div class="exp-main">
+                  <div class="exp-body skeleton-body">
+                    <span class="skeleton-bar w-title"></span>
+                    <span class="skeleton-bar w-note"></span>
+                  </div>
+                  <div class="exp-amounts skeleton-amounts">
+                    <span class="skeleton-bar w-amt"></span>
+                    <span class="skeleton-bar w-subamt"></span>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
       } @else if (expenseStore.filteredItems().length === 0) {
         <div class="empty-state">{{ 'expenses.empty' | t }}</div>
       } @else {
@@ -424,7 +457,6 @@
                     class="row-icon-btn"
                     [disabled]="isOfflineReadOnly()"
                     [attr.aria-label]="'common.edit' | t"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('common.edit' | t)"
                     (click)="editingExpense.set(exp)"
                   >
                     <span class="ms-icon sm" aria-hidden="true">edit</span>
@@ -434,7 +466,6 @@
                     class="row-icon-btn danger"
                     [disabled]="isOfflineReadOnly()"
                     [attr.aria-label]="'common.delete' | t"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('common.delete' | t)"
                     (click)="pendingDeleteExpense.set({ id: exp.id, title: exp.title })"
                   >
                     <span class="ms-icon sm" aria-hidden="true">delete</span>

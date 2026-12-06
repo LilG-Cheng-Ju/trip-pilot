@@ -11,6 +11,7 @@ import {
   TripStatSummary,
 } from '../../core/models/tripilot.models';
 import { createAnimatedNumber } from '../../core/utils/count-up.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   EXPENSE_CATEGORY_COLORS,
   expenseCategoryKey,
@@ -287,8 +288,32 @@ export class StatsPageComponent implements OnInit {
       }));
   });
 
+  protected readonly spendSummaryText = computed(() => {
+    const entries = this.spendEntries();
+    const currency = this.store.stats()?.home_currency ?? '';
+    if (entries.length === 0) return '';
+    return entries
+      .map((item) => {
+        const label = this.i18n.t(this.categoryKey(item.category));
+        return `${label} ${item.percent}% (${currency} ${this.formatMoney(item.amount)})`;
+      })
+      .join(', ');
+  });
+
+  protected readonly monthlyCadenceSummaryText = computed(() => {
+    const active = this.monthlyCadence().filter((m) => m.days > 0);
+    if (active.length === 0) return '';
+    return active
+      .map((m) => `${m.month}: ${this.i18n.t('trips.daysCount', { count: m.days })}`)
+      .join(', ');
+  });
+
   ngOnInit(): void {
     void this.store.loadStats(this.store.selectedYear(), this.store.selectedScope());
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected onYearChange(value: YearSelectValue): void {

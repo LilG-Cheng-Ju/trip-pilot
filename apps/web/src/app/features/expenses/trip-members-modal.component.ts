@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output, signal } from '@angu
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TripMember } from '../../core/models/tripilot.models';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
 import { AppModalComponent } from '../../shared/modal.component';
 
 /** Presentational modal for managing trip companions and renaming members. */
@@ -57,7 +57,7 @@ import { AppModalComponent } from '../../shared/modal.component';
                       [value]="editingName()"
                       [disabled]="busy()"
                       (input)="editingName.set(readInputValue($event))"
-                      (keydown.enter)="$event.preventDefault(); saveRename(m.id)"
+                      (keydown.enter)="onRenameEnter($event, m.id)"
                       maxlength="60"
                     />
                   } @else {
@@ -74,6 +74,7 @@ import { AppModalComponent } from '../../shared/modal.component';
                       type="button"
                       class="icon-btn"
                       [disabled]="busy() || !editingName().trim()"
+                      [attr.aria-label]="'common.save' | t"
                       (click)="saveRename(m.id)"
                     >
                       <span class="ms-icon sm" aria-hidden="true">check</span>
@@ -82,6 +83,7 @@ import { AppModalComponent } from '../../shared/modal.component';
                       type="button"
                       class="icon-btn"
                       [disabled]="busy()"
+                      [attr.aria-label]="'common.cancel' | t"
                       (click)="cancelRename()"
                     >
                       <span class="ms-icon sm" aria-hidden="true">close</span>
@@ -91,7 +93,7 @@ import { AppModalComponent } from '../../shared/modal.component';
                       type="button"
                       class="icon-btn"
                       [disabled]="busy()"
-                      [title]="'common.edit' | t"
+                      [attr.aria-label]="'common.edit' | t"
                       (click)="startRename(m)"
                     >
                       <span class="ms-icon sm" aria-hidden="true">edit</span>
@@ -101,7 +103,7 @@ import { AppModalComponent } from '../../shared/modal.component';
                         type="button"
                         class="icon-btn danger"
                         [disabled]="busy()"
-                        [title]="'common.delete' | t"
+                        [attr.aria-label]="'common.delete' | t"
                         (click)="deleteMember.emit(m.id)"
                       >
                         <span class="ms-icon sm" aria-hidden="true">delete</span>
@@ -163,7 +165,7 @@ import { AppModalComponent } from '../../shared/modal.component';
       background: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.9rem;
+      font-size: 1rem;
     }
     .error-msg {
       margin: 0;
@@ -230,7 +232,7 @@ import { AppModalComponent } from '../../shared/modal.component';
       border: 1px solid var(--color-primary);
       border-radius: var(--radius-sm);
       font: inherit;
-      font-size: 0.86rem;
+      font-size: 1rem;
     }
     .actions {
       display: inline-flex;
@@ -263,6 +265,18 @@ import { AppModalComponent } from '../../shared/modal.component';
       width: 100%;
       justify-content: center;
     }
+    .icon-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    @media (min-width: 640px) {
+      .input-control {
+        font-size: 0.9rem;
+      }
+      .rename-input {
+        font-size: 0.86rem;
+      }
+    }
   `,
 })
 export class TripMembersModalComponent {
@@ -288,6 +302,14 @@ export class TripMembersModalComponent {
     }
     this.addMember.emit(trimmed);
     this.newName.set('');
+  }
+
+  protected onRenameEnter(event: Event, memberId: string): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    this.saveRename(memberId);
   }
 
   protected startRename(member: TripMember): void {

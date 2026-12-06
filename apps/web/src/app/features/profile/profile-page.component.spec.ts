@@ -78,6 +78,12 @@ describe('ProfilePageComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('h1.page-title')?.textContent?.trim()).toBe('Settings');
+    expect(host.querySelector('label[for="new-token-name"]')?.textContent?.trim()).toBe(
+      'Token Name',
+    );
+    expect(host.querySelector('input#new-token-name')).toBeTruthy();
+
     const panelHeadings = Array.from(host.querySelectorAll('.panel h3')).map((el) =>
       el.textContent?.trim(),
     );

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExpenseSplitType, TripMember } from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { formatCurrencyAmount } from '../../core/utils/travel-format.utils';
 import { computeEqualSplits, roundMoney } from './expense-split.utils';
 
@@ -18,6 +19,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
           class="mode-switch"
           role="tablist"
           [attr.aria-label]="'expenses.split.modeAria' | t"
+          (keydown)="onTablistKeydown($event)"
         >
           <button
             type="button"
@@ -25,6 +27,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
             class="mode-btn"
             [class.active]="splitType() === 'PERSONAL'"
             [attr.aria-selected]="splitType() === 'PERSONAL'"
+            [attr.tabindex]="splitType() === 'PERSONAL' ? 0 : -1"
             [disabled]="disabled()"
             (click)="selectPersonal()"
           >
@@ -36,6 +39,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
             class="mode-btn"
             [class.active]="splitType() !== 'PERSONAL'"
             [attr.aria-selected]="splitType() !== 'PERSONAL'"
+            [attr.tabindex]="splitType() !== 'PERSONAL' ? 0 : -1"
             [disabled]="disabled()"
             (click)="selectShared()"
           >
@@ -147,7 +151,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
                       class="lock-btn"
                       [class.locked]="isLocked"
                       [disabled]="disabled()"
-                      [title]="
+                      [attr.aria-label]="
                         isLocked
                           ? ('expenses.split.unlockHint' | t)
                           : ('expenses.split.lockHint' | t)
@@ -429,8 +433,8 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       font-weight: 600;
     }
     .balance-bar.balanced {
-      background: rgba(46, 125, 98, 0.1);
-      color: #22634d;
+      background: var(--category-activity-tint);
+      color: var(--category-activity-ink);
     }
     .balance-bar.short {
       background: var(--color-accent-soft);
@@ -450,6 +454,17 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       font-size: 0.72rem;
       font-weight: 600;
       cursor: pointer;
+    }
+    .mode-btn:focus-visible,
+    .method-btn:focus-visible,
+    .manage-btn:focus-visible,
+    .member-chip:focus-visible,
+    .exact-check:focus-visible,
+    .lock-btn:focus-visible,
+    .quick-fill-btn:focus-visible,
+    .update-total-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
   `,
 })
@@ -502,6 +517,10 @@ export class ExpenseSplitEditorComponent {
 
   protected formatAmt(value: number): string {
     return formatCurrencyAmount(value, this.currency());
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected selectPersonal(): void {

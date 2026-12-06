@@ -15,6 +15,7 @@ import {
   UserRole,
 } from '../../core/models/tripilot.models';
 import { readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
 import { AdminStore, AdminUserSortField, InviteFilterValue } from '../../state/admin.store';
@@ -49,7 +50,7 @@ interface PendingAdminAction {
             <span class="hero-stamp font-mono">
               {{ authStore.isOwner() ? 'OWNER CONSOLE' : 'ADMIN CONSOLE' }}
             </span>
-            <h2 class="hero-title font-display">{{ 'admin.title' | t }}</h2>
+            <h1 class="hero-title font-display">{{ 'admin.title' | t }}</h1>
           </div>
 
           <button
@@ -97,27 +98,36 @@ interface PendingAdminAction {
         </div>
       }
 
-      <div class="seg-row tab-switch">
+      <div class="seg-row tab-switch" role="tablist" (keydown)="onTablistKeydown($event)">
         <button
           type="button"
+          role="tab"
           class="seg-btn"
           [class.active]="activeTab() === 'users'"
+          [attr.aria-selected]="activeTab() === 'users'"
+          [attr.tabindex]="activeTab() === 'users' ? 0 : -1"
           (click)="activeTab.set('users')"
         >
           {{ 'admin.tabUsers' | t }}
         </button>
         <button
           type="button"
+          role="tab"
           class="seg-btn"
           [class.active]="activeTab() === 'invites'"
+          [attr.aria-selected]="activeTab() === 'invites'"
+          [attr.tabindex]="activeTab() === 'invites' ? 0 : -1"
           (click)="activeTab.set('invites')"
         >
           {{ 'admin.tabInvites' | t }}
         </button>
         <button
           type="button"
+          role="tab"
           class="seg-btn"
           [class.active]="activeTab() === 'announcement'"
+          [attr.aria-selected]="activeTab() === 'announcement'"
+          [attr.tabindex]="activeTab() === 'announcement' ? 0 : -1"
           (click)="activeTab.set('announcement')"
         >
           <span>{{ 'admin.tabAnnouncement' | t }}</span>
@@ -480,7 +490,7 @@ interface PendingAdminAction {
       margin: 0;
       font-size: 1.4rem;
       font-weight: 600;
-      color: #f8f7f4;
+      color: var(--color-bg);
     }
 
     .hero-refresh-btn {
@@ -492,7 +502,7 @@ interface PendingAdminAction {
       border: 1px solid rgba(248, 247, 244, 0.22);
       border-radius: var(--radius-sm);
       background: rgba(255, 255, 255, 0.08);
-      color: #f8f7f4;
+      color: var(--color-bg);
       font: inherit;
       font-size: 0.78rem;
       font-weight: 600;
@@ -500,6 +510,13 @@ interface PendingAdminAction {
       flex-shrink: 0;
       cursor: pointer;
       transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .hero-refresh-btn:focus-visible,
+    .seg-btn:focus-visible,
+    .pill-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
 
     .hero-refresh-btn:hover:not(:disabled) {
@@ -544,7 +561,7 @@ interface PendingAdminAction {
       font-size: 1.45rem;
       font-weight: 600;
       line-height: 1.1;
-      color: #f8f7f4;
+      color: var(--color-bg);
     }
 
     .kpi-val.accent {
@@ -603,10 +620,12 @@ interface PendingAdminAction {
       background-color: var(--color-bg);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.84rem;
+      /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
+      font-size: 1rem;
     }
 
-    .search-input:focus {
+    .search-input:focus,
+    .search-input:focus-visible {
       outline: none;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);
@@ -742,7 +761,7 @@ interface PendingAdminAction {
       background: var(--color-primary-tint);
       color: var(--color-primary);
       font-size: 0.8rem;
-      font-weight: 700;
+      font-weight: 600;
     }
 
     .user-avatar.owner {
@@ -807,7 +826,7 @@ interface PendingAdminAction {
 
     .badge {
       font-size: 0.68rem;
-      font-weight: 700;
+      font-weight: 600;
       padding: 2px 7px;
       border-radius: var(--radius-xs);
       background: var(--color-surface-muted);
@@ -834,7 +853,7 @@ interface PendingAdminAction {
     .invite-code {
       font-family: var(--font-mono);
       font-size: 0.88rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--color-primary);
     }
 
@@ -866,6 +885,7 @@ interface PendingAdminAction {
       }
       .search-input {
         grid-column: auto;
+        font-size: 0.84rem;
       }
       .invite-gen-form {
         grid-template-columns: 88px 140px minmax(0, 1fr) auto;
@@ -946,6 +966,10 @@ export class AdminPageComponent implements OnInit {
       this.authStore.ensureProfileLoaded(),
       this.adminStore.loadAll(),
     ]);
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected isSelf(user: AdminUserItem): boolean {

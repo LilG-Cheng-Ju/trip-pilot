@@ -13,6 +13,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TripDetail, TripSummary } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
@@ -33,12 +34,11 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
   template: `
     <div class="page">
       <header class="page-header">
-        <h2 class="page-title font-display">{{ 'trips.title' | t }}</h2>
+        <h1 class="page-title font-display">{{ 'trips.title' | t }}</h1>
         <button
           type="button"
           class="btn-primary"
           [disabled]="isOfflineReadOnly()"
-          [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
           (click)="openCreateModal()"
         >
           <span class="ms-icon sm" aria-hidden="true">add</span>
@@ -46,12 +46,13 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
         </button>
       </header>
 
-      <div class="tab-bar" role="tablist">
+      <div class="tab-bar" role="tablist" (keydown)="onTablistKeydown($event)">
         @for (tab of tabs; track tab.id) {
           <button
             type="button"
             role="tab"
             [attr.aria-selected]="tripStore.activeTab() === tab.id"
+            [attr.tabindex]="tripStore.activeTab() === tab.id ? 0 : -1"
             class="tab-pill"
             [class.active]="tripStore.activeTab() === tab.id"
             (click)="tripStore.setTab(tab.id)"
@@ -60,6 +61,13 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
           </button>
         }
       </div>
+
+      @if (isOfflineReadOnly()) {
+        <p class="offline-notice" role="status">
+          <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
+          <span>{{ 'sync.offlineReadOnly' | t }}</span>
+        </p>
+      }
 
       @if (tripStore.error(); as err) {
         <div class="error-banner" role="alert">
@@ -76,7 +84,28 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       }
 
       @if (tripStore.loading()) {
-        <p class="empty-state">{{ 'common.loading' | t }}</p>
+        <div class="trip-grid-skeleton" role="status" aria-busy="true">
+          <span class="sr-only">{{ 'common.loading' | t }}</span>
+          <div class="trip-grid" aria-hidden="true">
+            @for (slot of skeletonCards; track slot) {
+              <div class="trip-card skeleton-card">
+                <div class="card-top">
+                  <span class="skeleton-bar w-meta"></span>
+                  <span class="skeleton-bar w-badge"></span>
+                </div>
+                <div class="skeleton-body">
+                  <span class="skeleton-bar w-title"></span>
+                  <span class="skeleton-bar w-dest"></span>
+                  <span class="skeleton-bar w-date"></span>
+                </div>
+                <div class="card-actions skeleton-actions">
+                  <span class="skeleton-bar w-act"></span>
+                  <span class="skeleton-bar w-act"></span>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
       } @else if (tripStore.filteredTrips().length === 0) {
         @if (tripStore.trips().length === 0 && tripStore.activeTab() === 'upcoming') {
           <section class="onboarding-card">
@@ -87,7 +116,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                 type="button"
                 class="btn-primary"
                 [disabled]="isOfflineReadOnly()"
-                [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                 (click)="openCreateModal()"
               >
                 <span class="ms-icon sm" aria-hidden="true">add</span>
@@ -171,7 +199,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                     type="button"
                     class="card-ghost-action"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                     (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'COMPLETED')"
                   >
                     <span class="ms-icon sm" aria-hidden="true">check_circle</span>
@@ -182,7 +209,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                     type="button"
                     class="card-ghost-action alert"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                     (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'PLANNING')"
                   >
                     <span class="ms-icon sm" aria-hidden="true">undo</span>
@@ -194,7 +220,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                     type="button"
                     class="icon-btn card-icon-btn"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('trips.edit' | t)"
                     [attr.aria-label]="'trips.edit' | t"
                     (click)="$event.stopPropagation(); openEditModal(trip)"
                   >
@@ -204,7 +229,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                     type="button"
                     class="icon-btn icon-btn--danger card-icon-btn"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('common.delete' | t)"
                     [attr.aria-label]="'common.delete' | t"
                     (click)="$event.stopPropagation(); pendingDeleteTrip.set(trip)"
                   >
@@ -268,6 +292,95 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       background: var(--color-surface);
       color: var(--color-primary);
       box-shadow: var(--shadow-card);
+    }
+    .tab-pill:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    .offline-notice {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 var(--space-4);
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--color-accent-soft);
+      border: 1px solid var(--color-accent-border);
+      color: var(--color-accent-ink);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .skeleton-card {
+      pointer-events: none;
+      cursor: default;
+    }
+    .skeleton-body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 2px 0 4px;
+    }
+    .skeleton-actions {
+      gap: 12px;
+    }
+    .skeleton-bar {
+      display: block;
+      height: 12px;
+      border-radius: var(--radius-xs);
+      background: linear-gradient(
+        90deg,
+        var(--color-surface-muted) 25%,
+        var(--color-surface-alt) 50%,
+        var(--color-surface-muted) 75%
+      );
+      background-size: 200% 100%;
+      animation: trips-skeleton-shimmer 1.4s ease-in-out infinite;
+    }
+    .skeleton-bar.w-meta {
+      width: 42%;
+    }
+    .skeleton-bar.w-badge {
+      width: 22%;
+      height: 18px;
+    }
+    .skeleton-bar.w-title {
+      width: 72%;
+      height: 20px;
+    }
+    .skeleton-bar.w-dest {
+      width: 55%;
+    }
+    .skeleton-bar.w-date {
+      width: 48%;
+    }
+    .skeleton-bar.w-act {
+      width: 64px;
+      height: 20px;
+    }
+    @keyframes trips-skeleton-shimmer {
+      0% {
+        background-position: 200% 0;
+      }
+      100% {
+        background-position: -200% 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton-bar {
+        animation: none;
+        background: var(--color-surface-muted);
+      }
     }
     .onboarding-card {
       max-width: 620px;
@@ -468,6 +581,8 @@ export class TripsPageComponent implements OnInit {
   protected readonly deletingTrip = signal(false);
   protected readonly submitting = signal(false);
 
+  protected readonly skeletonCards = [1, 2, 3] as const;
+
   protected readonly tabs: {
     id: TripListTab;
     labelKey: 'trips.tab.upcoming' | 'trips.tab.completed';
@@ -481,6 +596,10 @@ export class TripsPageComponent implements OnInit {
     if (!this.authStore.profile()) {
       void this.authStore.loadProfile();
     }
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected openCreateModal(): void {

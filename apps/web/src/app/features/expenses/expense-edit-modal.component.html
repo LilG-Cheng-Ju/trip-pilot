@@ -72,7 +72,7 @@
             type="button"
             class="fx-btn"
             [disabled]="fetchingRate()"
-            [title]="'fx.refresh' | t"
+            [attr.aria-label]="'fx.refresh' | t"
             (click)="resolveRate()"
           >
             <span class="ms-icon sm" [class.spin]="fetchingRate()" aria-hidden="true">

@@ -297,7 +297,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
       font-weight: 600;
     }
     .net-text.receive {
-      color: #22634d;
+      color: var(--category-activity-ink);
     }
     .net-text.owe {
       color: var(--color-accent-ink);
@@ -324,7 +324,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
       margin: 0;
       font-size: 0.79rem;
       font-weight: 600;
-      color: #22634d;
+      color: var(--category-activity-ink);
     }
     .transfer-list {
       display: flex;
@@ -409,6 +409,14 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     .undo-btn:hover:not(:disabled) {
       background: var(--color-surface-alt);
       color: var(--color-alert);
+    }
+    .manage-link:focus-visible,
+    .copy-btn:focus-visible,
+    .member-bar-row:focus-visible,
+    .settle-btn:focus-visible,
+    .undo-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
   `,
 })

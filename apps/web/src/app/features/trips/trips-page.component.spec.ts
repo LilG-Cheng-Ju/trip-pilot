@@ -237,10 +237,27 @@ describe('TripsPageComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('h1.page-title')?.textContent?.trim()).toBe('My Trips');
+
+    // Verify WAI-ARIA arrow-key navigation across Upcoming / Completed tabs.
+    const tablist = host.querySelector('[role="tablist"]') as HTMLElement;
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    tabs[0].focus();
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
     const newTripBtn = host.querySelector('.page-header .btn-primary') as HTMLButtonElement;
     const editBtn = host.querySelector('.card-icon-btn[aria-label="Edit Trip"]') as HTMLButtonElement;
     expect(newTripBtn.disabled).toBe(true);
     expect(editBtn.disabled).toBe(true);
+    expect(newTripBtn.hasAttribute('title')).toBe(false);
+    expect(editBtn.hasAttribute('title')).toBe(false);
+    expect(host.querySelector('.offline-notice[role="status"]')?.textContent).toContain('Offline');
 
     // Go back online: Create Trip defaults to TW + TWD instead of contradicting JP home country.
     network.isOnline.set(true);

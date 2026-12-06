@@ -1,14 +1,20 @@
 <div class="page">
   <header class="page-head">
-    <h2 class="page-title font-display">{{ 'stats.title' | t }}</h2>
+    <h1 class="page-title font-display">{{ 'stats.title' | t }}</h1>
 
-    <div class="segmented scope-tabs" role="tablist" [attr.aria-label]="'stats.scopeAria' | t">
+    <div
+      class="segmented scope-tabs"
+      role="tablist"
+      [attr.aria-label]="'stats.scopeAria' | t"
+      (keydown)="onTablistKeydown($event)"
+    >
       @for (sc of scopes; track sc) {
         <button
           type="button"
           role="tab"
           class="seg-btn"
           [attr.aria-selected]="store.selectedScope() === sc"
+          [attr.tabindex]="store.selectedScope() === sc ? 0 : -1"
           [class.active]="store.selectedScope() === sc"
           (click)="store.loadStats(store.selectedYear(), sc)"
         >
@@ -29,7 +35,70 @@
   </header>
 
   @if (store.loading() && !store.stats()) {
-    <p class="empty-box">{{ 'common.loading' | t }}</p>
+    <div class="stats-skeleton" role="status" aria-busy="true">
+      <span class="sr-only">{{ 'common.loading' | t }}</span>
+      <div class="logbook-ledger" aria-hidden="true">
+        <div class="logbook-hero skeleton-hero">
+          <div class="hero-top">
+            <span class="skeleton-bar hero-tone w-sm"></span>
+            <span class="skeleton-bar hero-tone w-xs"></span>
+          </div>
+          <span class="skeleton-bar hero-tone w-lg h-hero"></span>
+          <div class="skeleton-map hero-tone"></div>
+          <div class="mode-split">
+            <div class="mode-col">
+              <span class="skeleton-bar hero-tone w-xs"></span>
+              <span class="skeleton-bar hero-tone w-md"></span>
+            </div>
+            <div class="mode-col">
+              <span class="skeleton-bar hero-tone w-xs"></span>
+              <span class="skeleton-bar hero-tone w-md"></span>
+            </div>
+          </div>
+        </div>
+        <div class="logbook-metrics">
+          @for (slot of [1, 2, 3, 4]; track slot) {
+            <div class="logbook-metric-row">
+              <span class="skeleton-bar w-xs"></span>
+              <span class="skeleton-bar w-md h-kpi"></span>
+              <span class="skeleton-bar w-sm"></span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="insights-grid" aria-hidden="true">
+        <section class="panel">
+          <div class="panel-head">
+            <span class="skeleton-bar w-sm h-head"></span>
+            <span class="skeleton-bar w-xs"></span>
+          </div>
+          <span class="skeleton-bar w-full h-bar"></span>
+          <div class="skeleton-list">
+            @for (row of [1, 2, 3]; track row) {
+              <div class="skeleton-list-row">
+                <span class="skeleton-bar w-sm"></span>
+                <span class="skeleton-bar w-xs"></span>
+              </div>
+            }
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <span class="skeleton-bar w-sm h-head"></span>
+            <span class="skeleton-bar w-xs"></span>
+          </div>
+          <div class="skeleton-list">
+            @for (row of [1, 2, 3]; track row) {
+              <div class="skeleton-list-row">
+                <span class="skeleton-bar w-md"></span>
+                <span class="skeleton-bar w-xs"></span>
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    </div>
   } @else if (store.stats(); as s) {
     <div class="dashboard-body" [class.refreshing]="store.loading()">
       <!-- Unified Editorial Logbook Spread -->
@@ -153,6 +222,9 @@
           @if (spendEntries().length === 0) {
             <p class="muted">{{ 'stats.noSpend' | t }}</p>
           } @else {
+            <p class="sr-only">
+              {{ 'stats.spendSummarySr' | t: { summary: spendSummaryText() } }}
+            </p>
             <div class="stacked-bar" aria-hidden="true">
               @for (item of spendEntries(); track item.category) {
                 <div
@@ -196,6 +268,9 @@
               @if (s.trips.length === 0) {
                 <p class="muted">{{ 'stats.emptyPeriod' | t }}</p>
               } @else {
+                <p class="sr-only">
+                  {{ 'stats.monthlySummarySr' | t: { summary: monthlyCadenceSummaryText() } }}
+                </p>
                 <div class="month-cadence tabular-nums">
                   @for (m of monthlyCadence(); track m.month) {
                     <div class="month-col" [class.active]="m.days > 0">

@@ -145,6 +145,8 @@ describe('StatsPageComponent', () => {
     expect(getStatsSpy).toHaveBeenCalledWith(null, 'all');
 
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('h1.page-title')?.textContent?.trim()).toBe('Logbook');
+    expect(host.querySelector('.spend-panel .sr-only')?.textContent).toContain('Category breakdown:');
     expect(host.querySelector('.year-select-field mat-select')).not.toBeNull();
     expect(host.querySelectorAll('.segmented').length).toBe(1);
     expect(host.querySelector('.logbook-hero')).not.toBeNull();
@@ -269,6 +271,9 @@ describe('StatsPageComponent', () => {
 
     expect(host.querySelector('.countries-panel')).toBeNull();
     expect(host.querySelector('.footprint-panel')).not.toBeNull();
+    expect(host.querySelector('.footprint-panel .sr-only')?.textContent).toContain(
+      'Active travel days by month:',
+    );
     expect(host.querySelectorAll('.month-col.active').length).toBe(2);
 
     const domTrip = host.querySelector('.trip-row');

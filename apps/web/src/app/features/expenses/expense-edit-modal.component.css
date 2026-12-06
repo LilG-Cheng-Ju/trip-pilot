@@ -29,6 +29,10 @@
   font-size: 0.7rem;
   color: var(--color-text-muted);
 }
+.rate-box:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-tint);
+}
 .rate-box input {
   width: 100%;
   min-width: 0;
@@ -36,7 +40,8 @@
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: 0.8125rem;
+  /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
+  font-size: 1rem;
   outline: none;
   -moz-appearance: textfield;
   appearance: textfield;
@@ -124,4 +129,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+.fx-btn:focus-visible,
+.cat-chip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (min-width: 640px) {
+  .rate-box input {
+    font-size: 0.8125rem;
+  }
 }

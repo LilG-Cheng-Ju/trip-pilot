@@ -110,6 +110,7 @@ describe('AdminPageComponent', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
 
+    expect(el.querySelector('h1.hero-title')?.textContent?.trim()).toBe('管理後台');
     expect(el.textContent).toContain('管理後台');
     expect(el.textContent).toContain('Travel Buddy');
 

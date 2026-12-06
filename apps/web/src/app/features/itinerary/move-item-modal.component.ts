@@ -188,6 +188,11 @@ export interface MoveItemConfirmEvent {
       border-color: var(--color-border-strong);
       background: var(--color-bg);
     }
+    .day-card.single:focus-visible,
+    .plan-chip:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
     .day-card.single.selected {
       border-color: var(--color-primary);
       background: var(--color-primary-tint);
@@ -216,7 +221,7 @@ export interface MoveItemConfirmEvent {
     }
     .day-num {
       font-size: 0.85rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--color-primary);
     }
     .day-date {

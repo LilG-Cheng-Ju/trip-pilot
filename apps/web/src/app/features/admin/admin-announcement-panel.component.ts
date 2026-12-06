@@ -218,7 +218,7 @@ const TONE_OPTIONS: readonly ToneOption[] = [
 
     .badge {
       font-size: 0.7rem;
-      font-weight: 700;
+      font-weight: 600;
       padding: 3px 9px;
       border-radius: var(--radius-xs);
       background: var(--color-surface-muted);
@@ -271,6 +271,11 @@ const TONE_OPTIONS: readonly ToneOption[] = [
     .tone-card:hover {
       border-color: var(--color-border-strong);
       color: var(--color-text-primary);
+    }
+
+    .tone-card:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
 
     .tone-card.tone-info.selected {
@@ -332,7 +337,8 @@ const TONE_OPTIONS: readonly ToneOption[] = [
       resize: vertical;
     }
 
-    .message-textarea:focus {
+    .message-textarea:focus,
+    .message-textarea:focus-visible {
       outline: none;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);

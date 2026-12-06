@@ -25,6 +25,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExpenseCategory, ExpenseItem, TripDay, TripMember } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_COLORS,
@@ -358,6 +359,10 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     if (tab === 'ledger') {
       this.justAddedFeedback.set(false);
     }
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected async executeDeleteExpense(): Promise<void> {

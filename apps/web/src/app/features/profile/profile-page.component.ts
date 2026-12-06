@@ -16,6 +16,7 @@ import { SUPPORTED_CURRENCIES } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AppCountryPickerComponent } from '../../shared/country-picker.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
@@ -34,7 +35,7 @@ import { AuthStore } from '../../state/auth.store';
   template: `
     <div class="page">
       <div class="page-head">
-        <h2 class="page-title font-display">{{ 'profile.title' | t }}</h2>
+        <h1 class="page-title font-display">{{ 'profile.title' | t }}</h1>
         @if (session.isFirebaseEnabled()) {
           <button type="button" class="pill-btn danger" (click)="signOut()">
             {{ 'profile.signOut' | t }}
@@ -93,13 +94,14 @@ import { AuthStore } from '../../state/auth.store';
         <p class="hint">{{ 'profile.aiConnectSubtitle' | t }}</p>
 
         <div class="mcp-block">
-          <div class="ai-tabs" role="tablist">
+          <div class="ai-tabs" role="tablist" (keydown)="onTablistKeydown($event)">
             <button
               type="button"
               role="tab"
               class="ai-tab"
               [class.active]="aiSurfaceTab() === 'mcp'"
               [attr.aria-selected]="aiSurfaceTab() === 'mcp'"
+              [attr.tabindex]="aiSurfaceTab() === 'mcp' ? 0 : -1"
               (click)="aiSurfaceTab.set('mcp')"
             >
               {{ 'profile.aiTabMcp' | t }}
@@ -110,6 +112,7 @@ import { AuthStore } from '../../state/auth.store';
               class="ai-tab"
               [class.active]="aiSurfaceTab() === 'chatgpt'"
               [attr.aria-selected]="aiSurfaceTab() === 'chatgpt'"
+              [attr.tabindex]="aiSurfaceTab() === 'chatgpt' ? 0 : -1"
               (click)="aiSurfaceTab.set('chatgpt')"
             >
               {{ 'profile.aiTabChatgpt' | t }}
@@ -195,12 +198,17 @@ import { AuthStore } from '../../state/auth.store';
           <p class="subpanel-hint">{{ 'profile.tokensHint' | t }}</p>
 
           <form class="token-form" (submit)="$event.preventDefault(); generateToken()" novalidate>
+            <label class="sr-only" for="new-token-name">
+              {{ 'profile.tokenNameLabel' | t }}
+            </label>
             <input
+              id="new-token-name"
               type="text"
               [class.has-error]="tokenNameError()"
               [value]="newTokenName()"
               (input)="newTokenName.set(readInputValue($event)); tokenNameError.set(false)"
               name="newTokenName"
+              [attr.aria-label]="'profile.tokenNameLabel' | t"
               [placeholder]="'profile.tokenNamePlaceholder' | t"
             />
             <button type="submit" class="btn-primary" [disabled]="generatingToken()">
@@ -381,7 +389,26 @@ import { AuthStore } from '../../state/auth.store';
       background-color: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.875rem;
+      /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
+      font-size: 1rem;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .pill-btn:focus-visible,
+    .ai-tab:focus-visible,
+    .copy-inline-btn:focus-visible,
+    .ai-action-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
     .token-form .btn-primary {
       flex-shrink: 0;
@@ -615,6 +642,9 @@ import { AuthStore } from '../../state/auth.store';
       color: var(--color-text-muted);
     }
     @media (min-width: 640px) {
+      .token-form input {
+        font-size: 0.875rem;
+      }
       .page {
         padding: var(--space-5) var(--space-4) calc(var(--nav-bottom-height) + var(--space-6));
         gap: var(--space-5);
@@ -690,6 +720,10 @@ export class ProfilePageComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.authStore.loadProfile(), this.authStore.loadTokens()]);
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement);
   }
 
   protected async executeRevokeToken(): Promise<void> {

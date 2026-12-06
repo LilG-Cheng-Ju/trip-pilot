@@ -79,7 +79,7 @@ import { AppModalComponent } from './modal.component';
     .release-version {
       font-family: var(--font-mono);
       font-size: 0.78rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--color-primary);
       background: var(--color-primary-tint);
       padding: 2px 8px;
@@ -88,7 +88,7 @@ import { AppModalComponent } from './modal.component';
 
     .latest-tag {
       font-size: 0.68rem;
-      font-weight: 700;
+      font-weight: 600;
       letter-spacing: 0.04em;
       color: var(--color-accent-ink);
       background: var(--color-accent-soft);
@@ -106,7 +106,7 @@ import { AppModalComponent } from './modal.component';
     .release-title {
       margin: 0 0 6px;
       font-size: 0.88rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--color-text-primary);
     }
 

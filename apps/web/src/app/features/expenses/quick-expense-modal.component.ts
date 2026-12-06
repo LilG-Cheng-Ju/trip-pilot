@@ -140,7 +140,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
                 type="button"
                 class="fx-btn"
                 [disabled]="fetchingRate()"
-                [title]="'fx.refresh' | t"
+                [attr.aria-label]="'fx.refresh' | t"
                 (click)="resolveRate()"
               >
                 <span class="ms-icon sm" [class.spin]="fetchingRate()" aria-hidden="true">
@@ -313,7 +313,8 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       background-color: var(--color-surface);
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.875rem;
+      /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
+      font-size: 1rem;
     }
     .amount-grid {
       display: grid;
@@ -348,6 +349,10 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       border-radius: var(--radius-sm);
       background-color: var(--color-surface);
     }
+    .rate-box:focus-within {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
     .rate-box input {
       width: 100%;
       min-width: 0;
@@ -355,7 +360,8 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       background: transparent;
       color: var(--color-text-primary);
       font: inherit;
-      font-size: 0.875rem;
+      /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
+      font-size: 1rem;
       outline: none;
       -moz-appearance: textfield;
       appearance: textfield;
@@ -426,6 +432,19 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       justify-content: flex-end;
       gap: 8px;
       margin-top: 4px;
+    }
+    .fx-btn:focus-visible,
+    .cat-chip:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    @media (min-width: 640px) {
+      .input-control {
+        font-size: 0.875rem;
+      }
+      .rate-box input {
+        font-size: 0.8125rem;
+      }
     }
   `,
 })

@@ -629,4 +629,32 @@ describe('ExpensesPageComponent', () => {
     expect(settlementCalls).toHaveLength(1);
     expect(host.querySelector('.all-settled')?.textContent).toContain('Everyone is settled up');
   });
+
+  it('shows inline offline status without disabled-button tooltips and supports tablist arrow navigation', async () => {
+    const fixture = TestBed.createComponent(ExpensesPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const network = TestBed.inject(NetworkStatusService);
+    network.isOnline.set(false);
+    fixture.detectChanges();
+
+    expect(host.querySelector('.offline-notice[role="status"]')?.textContent).toContain('Offline');
+    const submitBtn = host.querySelector('.quick-card button[type="submit"]') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    expect(submitBtn.hasAttribute('title')).toBe(false);
+
+    const tablist = host.querySelector('.mobile-expense-tabs[role="tablist"]') as HTMLElement;
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
 });
