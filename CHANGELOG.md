@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.12.1-beta (2026-12-07) — 編輯保護、載入體驗與系統穩定強化
+*Unsaved Edit Guard, Loading & Stability Polish*
+
+- 編輯清單時誤點視窗外會先跳出提醒，避免未儲存內容遺失
+- 行程、摘要與公開分享頁改用骨架載入畫面，深色地圖縮放鈕更清晰
+- 強化登入離線載入與多操作同步穩定性，頁面回應更可靠
+
 ## v0.12.0-beta (2026-12-06) — 深色模式登場與夜間閱讀體驗優化
 *Dark Mode, Night Maps & Reading Polish*
 

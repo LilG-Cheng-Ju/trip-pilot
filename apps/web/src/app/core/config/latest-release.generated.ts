@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.12.0-beta",
-  "date": "2026-12-06",
+  "version": "0.12.1-beta",
+  "date": "2026-12-07",
   "title": {
-    "zh-TW": "深色模式登場與夜間閱讀體驗優化",
-    "en": "Dark Mode, Night Maps & Reading Polish"
+    "zh-TW": "編輯保護、載入體驗與系統穩定強化",
+    "en": "Unsaved Edit Guard, Loading & Stability Polish"
   },
   "changes": {
     "zh-TW": [
-      "右上角選單與設定頁新增外觀切換，支援淺色、深色與跟隨系統",
-      "深色模式下路線地圖與足跡圖表自動切換深海暗色主題",
-      "優化行程天數列邊緣視覺與全站夜間配色，長時間瀏覽更舒適"
+      "編輯清單時誤點視窗外會先跳出提醒，避免未儲存內容遺失",
+      "行程、摘要與公開分享頁改用骨架載入畫面，深色地圖縮放鈕更清晰",
+      "強化登入離線載入與多操作同步穩定性，頁面回應更可靠"
     ],
     "en": [
-      "Switch between Light, Dark, and System appearance from the account menu or Settings",
-      "Route maps and Logbook visuals automatically adapt to a calm night-blue palette",
-      "Refined the day switcher edge fade and contrast across cards for comfortable night reading"
+      "Prompts before closing an unsaved editor so accidental taps never discard your draft",
+      "Added layout placeholders while loading pages and refined dark mode map zoom controls",
+      "Improved offline sign-in resilience and rapid edit syncing for steadier day-to-day use"
     ]
   }
 };
