@@ -76,7 +76,7 @@ import { extractActiveTripIdFromUrl } from '../core/utils/trip-context.utils';
       grid-template-columns: repeat(2, 1fr);
       height: calc(var(--nav-bottom-height) + env(safe-area-inset-bottom, 0px));
       padding-bottom: env(safe-area-inset-bottom, 0px);
-      background: rgba(255, 255, 255, 0.92);
+      background: var(--color-surface-glass);
       backdrop-filter: blur(14px);
       border-top: 1px solid var(--color-border);
     }
@@ -100,7 +100,7 @@ import { extractActiveTripIdFromUrl } from '../core/utils/trip-context.utils';
       outline-offset: -2px;
     }
     .bottom-item.active {
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .trip-mode .bottom-item.active {
       box-shadow: inset 0 2px 0 var(--color-accent);
@@ -111,7 +111,7 @@ import { extractActiveTripIdFromUrl } from '../core/utils/trip-context.utils';
     }
     @media (hover: hover) {
       .back-item:hover {
-        color: var(--color-primary);
+        color: var(--color-heading);
       }
     }
     @media (prefers-reduced-motion: reduce) {

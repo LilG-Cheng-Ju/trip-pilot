@@ -47,8 +47,8 @@ import { SystemAnnouncementPublic } from '../core/models/tripilot.models';
 
     .system-banner.tone-info {
       background: var(--color-primary-tint);
-      border-color: rgba(22, 33, 54, 0.16);
-      color: var(--color-primary);
+      border-color: var(--color-border-strong);
+      color: var(--color-heading);
     }
 
     .system-banner.tone-warning {
@@ -109,7 +109,7 @@ import { SystemAnnouncementPublic } from '../core/models/tripilot.models';
 
     .banner-close:hover {
       opacity: 1;
-      background: rgba(20, 24, 31, 0.08);
+      background: var(--color-hover-wash);
     }
 
     @media (min-width: 768px) {

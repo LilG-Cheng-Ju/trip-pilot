@@ -15,6 +15,7 @@ import { SHARE_COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits
 import { SUPPORTED_CURRENCIES } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ThemePreference, ThemeService } from '../../core/services/theme.service';
 import { readInputValue } from '../../core/utils/form-events.utils';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
@@ -66,6 +67,30 @@ import { AuthStore } from '../../state/auth.store';
         </div>
 
         <div class="pref-form">
+          <div class="field">
+            <span>{{ 'theme.label' | t }}</span>
+            <div
+              class="theme-seg-group"
+              role="group"
+              [attr.aria-label]="'theme.groupAria' | t"
+              (keydown)="onThemeGroupKeydown($event)"
+            >
+              @for (opt of themeOptions; track opt.value) {
+                <button
+                  type="button"
+                  class="theme-seg-btn"
+                  [class.active]="theme.preference() === opt.value"
+                  [attr.aria-pressed]="theme.preference() === opt.value"
+                  (click)="theme.setPreference(opt.value)"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">{{ opt.icon }}</span>
+                  <span>{{ opt.labelKey | t }}</span>
+                </button>
+              }
+            </div>
+            <small class="field-hint">{{ 'theme.hint' | t }}</small>
+          </div>
+
           <div class="field">
             <span>{{ 'profile.homeCountry' | t }}</span>
             <app-country-picker
@@ -296,7 +321,7 @@ import { AuthStore } from '../../state/auth.store';
       margin: 0;
       font-size: 1.25rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .panel {
       padding: var(--space-4);
@@ -315,7 +340,7 @@ import { AuthStore } from '../../state/auth.store';
     .panel h3 {
       margin: 0 0 8px;
       font-size: 1rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .hint {
       margin: 0 0 var(--space-3);
@@ -346,7 +371,7 @@ import { AuthStore } from '../../state/auth.store';
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
       background: var(--color-bg);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.75rem;
       font-weight: 600;
@@ -360,7 +385,52 @@ import { AuthStore } from '../../state/auth.store';
     .pill-btn.danger:hover {
       background: var(--color-alert);
       border-color: var(--color-alert);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-alert);
+    }
+    .theme-seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-muted);
+      border: 1px solid var(--color-border);
+    }
+    .theme-seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .theme-seg-btn .ms-icon {
+      font-size: 17px;
+    }
+    @media (hover: hover) {
+      .theme-seg-btn:hover:not(.active) {
+        background: var(--color-hover-wash);
+        color: var(--color-heading);
+      }
+    }
+    .theme-seg-btn.active {
+      background: var(--color-surface);
+      color: var(--color-heading);
+      font-weight: 600;
+      box-shadow: var(--shadow-thumb);
+    }
+    .theme-seg-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
     .token-form input.has-error {
       border-color: var(--color-alert);
@@ -428,7 +498,7 @@ import { AuthStore } from '../../state/auth.store';
       margin: 0 0 6px;
       font-size: 0.8125rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .token-secret-row {
       display: flex;
@@ -437,6 +507,11 @@ import { AuthStore } from '../../state/auth.store';
       gap: 8px;
     }
     .token-secret-row code {
+      padding: 4px 8px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-alt);
+      color: var(--color-heading);
       font-family: var(--font-mono);
       font-size: 0.75rem;
       word-break: break-all;
@@ -512,7 +587,7 @@ import { AuthStore } from '../../state/auth.store';
       margin: 0;
       font-size: 0.9rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .ai-tabs {
       display: flex;
@@ -537,10 +612,10 @@ import { AuthStore } from '../../state/auth.store';
       transition: color 140ms ease, border-color 140ms ease;
     }
     .ai-tab:hover:not(.active) {
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .ai-tab.active {
-      color: var(--color-primary);
+      color: var(--color-heading);
       border-bottom-color: var(--color-accent);
     }
     .ai-support-line {
@@ -557,7 +632,7 @@ import { AuthStore } from '../../state/auth.store';
       gap: 10px;
       padding: 10px 12px;
       border-radius: var(--radius-sm);
-      background: var(--color-bg);
+      background: var(--color-surface-alt);
       border: 1px solid var(--color-border);
     }
     .connect-info {
@@ -574,7 +649,7 @@ import { AuthStore } from '../../state/auth.store';
     .connect-url {
       font-family: var(--font-mono);
       font-size: 0.78rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
       word-break: break-all;
     }
     .copy-inline-btn {
@@ -582,7 +657,7 @@ import { AuthStore } from '../../state/auth.store';
       border: 1px solid var(--color-border);
       border-radius: var(--radius-xs);
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.75rem;
       font-weight: 600;
@@ -590,7 +665,8 @@ import { AuthStore } from '../../state/auth.store';
       flex-shrink: 0;
     }
     .copy-inline-btn:hover {
-      border-color: var(--color-primary);
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
     }
     .ai-steps {
       margin: 0;
@@ -612,7 +688,7 @@ import { AuthStore } from '../../state/auth.store';
       border: 1px solid var(--color-border-strong);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.75rem;
       font-weight: 600;
@@ -620,8 +696,8 @@ import { AuthStore } from '../../state/auth.store';
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
     .ai-action-btn:hover {
-      border-color: var(--color-primary);
-      background: var(--color-surface-alt);
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
     }
     .ai-action-btn.primary {
       border-color: var(--color-accent-border);
@@ -675,13 +751,30 @@ import { AuthStore } from '../../state/auth.store';
         font-size: 0.75rem;
       }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .theme-seg-btn,
+      .ai-tab,
+      .ai-action-btn {
+        transition: none;
+      }
+    }
   `,
 })
 export class ProfilePageComponent implements OnInit {
   protected readonly authStore = inject(AuthStore);
   protected readonly session = inject(AuthSessionService);
   protected readonly i18n = inject(I18nService);
+  protected readonly theme = inject(ThemeService);
   private readonly sessionCleanup = inject(SessionCleanupService);
+  protected readonly themeOptions: ReadonlyArray<{
+    value: ThemePreference;
+    icon: string;
+    labelKey: 'theme.light' | 'theme.dark' | 'theme.system';
+  }> = [
+    { value: 'light', icon: 'light_mode', labelKey: 'theme.light' },
+    { value: 'dark', icon: 'dark_mode', labelKey: 'theme.dark' },
+    { value: 'system', icon: 'contrast', labelKey: 'theme.system' },
+  ];
   protected readonly currencies = SUPPORTED_CURRENCIES;
   protected readonly currencySelectOptions = computed<readonly SelectOption[]>(() => {
     const isZh = this.i18n.locale() === 'zh-TW';
@@ -724,6 +817,27 @@ export class ProfilePageComponent implements OnInit {
 
   protected onTablistKeydown(event: KeyboardEvent): void {
     handleTablistKeydown(event, event.currentTarget as HTMLElement);
+  }
+
+  protected onThemeGroupKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    const group = event.currentTarget as HTMLElement | null;
+    if (!group) {
+      return;
+    }
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+    if (buttons.length === 0) {
+      return;
+    }
+    const active = group.ownerDocument?.activeElement as HTMLButtonElement | null;
+    const currentIndex = active ? buttons.indexOf(active) : -1;
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const nextIndex =
+      currentIndex < 0 ? 0 : (currentIndex + delta + buttons.length) % buttons.length;
+    event.preventDefault();
+    buttons[nextIndex]?.focus();
   }
 
   protected async executeRevokeToken(): Promise<void> {

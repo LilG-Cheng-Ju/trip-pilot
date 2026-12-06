@@ -154,7 +154,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       font-size: 0.875rem;
       font-weight: 600;
       line-height: 1.35;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .toast-bullets {

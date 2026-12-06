@@ -139,8 +139,8 @@ import {
       padding: 10px 13px;
       border-radius: var(--radius-md);
       background: rgba(12, 19, 34, 0.76);
-      border: 1px solid rgba(248, 247, 244, 0.14);
-      color: var(--color-text-on-primary);
+      border: 1px solid var(--color-hero-border);
+      color: var(--color-on-hero);
     }
     .artifact-flight-top {
       display: flex;
@@ -198,7 +198,7 @@ import {
     .artifact-km {
       font-size: 0.66rem;
       font-weight: 600;
-      color: var(--color-accent);
+      color: var(--color-accent-light);
     }
     .artifact-paper {
       display: none;
@@ -206,8 +206,8 @@ import {
       border-radius: var(--radius-md);
       background: var(--color-surface);
       color: var(--color-text-primary);
-      border: 1px solid rgba(20, 24, 31, 0.12);
-      box-shadow: 0 18px 40px rgba(8, 13, 24, 0.34);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-float);
     }
     .artifact-switcher {
       display: inline-flex;
@@ -258,7 +258,7 @@ import {
     .artifact-day {
       font-size: 0.84rem;
       font-weight: 500;
-      color: var(--color-accent);
+      color: var(--color-accent-ink);
     }
     .artifact-rule {
       width: 12px;
@@ -286,7 +286,7 @@ import {
       border-bottom: 1.5px solid transparent;
     }
     .artifact-plan.active {
-      color: var(--color-primary);
+      color: var(--color-heading);
       border-bottom-color: var(--color-accent);
     }
     .artifact-plan-dot {
@@ -298,7 +298,7 @@ import {
     .artifact-theme {
       font-size: 1.04rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
       margin-bottom: 10px;
     }
     .artifact-venue {
@@ -320,7 +320,7 @@ import {
       height: 19px;
       border-radius: 50%;
       background: var(--item-spot);
-      color: #ffffff;
+      color: var(--color-pin-fg);
       font-size: 0.66rem;
       font-weight: 600;
     }

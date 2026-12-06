@@ -86,7 +86,7 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       display: grid;
       place-items: center;
       padding: var(--space-3);
-      background: rgba(248, 247, 244, 0.88);
+      background: var(--color-surface-glass);
       backdrop-filter: blur(10px);
       animation: wake-fade-in 180ms ease;
     }
@@ -130,7 +130,7 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       font-size: 1.1rem;
       font-weight: 600;
       line-height: 1.2;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .preview-exit-btn {
       padding: 4px 10px;
@@ -144,8 +144,9 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       cursor: pointer;
     }
     .preview-exit-btn:hover {
-      border-color: var(--color-primary);
-      color: var(--color-primary);
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
+      color: var(--color-heading);
     }
     .wake-sub {
       margin: 0;
@@ -205,7 +206,7 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       color: var(--color-primary);
       transform: translate(-50%, -50%) rotate(90deg);
       animation: flight-plane-glide 2.2s ease-in-out infinite;
-      filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.9));
+      filter: drop-shadow(0 1px 2px var(--color-surface));
     }
     .wake-note {
       padding: 10px 12px;
@@ -221,7 +222,7 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       padding: 2px 8px;
       border-radius: var(--radius-xs);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-size: 0.7rem;
       font-weight: 600;
       letter-spacing: 0.02em;
@@ -256,8 +257,9 @@ const AUTO_ROTATE_INTERVAL_MS = 5800;
       transition: border-color 140ms ease, color 140ms ease;
     }
     .wake-next-btn:hover {
-      border-color: var(--color-primary);
-      color: var(--color-primary);
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
+      color: var(--color-heading);
     }
     @media (min-width: 640px) {
       .wake-backdrop {

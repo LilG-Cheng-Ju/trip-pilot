@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ApiTokenItem, UserProfile } from '../../core/models/tripilot.models';
+import { ThemeService } from '../../core/services/theme.service';
 import { AuthStore } from '../../state/auth.store';
 import { ProfilePageComponent } from './profile-page.component';
 
@@ -173,5 +174,59 @@ describe('ProfilePageComponent', () => {
 
     expect(component.homeCountry()).toBe('TW');
     expect(host.querySelector('.error-banner')?.textContent).toContain('Network offline');
+  });
+
+  it('switches appearance theme via the 3-segment control with aria-pressed and arrow navigation', async () => {
+    const theme = TestBed.inject(ThemeService);
+    theme.setPreference('system');
+
+    const fixture = TestBed.createComponent(ProfilePageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const group = host.querySelector('.pref-form [role="group"]') as HTMLElement;
+      expect(group).toBeTruthy();
+      expect(group.getAttribute('aria-label')).toBe('Color theme');
+      expect(host.querySelector('.pref-form .field-hint')?.textContent).toContain(
+        'Choose warm paper, night dark mode',
+      );
+
+      const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
+      expect(buttons).toHaveLength(3);
+      expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+
+      buttons[1].click();
+      fixture.detectChanges();
+      expect(theme.preference()).toBe('dark');
+      expect(document.documentElement.dataset['theme']).toBe('dark');
+      expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+      expect(buttons[1].classList.contains('active')).toBe(true);
+
+      buttons[0].click();
+      fixture.detectChanges();
+      expect(theme.preference()).toBe('light');
+      expect(document.documentElement.dataset['theme']).toBe('light');
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+
+      buttons[0].focus();
+      group.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(buttons[1]);
+
+      group.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(buttons[0]);
+    } finally {
+      theme.setPreference('system');
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
   });
 });

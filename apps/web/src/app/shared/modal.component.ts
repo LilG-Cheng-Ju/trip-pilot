@@ -64,7 +64,7 @@ let nextModalTitleId = 0;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      background: rgba(20, 29, 46, 0.5);
+      background: var(--color-backdrop);
       backdrop-filter: blur(3px);
     }
     .modal-panel {
@@ -75,6 +75,7 @@ let nextModalTitleId = 0;
       display: flex;
       flex-direction: column;
       background: var(--color-surface);
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       box-shadow: var(--shadow-float);
       overflow: hidden;
@@ -90,7 +91,7 @@ let nextModalTitleId = 0;
       margin: 0;
       font-size: 1.0625rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .close-btn {
       position: relative;

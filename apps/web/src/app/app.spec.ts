@@ -10,6 +10,7 @@ import { UserProfile } from './core/models/tripilot.models';
 import { BackendWakeService } from './core/network/backend-wake.service';
 import { NetworkStatusService } from './core/network/network-status.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
+import { ThemeService } from './core/services/theme.service';
 import { PERMANENT_BANNER_DISMISSED_KEY } from './core/utils/system-banner-dismissal.utils';
 import { AnnouncementStore } from './state/announcement.store';
 import { AuthStore } from './state/auth.store';
@@ -404,6 +405,79 @@ describe('App', () => {
       expect(document.querySelector('.account-dropdown')).toBeNull();
       expect(document.activeElement).toBe(avatarBtn);
     } finally {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
+  });
+
+  it('switches theme via the 3-way account menu control, updates dataset[theme], and supports Left/Right arrow focus', async () => {
+    const i18n = TestBed.inject(I18nService);
+    const theme = TestBed.inject(ThemeService);
+    i18n.setLocale('en');
+    theme.setPreference('system');
+
+    const fixture = TestBed.createComponent(App);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      await fixture.whenStable();
+      const compiled = fixture.nativeElement as HTMLElement;
+
+      const avatarBtn = compiled.querySelector('.avatar-btn') as HTMLButtonElement;
+      avatarBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const group = document.querySelector('.account-dropdown [role="group"]') as HTMLElement;
+      expect(group).toBeTruthy();
+      expect(group.getAttribute('aria-label')).toBe('Color theme');
+
+      const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
+      expect(buttons).toHaveLength(3);
+      expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+
+      // Switch to Dark
+      buttons[1].click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(theme.preference()).toBe('dark');
+      expect(document.documentElement.dataset['theme']).toBe('dark');
+      expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+      expect(buttons[1].classList.contains('active')).toBe(true);
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+      expect(buttons[2].getAttribute('aria-pressed')).toBe('false');
+
+      // Switch to Light
+      buttons[0].click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(theme.preference()).toBe('light');
+      expect(document.documentElement.dataset['theme']).toBe('light');
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+
+      // Left/Right arrow navigation inside the 3 theme buttons
+      buttons[0].focus();
+      group.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(buttons[1]);
+
+      group.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(buttons[0]);
+
+      // Up/Down menu navigation still moves to [role="menuitem"]
+      const menuItems = Array.from(
+        document.querySelectorAll<HTMLElement>('.account-dropdown [role="menuitem"]'),
+      );
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(menuItems[0]);
+    } finally {
+      theme.setPreference('system');
       fixture.destroy();
       fixture.nativeElement.remove();
     }

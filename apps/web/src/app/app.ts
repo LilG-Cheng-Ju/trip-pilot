@@ -30,6 +30,7 @@ import { TranslatePipe } from './core/i18n/translate.pipe';
 import { BackendWakeService } from './core/network/backend-wake.service';
 import { NetworkStatusService } from './core/network/network-status.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
+import { ThemePreference, ThemeService } from './core/services/theme.service';
 import { handleMenuKeydown } from './core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
@@ -93,6 +94,7 @@ export class App {
   protected readonly backendWake = inject(BackendWakeService);
   protected readonly network = inject(NetworkStatusService);
   protected readonly pwaUpdate = inject(PwaUpdateService);
+  protected readonly theme = inject(ThemeService);
   private readonly sessionCleanup = inject(SessionCleanupService);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
@@ -103,6 +105,15 @@ export class App {
 
   protected readonly appVersion = APP_VERSION;
   protected readonly isBeta = IS_BETA;
+  protected readonly themeOptions: ReadonlyArray<{
+    value: ThemePreference;
+    icon: string;
+    labelKey: 'theme.light' | 'theme.dark' | 'theme.system';
+  }> = [
+    { value: 'light', icon: 'light_mode', labelKey: 'theme.light' },
+    { value: 'dark', icon: 'dark_mode', labelKey: 'theme.dark' },
+    { value: 'system', icon: 'contrast', labelKey: 'theme.system' },
+  ];
   protected readonly accountMenuOpen = signal(false);
   protected readonly releaseNotesOpen = signal(false);
   protected readonly whatsNewDismissed = signal(false);
@@ -239,5 +250,26 @@ export class App {
     }
     const menuEl = this.document.querySelector<HTMLElement>('.account-dropdown[role="menu"]');
     handleMenuKeydown(event, menuEl);
+  }
+
+  protected onThemeGroupKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    const group = event.currentTarget as HTMLElement | null;
+    if (!group) {
+      return;
+    }
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+    if (buttons.length === 0) {
+      return;
+    }
+    const active = group.ownerDocument?.activeElement as HTMLButtonElement | null;
+    const currentIndex = active ? buttons.indexOf(active) : -1;
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const nextIndex =
+      currentIndex < 0 ? 0 : (currentIndex + delta + buttons.length) % buttons.length;
+    event.preventDefault();
+    buttons[nextIndex]?.focus();
   }
 }

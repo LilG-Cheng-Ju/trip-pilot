@@ -180,6 +180,31 @@
 
               <div class="menu-divider"></div>
 
+              <div class="theme-switcher-row">
+                <span class="theme-switcher-label">{{ 'theme.label' | t }}</span>
+                <div
+                  class="theme-seg-group"
+                  role="group"
+                  [attr.aria-label]="'theme.groupAria' | t"
+                  (keydown)="onThemeGroupKeydown($event)"
+                >
+                  @for (opt of themeOptions; track opt.value) {
+                    <button
+                      type="button"
+                      class="theme-seg-btn"
+                      [class.active]="theme.preference() === opt.value"
+                      [attr.aria-pressed]="theme.preference() === opt.value"
+                      (click)="theme.setPreference(opt.value)"
+                    >
+                      <span class="ms-icon sm" aria-hidden="true">{{ opt.icon }}</span>
+                      <span>{{ opt.labelKey | t }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="menu-divider"></div>
+
               <div class="menu-footer">
                 <span>{{ 'app.name' | t }}</span>
                 <button

@@ -83,7 +83,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       border-radius: var(--radius-pill);
       background: var(--color-surface);
       border: 1px solid var(--color-border);
-      color: var(--color-primary);
+      color: var(--color-heading);
       text-decoration: none;
       flex-shrink: 0;
     }
@@ -94,7 +94,8 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     }
     @media (hover: hover) {
       .back-btn:hover {
-        border-color: var(--color-primary);
+        border-color: var(--color-border-strong);
+        background: var(--color-hover-wash);
       }
     }
     .back-btn:focus-visible {
@@ -109,7 +110,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       font-size: 1.02rem;
       line-height: 1.22;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -151,7 +152,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     }
     @media (hover: hover) {
       .ws-tab:hover {
-        color: var(--color-primary);
+        color: var(--color-heading);
       }
     }
     .ws-tab:focus-visible {
@@ -160,8 +161,8 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     }
     .ws-tab.active {
       background: var(--color-surface);
-      color: var(--color-primary);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      color: var(--color-heading);
+      box-shadow: var(--shadow-thumb);
     }
     @media (min-width: 768px) {
       .trip-name {

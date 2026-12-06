@@ -238,7 +238,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       position: relative;
       overflow: hidden;
       min-height: 204px;
-      background: var(--color-primary);
+      background: var(--color-hero-bg);
     }
     .carto-backdrop {
       position: absolute;
@@ -256,7 +256,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       justify-content: space-between;
       gap: var(--space-3);
       padding: var(--space-4);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-hero);
     }
     .brand-lockup {
       display: inline-flex;
@@ -293,7 +293,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       font-size: 1.4rem;
       font-weight: 500;
       line-height: 1.24;
-      color: var(--color-text-on-primary);
+      color: var(--color-on-hero);
     }
     .hero-tagline {
       margin: 0;
@@ -327,11 +327,15 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.76rem;
       font-weight: 600;
       cursor: pointer;
+    }
+    .lang-btn:hover {
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
     }
     .form-card {
       width: 100%;
@@ -349,7 +353,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       margin: 0 0 4px;
       font-size: 1.4rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .head-sub {
       margin: 0;
@@ -383,8 +387,8 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
     }
     .mode-tab.active {
       background: var(--color-surface);
-      color: var(--color-primary);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      color: var(--color-heading);
+      box-shadow: var(--shadow-thumb);
     }
     .email-form {
       display: flex;
@@ -462,16 +466,16 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       padding: 10px 18px;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
-      background: #ffffff;
-      color: var(--color-primary);
+      background: var(--color-surface);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
     }
     .google-btn:hover {
-      border-color: var(--color-primary);
-      background: var(--color-bg);
+      border-color: var(--color-border-strong);
+      background: var(--color-hover-wash);
     }
     .g-icon {
       width: 18px;
@@ -541,7 +545,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       margin-bottom: var(--space-3);
       border-radius: var(--radius-sm);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-size: 0.8rem;
       font-weight: 600;
     }

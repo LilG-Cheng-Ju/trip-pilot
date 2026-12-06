@@ -125,7 +125,7 @@ import { AuthStore } from '../../state/auth.store';
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .brand-svg {
@@ -173,7 +173,7 @@ import { AuthStore } from '../../state/auth.store';
 
     .status-icon.primary {
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .status-icon.alert {
@@ -184,7 +184,7 @@ import { AuthStore } from '../../state/auth.store';
     .card-title {
       margin: 0 0 8px;
       font-size: 1.4rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .card-copy {
