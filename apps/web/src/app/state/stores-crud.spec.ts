@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../core/api/tripilot-api.service';
+import { I18nService } from '../core/i18n/i18n.service';
 import {
+  AdminUserItem,
+  ChecklistItem,
   DayOption,
   ExpenseItem,
   ItineraryItem,
@@ -14,6 +17,8 @@ import {
   addDaysToIsoDate,
   formatLocalIsoDate,
 } from '../core/utils/travel-format.utils';
+import { AdminStore } from './admin.store';
+import { ChecklistStore } from './checklist.store';
 import { ExpenseStore } from './expense.store';
 import { ItineraryStore } from './itinerary.store';
 import { TripStore } from './trip.store';
@@ -361,5 +366,148 @@ describe('CRUD SignalStores', () => {
 
     await itineraryStore.loadTrip('trip-future');
     expect(itineraryStore.selectedDayIndex()).toBe(1);
+  });
+
+  it('AdminStore discards stale out-of-order search responses via _runtime.usersSeq', async () => {
+    const firstUser: AdminUserItem = {
+      id: 'u-first',
+      email: 'first@example.test',
+      display_name: 'First',
+      role: 'USER',
+      is_active: true,
+      trip_count: 0,
+      active_token_count: 0,
+      last_login_at: null,
+      created_at: '2026-11-01T00:00:00Z',
+    };
+    const secondUser: AdminUserItem = { ...firstUser, id: 'u-second', display_name: 'Second' };
+
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    apiMock['listAdminUsers'] = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveSecond = r)));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [AdminStore, { provide: TripilotApiService, useValue: apiMock }],
+    });
+    const adminStore = TestBed.inject(AdminStore);
+
+    const p1 = adminStore.setSearchQuery('first');
+    const p2 = adminStore.setSearchQuery('second');
+
+    resolveSecond({
+      total: 1,
+      active_friends_count: 0,
+      available_invites_count: 0,
+      items: [secondUser],
+    });
+    await p2;
+    expect(adminStore.users().map((u) => u.id)).toEqual(['u-second']);
+
+    // Resolving the older request afterwards must not overwrite the newer list.
+    resolveFirst({
+      total: 1,
+      active_friends_count: 0,
+      available_invites_count: 0,
+      items: [firstUser],
+    });
+    await p1;
+    expect(adminStore.users().map((u) => u.id)).toEqual(['u-second']);
+  });
+
+  it('ExpenseStore skips stale deleteExpense rollback when a newer mutation supersedes it', async () => {
+    let rejectDelete!: (err: Error) => void;
+    apiMock['deleteExpense'] = vi.fn().mockImplementation(
+      () => new Promise((_res, rej) => (rejectDelete = rej)),
+    );
+    apiMock['createExpense'] = vi.fn().mockResolvedValue({
+      id: 'exp-2',
+      trip_id: 'trip-1',
+      trip_day_id: 'd1',
+      itinerary_item_id: null,
+      title: 'Coffee',
+      category: 'FOOD',
+      amount_original: '500',
+      currency_original: 'JPY',
+      exchange_rate: '0.2',
+      amount_home: '100.00',
+      currency_home: 'TWD',
+      paid_at: '2026-11-01T14:00:00Z',
+      payment_method: null,
+      notes: null,
+    });
+
+    const expenseStore = TestBed.inject(ExpenseStore);
+    await expenseStore.loadExpenses('trip-1');
+
+    const pendingDelete = expenseStore.deleteExpense('trip-1', 'exp-1');
+    await expenseStore.addExpense('trip-1', {
+      title: 'Coffee',
+      category: 'FOOD',
+      amount_original: 500,
+      currency_original: 'JPY',
+      exchange_rate: 0.2,
+    });
+    expect(expenseStore.summary()?.items.map((i) => i.id)).toEqual(['exp-2']);
+
+    rejectDelete(new Error('Delete failed'));
+    await pendingDelete;
+    // Newer addExpense must remain intact instead of rolling back to exp-1.
+    expect(expenseStore.summary()?.items.map((i) => i.id)).toEqual(['exp-2']);
+  });
+
+  it('ChecklistStore discards stale trip load and out-of-order toggle responses', async () => {
+    const itemA: ChecklistItem = {
+      id: 'ck-1',
+      trip_id: 'trip-1',
+      group: 'TODO',
+      title: 'Passport',
+      due_date: null,
+      is_done: false,
+      notes: null,
+      sort_order: 0,
+      created_at: '2026-11-01T00:00:00Z',
+      updated_at: '2026-11-01T00:00:00Z',
+    };
+    const itemB: ChecklistItem = { ...itemA, id: 'ck-2', trip_id: 'trip-2', title: 'JR Pass' };
+
+    let resolveTrip1!: (val: unknown) => void;
+    apiMock['getTripChecklist'] = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolveTrip1 = r)))
+      .mockResolvedValueOnce({
+        trip_id: 'trip-2',
+        total_count: 1,
+        done_count: 0,
+        items: [itemB],
+      });
+
+    let resolveFirstToggle!: (val: unknown) => void;
+    apiMock['updateChecklistItem'] = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirstToggle = r)))
+      .mockResolvedValueOnce({ ...itemB, is_done: false, updated_at: '2026-11-01T00:02:00Z' });
+
+    TestBed.inject(I18nService).setLocale('en');
+    const checklistStore = TestBed.inject(ChecklistStore);
+
+    const pTrip1 = checklistStore.loadTripChecklist('trip-1');
+    await checklistStore.loadTripChecklist('trip-2');
+    expect(checklistStore.items().map((i) => i.id)).toEqual(['ck-2']);
+
+    resolveTrip1({ trip_id: 'trip-1', total_count: 1, done_count: 0, items: [itemA] });
+    await pTrip1;
+    expect(checklistStore.items().map((i) => i.id)).toEqual(['ck-2']);
+
+    // Rapid double toggle on itemB: first resolves true, second resolves false; final state must stay false.
+    const t1 = checklistStore.toggleItem(itemB);
+    const t2 = checklistStore.toggleItem({ ...itemB, is_done: true });
+    await t2;
+    resolveFirstToggle({ ...itemB, is_done: true, updated_at: '2026-11-01T00:01:00Z' });
+    await t1;
+    expect(checklistStore.items()[0].is_done).toBe(false);
   });
 });

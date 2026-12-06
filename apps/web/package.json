@@ -22,6 +22,7 @@
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
     "@ngrx/signals": "^22.0.1",
+    "firebase": "^11.10.0",
     "maplibre-gl": "^5.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

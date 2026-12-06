@@ -1,6 +1,11 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 
-import { FirebaseWebConfig, getRuntimeConfig } from '../config/runtime-config';
+import { getRuntimeConfig } from '../config/runtime-config';
+import {
+  FIREBASE_AUTH_PROVIDER,
+  FirebaseAuthHandle,
+  FirebaseUserLike,
+} from './firebase-sdk.token';
 
 const DEFAULT_DEV_TOKEN = 'dev-local-user';
 const AUTH_TOKEN_STORAGE_KEY = 'tripilot.authToken';
@@ -12,46 +17,15 @@ interface OfflineSessionSnapshot {
   photoUrl: string | null;
 }
 
-interface FirebaseUserLike {
-  email?: string | null;
-  displayName?: string | null;
-  photoURL?: string | null;
-  getIdToken: () => Promise<string>;
-}
-
-interface FirebaseAppModule {
-  initializeApp: (config: FirebaseWebConfig) => unknown;
-}
-
-interface FirebaseAuthModule {
-  GoogleAuthProvider: new () => unknown;
-  getAuth: (app: unknown) => unknown;
-  onIdTokenChanged: (
-    auth: unknown,
-    callback: (user: FirebaseUserLike | null) => void | Promise<void>,
-  ) => void;
-  signInWithPopup: (auth: unknown, provider: unknown) => Promise<{ user: FirebaseUserLike }>;
-  signInWithEmailAndPassword: (
-    auth: unknown,
-    email: string,
-    password: string,
-  ) => Promise<{ user: FirebaseUserLike }>;
-  createUserWithEmailAndPassword: (
-    auth: unknown,
-    email: string,
-    password: string,
-  ) => Promise<{ user: FirebaseUserLike }>;
-  signOut: (auth: unknown) => Promise<void>;
-}
-
 /**
  * Signal-based authentication session supporting both local DEV mode
- * and cloud Firebase Auth (Google Sign-In) via runtime-config.js,
+ * and bundled cloud Firebase Auth (Google Sign-In) via runtime-config.js,
  * with offline read-only session continuity for installed PWAs.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthSessionService {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly firebaseProvider = inject(FIREBASE_AUTH_PROVIDER);
   private readonly firebaseConfig = getRuntimeConfig().firebase ?? null;
   private readonly idToken = signal<string | null>(null);
   private readonly emailSignal = signal<string | null>(null);
@@ -72,7 +46,8 @@ export class AuthSessionService {
       : true,
   );
 
-  private firebaseAuthInstance: unknown = null;
+  private firebaseAuthHandle: FirebaseAuthHandle | null = null;
+  private unsubscribeIdToken: (() => void) | null = null;
   private initInFlight: Promise<void> | null = null;
   private currentFirebaseUser: FirebaseUserLike | null = null;
   private readyResolve: (() => void) | null = null;
@@ -91,6 +66,13 @@ export class AuthSessionService {
         window.addEventListener('online', handleOnline);
         this.destroyRef.onDestroy(() => {
           window.removeEventListener('online', handleOnline);
+          this.unsubscribeIdToken?.();
+          this.unsubscribeIdToken = null;
+        });
+      } else {
+        this.destroyRef.onDestroy(() => {
+          this.unsubscribeIdToken?.();
+          this.unsubscribeIdToken = null;
         });
       }
     } else {
@@ -137,10 +119,11 @@ export class AuthSessionService {
       return;
     }
     await this.initFirebaseAuth();
-    const authMod = await this.loadFirebaseAuthModule();
-    const provider = new authMod.GoogleAuthProvider();
-    const result = await authMod.signInWithPopup(this.firebaseAuthInstance, provider);
-    await this.applyResolvedFirebaseUser(result.user);
+    if (!this.firebaseAuthHandle) {
+      throw new Error('Firebase Auth unavailable');
+    }
+    const user = await this.firebaseAuthHandle.signInWithGoogle();
+    await this.applyResolvedFirebaseUser(user);
   }
 
   async signInWithEmail(email: string, password: string): Promise<void> {
@@ -148,13 +131,11 @@ export class AuthSessionService {
       return;
     }
     await this.initFirebaseAuth();
-    const authMod = await this.loadFirebaseAuthModule();
-    const result = await authMod.signInWithEmailAndPassword(
-      this.firebaseAuthInstance,
-      email.trim(),
-      password,
-    );
-    await this.applyResolvedFirebaseUser(result.user);
+    if (!this.firebaseAuthHandle) {
+      throw new Error('Firebase Auth unavailable');
+    }
+    const user = await this.firebaseAuthHandle.signInWithEmail(email.trim(), password);
+    await this.applyResolvedFirebaseUser(user);
   }
 
   async signUpWithEmail(email: string, password: string): Promise<void> {
@@ -162,19 +143,16 @@ export class AuthSessionService {
       return;
     }
     await this.initFirebaseAuth();
-    const authMod = await this.loadFirebaseAuthModule();
-    const result = await authMod.createUserWithEmailAndPassword(
-      this.firebaseAuthInstance,
-      email.trim(),
-      password,
-    );
-    await this.applyResolvedFirebaseUser(result.user);
+    if (!this.firebaseAuthHandle) {
+      throw new Error('Firebase Auth unavailable');
+    }
+    const user = await this.firebaseAuthHandle.signUpWithEmail(email.trim(), password);
+    await this.applyResolvedFirebaseUser(user);
   }
 
   async signOut(): Promise<void> {
-    if (this.firebaseConfig && this.firebaseAuthInstance) {
-      const authMod = await this.loadFirebaseAuthModule();
-      await authMod.signOut(this.firebaseAuthInstance);
+    if (this.firebaseConfig && this.firebaseAuthHandle) {
+      await this.firebaseAuthHandle.signOut();
     }
     this.currentFirebaseUser = null;
     this.idToken.set(null);
@@ -189,7 +167,7 @@ export class AuthSessionService {
     if (!this.firebaseConfig) {
       return;
     }
-    if (!this.firebaseAuthInstance) {
+    if (!this.firebaseAuthHandle) {
       await this.initFirebaseAuth();
       return;
     }
@@ -296,7 +274,7 @@ export class AuthSessionService {
   }
 
   private async initFirebaseAuth(): Promise<void> {
-    if (this.firebaseAuthInstance || !this.firebaseConfig) {
+    if (this.firebaseAuthHandle || !this.firebaseConfig) {
       return;
     }
     if (this.initInFlight) {
@@ -305,18 +283,17 @@ export class AuthSessionService {
 
     const run = (async () => {
       try {
-        const appMod = await this.loadFirebaseAppModule();
-        const authMod = await this.loadFirebaseAuthModule();
-        const app = appMod.initializeApp(this.firebaseConfig!);
-        const auth = authMod.getAuth(app);
-        this.firebaseAuthInstance = auth;
+        const handle = await this.firebaseProvider.connect(this.firebaseConfig!);
+        this.firebaseAuthHandle = handle;
 
-        authMod.onIdTokenChanged(auth, async (user: FirebaseUserLike | null) => {
-          await this.applyResolvedFirebaseUser(user);
-          this.readySignal.set(true);
-          this.readyResolve?.();
-          this.readyResolve = null;
-        });
+        this.unsubscribeIdToken = handle.onIdTokenChanged(
+          async (user: FirebaseUserLike | null) => {
+            await this.applyResolvedFirebaseUser(user);
+            this.readySignal.set(true);
+            this.readyResolve?.();
+            this.readyResolve = null;
+          },
+        );
       } catch {
         this.restoreOfflineSessionIfOffline();
         this.readySignal.set(true);
@@ -329,15 +306,5 @@ export class AuthSessionService {
 
     this.initInFlight = run;
     return run;
-  }
-
-  protected loadFirebaseAppModule(): Promise<FirebaseAppModule> {
-    const url = 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-    return import(/* @vite-ignore */ url) as Promise<FirebaseAppModule>;
-  }
-
-  protected loadFirebaseAuthModule(): Promise<FirebaseAuthModule> {
-    const url = 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-    return import(/* @vite-ignore */ url) as Promise<FirebaseAuthModule>;
   }
 }

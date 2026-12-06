@@ -1,12 +1,23 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, provideRouter, RouterStateSnapshot, UrlTree } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  provideRouter,
+  RouterStateSnapshot,
+  UrlTree,
+} from '@angular/router';
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../api/tripilot-api.service';
 import { AuthStore } from '../../state/auth.store';
 import { authGuard } from './auth.guard';
 import { AuthSessionService, OFFLINE_SESSION_STORAGE_KEY } from './auth-session.service';
+import {
+  FIREBASE_AUTH_PROVIDER,
+  FirebaseAuthHandle,
+  FirebaseAuthProvider,
+  FirebaseUserLike,
+} from './firebase-sdk.token';
 
 const FIREBASE_CONFIG = {
   apiKey: 'test-key',
@@ -21,14 +32,27 @@ function setNavigatorOnline(online: boolean): void {
   });
 }
 
-describe('AuthSessionService offline PWA continuity', () => {
+function makeFakeUser(overrides?: Partial<FirebaseUserLike>): FirebaseUserLike {
+  return {
+    email: 'traveler@example.com',
+    displayName: 'Alex',
+    photoURL: null,
+    getIdToken: async () => 'fresh-jwt-123',
+    ...overrides,
+  };
+}
+
+describe('AuthSessionService offline PWA continuity and bundled SDK provider', () => {
   let originalConfig: typeof window.__TRIPILOT_CONFIG__;
   let originalOnLineDescriptor: PropertyDescriptor | undefined;
 
   beforeEach(() => {
     localStorage.clear();
     originalConfig = window.__TRIPILOT_CONFIG__;
-    originalOnLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    originalOnLineDescriptor = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      'onLine',
+    );
     window.__TRIPILOT_CONFIG__ = { firebase: FIREBASE_CONFIG };
   });
 
@@ -43,7 +67,7 @@ describe('AuthSessionService offline PWA continuity', () => {
     }
   });
 
-  it('keeps persisted user authenticated in offline read-only mode when Firebase CDN import fails and allows authGuard', async () => {
+  it('keeps persisted user authenticated in offline read-only mode when Firebase provider connect fails and allows authGuard', async () => {
     setNavigatorOnline(false);
     localStorage.setItem(
       OFFLINE_SESSION_STORAGE_KEY,
@@ -54,15 +78,15 @@ describe('AuthSessionService offline PWA continuity', () => {
       }),
     );
 
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAppModule: () => Promise<unknown> },
-      'loadFirebaseAppModule',
-    ).mockRejectedValue(new Error('Network offline'));
+    const providerMock: FirebaseAuthProvider = {
+      connect: vi.fn().mockRejectedValue(new Error('Network offline')),
+    };
 
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         provideHttpClient(),
+        { provide: FIREBASE_AUTH_PROVIDER, useValue: providerMock },
         {
           provide: TripilotApiService,
           useValue: {
@@ -95,13 +119,16 @@ describe('AuthSessionService offline PWA continuity', () => {
   it('redirects to /login when offline cold-start has no persisted offline session', async () => {
     setNavigatorOnline(false);
 
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAppModule: () => Promise<unknown> },
-      'loadFirebaseAppModule',
-    ).mockRejectedValue(new Error('Network offline'));
+    const providerMock: FirebaseAuthProvider = {
+      connect: vi.fn().mockRejectedValue(new Error('Network offline')),
+    };
 
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: FIREBASE_AUTH_PROVIDER, useValue: providerMock },
+      ],
     });
 
     const service = TestBed.inject(AuthSessionService);
@@ -128,27 +155,30 @@ describe('AuthSessionService offline PWA continuity', () => {
       }),
     );
 
-    const loadAppSpy = vi
-      .spyOn(
-        AuthSessionService.prototype as unknown as { loadFirebaseAppModule: () => Promise<unknown> },
-        'loadFirebaseAppModule',
-      )
-      .mockRejectedValueOnce(new Error('Offline'));
-
-    let authCallback: ((user: unknown) => Promise<void>) | null = null;
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAuthModule: () => Promise<unknown> },
-      'loadFirebaseAuthModule',
-    ).mockResolvedValue({
-      getAuth: () => ({ name: 'auth' }),
-      onIdTokenChanged: (_auth: unknown, cb: (user: unknown) => Promise<void>) => {
+    let authCallback: ((user: FirebaseUserLike | null) => void | Promise<void>) | null =
+      null;
+    const unsubscribeSpy = vi.fn();
+    const handleMock: FirebaseAuthHandle = {
+      onIdTokenChanged: (cb) => {
         authCallback = cb;
+        return unsubscribeSpy;
       },
-      signOut: async () => undefined,
-    });
+      signInWithGoogle: vi.fn(),
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+    const connectMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce(handleMock);
 
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: FIREBASE_AUTH_PROVIDER, useValue: { connect: connectMock } },
+      ],
     });
 
     const service = TestBed.inject(AuthSessionService);
@@ -156,18 +186,12 @@ describe('AuthSessionService offline PWA continuity', () => {
     expect(service.isOfflineSession()).toBe(true);
 
     // Simulate connectivity restoration.
-    loadAppSpy.mockResolvedValue({ initializeApp: () => ({ name: 'app' }) });
     setNavigatorOnline(true);
     window.dispatchEvent(new Event('online'));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(authCallback).not.toBeNull();
-    await authCallback!({
-      email: 'traveler@example.com',
-      displayName: 'Alex',
-      photoURL: null,
-      getIdToken: async () => 'fresh-jwt-123',
-    });
+    await authCallback!(makeFakeUser());
 
     expect(service.isAuthenticated()).toBe(true);
     expect(service.isOfflineSession()).toBe(false);
@@ -178,35 +202,40 @@ describe('AuthSessionService offline PWA continuity', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.isOfflineSession()).toBe(false);
     expect(localStorage.getItem(OFFLINE_SESSION_STORAGE_KEY)).toBeNull();
+
+    TestBed.resetTestingModule();
+    expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
   });
 
   it('preserves offline session when onIdTokenChanged user.getIdToken rejects while offline', async () => {
     setNavigatorOnline(false);
 
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAppModule: () => Promise<unknown> },
-      'loadFirebaseAppModule',
-    ).mockResolvedValue({ initializeApp: () => ({ name: 'app' }) });
-
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAuthModule: () => Promise<unknown> },
-      'loadFirebaseAuthModule',
-    ).mockResolvedValue({
-      getAuth: () => ({ name: 'auth' }),
-      onIdTokenChanged: (_auth: unknown, cb: (user: unknown) => Promise<void>) => {
-        void cb({
-          email: 'traveler@example.com',
-          displayName: 'Alex',
-          photoURL: null,
-          getIdToken: async () => {
-            throw new Error('auth/network-request-failed');
-          },
-        });
+    const handleMock: FirebaseAuthHandle = {
+      onIdTokenChanged: (cb) => {
+        void cb(
+          makeFakeUser({
+            getIdToken: async () => {
+              throw new Error('auth/network-request-failed');
+            },
+          }),
+        );
+        return () => undefined;
       },
-    });
+      signInWithGoogle: vi.fn(),
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signOut: vi.fn(),
+    };
 
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: FIREBASE_AUTH_PROVIDER,
+          useValue: { connect: vi.fn().mockResolvedValue(handleMock) },
+        },
+      ],
     });
 
     const service = TestBed.inject(AuthSessionService);
@@ -218,7 +247,7 @@ describe('AuthSessionService offline PWA continuity', () => {
     expect(localStorage.getItem(OFFLINE_SESSION_STORAGE_KEY)).not.toBeNull();
   });
 
-  it('clears persisted offline session when signing out offline without Firebase auth instance', async () => {
+  it('clears persisted offline session when signing out offline without Firebase auth handle', async () => {
     setNavigatorOnline(false);
     localStorage.setItem(
       OFFLINE_SESSION_STORAGE_KEY,
@@ -229,13 +258,15 @@ describe('AuthSessionService offline PWA continuity', () => {
       }),
     );
 
-    vi.spyOn(
-      AuthSessionService.prototype as unknown as { loadFirebaseAppModule: () => Promise<unknown> },
-      'loadFirebaseAppModule',
-    ).mockRejectedValue(new Error('Offline'));
-
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: FIREBASE_AUTH_PROVIDER,
+          useValue: { connect: vi.fn().mockRejectedValue(new Error('Offline')) },
+        },
+      ],
     });
 
     const service = TestBed.inject(AuthSessionService);
@@ -247,5 +278,44 @@ describe('AuthSessionService offline PWA continuity', () => {
     expect(service.isOfflineSession()).toBe(false);
     expect(service.userEmail()).toBeNull();
     expect(localStorage.getItem(OFFLINE_SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('signs in via injected FIREBASE_AUTH_PROVIDER and stores bearer token', async () => {
+    const signedInUser = makeFakeUser({
+      email: 'pilot@example.com',
+      displayName: 'Pilot',
+      getIdToken: async () => 'google-jwt-999',
+    });
+    const handleMock: FirebaseAuthHandle = {
+      onIdTokenChanged: (cb) => {
+        void cb(null);
+        return () => undefined;
+      },
+      signInWithGoogle: vi.fn().mockResolvedValue(signedInUser),
+      signInWithEmail: vi.fn().mockResolvedValue(signedInUser),
+      signUpWithEmail: vi.fn().mockResolvedValue(signedInUser),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: FIREBASE_AUTH_PROVIDER,
+          useValue: { connect: vi.fn().mockResolvedValue(handleMock) },
+        },
+      ],
+    });
+
+    const service = TestBed.inject(AuthSessionService);
+    await service.waitUntilReady();
+    expect(service.isAuthenticated()).toBe(false);
+
+    await service.signInWithGoogle();
+    expect(handleMock.signInWithGoogle).toHaveBeenCalledTimes(1);
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.userEmail()).toBe('pilot@example.com');
+    expect(service.getBearerToken()).toBe('google-jwt-999');
   });
 });
