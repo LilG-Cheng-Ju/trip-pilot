@@ -51,6 +51,18 @@
   --item-spot: #2e7d62;
   --category-shopping: #7c5cbf;
   --category-other: #8b93a1;
+  --category-food-ink: #b3442c;
+  --category-food-tint: rgba(212, 93, 66, 0.11);
+  --category-transit-ink: #244b8f;
+  --category-transit-tint: rgba(47, 95, 179, 0.11);
+  --category-lodging-ink: #8b652d;
+  --category-lodging-tint: rgba(196, 146, 76, 0.12);
+  --category-activity-ink: #22634d;
+  --category-activity-tint: rgba(46, 125, 98, 0.11);
+  --category-shopping-ink: #5f429c;
+  --category-shopping-tint: rgba(124, 92, 191, 0.12);
+  --category-other-ink: #525b6b;
+  --color-air-track: #93b4ec;
 
   /* Crisp Radii */
   --radius-xs: 5px;

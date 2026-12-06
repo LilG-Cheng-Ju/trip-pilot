@@ -553,4 +553,9 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'checklist.createListTitle': '新增清單',
   'checklist.deleteListConfirm': '刪除「{name}」？',
   'checklist.deleteListConfirmBtn': '確認刪除',
+  'a11y.skipToContent': '跳至主要內容',
+  'map.regionAria': '當日行程路線地圖',
+  'profile.tokenNameLabel': '金鑰名稱',
+  'stats.spendSummarySr': '各類別花費佔比：{summary}',
+  'stats.monthlySummarySr': '各月份出遊天數：{summary}',
 };

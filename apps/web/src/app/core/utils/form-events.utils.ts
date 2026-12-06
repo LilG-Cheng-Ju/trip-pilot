@@ -1,3 +1,9 @@
+/** Return true while IME composition is active so Enter confirms candidates instead of submitting. */
+export function isImeComposing(event: Event): boolean {
+  const kb = event as KeyboardEvent;
+  return Boolean(kb.isComposing) || kb.keyCode === 229;
+}
+
 /** Read string value from an HTML input, textarea, or select DOM event. */
 export function readInputValue(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;

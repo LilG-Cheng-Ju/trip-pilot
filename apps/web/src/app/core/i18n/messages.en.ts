@@ -551,6 +551,11 @@ export const MESSAGES_EN = {
   'checklist.createListTitle': 'New Personal List',
   'checklist.deleteListConfirm': 'Delete "{name}"?',
   'checklist.deleteListConfirmBtn': 'Delete',
+  'a11y.skipToContent': 'Skip to main content',
+  'map.regionAria': 'Daily itinerary route map',
+  'profile.tokenNameLabel': 'Token Name',
+  'stats.spendSummarySr': 'Category breakdown: {summary}',
+  'stats.monthlySummarySr': 'Active travel days by month: {summary}',
 } as const;
 
 export type TranslationKey = keyof typeof MESSAGES_EN;
