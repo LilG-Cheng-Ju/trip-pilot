@@ -1,5 +1,5 @@
 # Multi-stage uv Dockerfile supporting hot-reload development and slim production.
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim-bookworm AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /uvx /bin/
 
@@ -20,7 +20,7 @@ COPY app ./app
 RUN uv sync --frozen --no-dev --no-editable
 
 
-FROM python:3.12-slim AS dev
+FROM python:3.12-slim-bookworm AS dev
 
 COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /uvx /bin/
 
@@ -46,10 +46,10 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-exclude", ".venv/*"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-exclude '.venv/*'"]
 
 
-FROM python:3.12-slim AS prod
+FROM python:3.12-slim-bookworm AS prod
 
 WORKDIR /app
 
@@ -69,5 +69,8 @@ USER appuser
 
 ENV PORT=8080
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8080\")}/healthz', timeout=3)"]
 
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips='*'"]

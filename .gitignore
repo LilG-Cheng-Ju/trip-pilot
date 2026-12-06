@@ -25,6 +25,7 @@ firebase-debug.log
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
