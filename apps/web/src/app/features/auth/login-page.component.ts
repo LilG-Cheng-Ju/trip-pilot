@@ -16,6 +16,7 @@ import { MIN_PASSWORD_LENGTH } from '../../core/constants/app-limits';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.component';
 
 /** Smart container login page handling auth flows and delegating product artifact previews. */
@@ -114,19 +115,25 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
           }
 
           @if (session.isFirebaseEnabled()) {
-            <div class="mode-tabs" role="tablist">
+            <div class="mode-tabs" role="tablist" (keydown)="onModeTablistKeydown($event)">
               <button
                 type="button"
+                role="tab"
                 class="mode-tab"
                 [class.active]="authMode() === 'signin'"
+                [attr.aria-selected]="authMode() === 'signin'"
+                [attr.tabindex]="authMode() === 'signin' ? 0 : -1"
                 (click)="switchMode('signin')"
               >
                 {{ 'login.tabSignIn' | t }}
               </button>
               <button
                 type="button"
+                role="tab"
                 class="mode-tab"
                 [class.active]="authMode() === 'signup'"
+                [attr.aria-selected]="authMode() === 'signup'"
+                [attr.tabindex]="authMode() === 'signup' ? 0 : -1"
                 (click)="switchMode('signup')"
               >
                 {{ 'login.tabSignUp' | t }}
@@ -370,6 +377,10 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       font-weight: 600;
       cursor: pointer;
     }
+    .mode-tab:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
     .mode-tab.active {
       background: var(--color-surface);
       color: var(--color-primary);
@@ -562,6 +573,10 @@ export class LoginPageComponent {
   protected switchMode(mode: 'signin' | 'signup'): void {
     this.authMode.set(mode);
     this.error.set(null);
+  }
+
+  protected onModeTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement | null);
   }
 
   protected async submitEmailAuth(): Promise<void> {

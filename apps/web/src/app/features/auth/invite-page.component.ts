@@ -54,13 +54,13 @@ import { AuthStore } from '../../state/auth.store';
             <div class="status-icon alert" aria-hidden="true">
               <span class="ms-icon lg">block</span>
             </div>
-            <h2 class="card-title font-display">{{ 'invite.suspendedTitle' | t }}</h2>
+            <h1 class="card-title font-display">{{ 'invite.suspendedTitle' | t }}</h1>
             <p class="card-copy">{{ 'invite.suspendedCopy' | t }}</p>
           } @else {
             <div class="status-icon primary" aria-hidden="true">
               <span class="ms-icon lg">vpn_key</span>
             </div>
-            <h2 class="card-title font-display">{{ 'invite.title' | t }}</h2>
+            <h1 class="card-title font-display">{{ 'invite.title' | t }}</h1>
             <p class="card-copy">{{ 'invite.subtitle' | t }}</p>
 
             @if (error(); as errMsg) {
@@ -136,7 +136,7 @@ import { AuthStore } from '../../state/auth.store';
     .brand-name {
       font-family: var(--font-display);
       font-size: 1.125rem;
-      font-weight: 700;
+      font-weight: 600;
     }
 
     .topbar-actions {

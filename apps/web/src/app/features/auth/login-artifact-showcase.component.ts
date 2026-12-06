@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 
 import { SupportedLocale } from '../../core/i18n/i18n.service';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   LOGIN_PREVIEW_SLIDES,
   LoginPreviewSlide,
@@ -87,7 +88,12 @@ import {
         </div>
       }
 
-      <div class="artifact-switcher" role="tablist" aria-label="Sample destinations">
+      <div
+        class="artifact-switcher"
+        role="tablist"
+        aria-label="Sample destinations"
+        (keydown)="onSwitcherKeydown($event)"
+      >
         @for (slide of slides(); track slide.code; let idx = $index) {
           <button
             type="button"
@@ -95,6 +101,7 @@ import {
             class="artifact-switch-btn font-mono"
             [class.active]="activeSlideIndex() === idx"
             [attr.aria-selected]="activeSlideIndex() === idx"
+            [attr.tabindex]="activeSlideIndex() === idx ? 0 : -1"
             (click)="selectSlide(idx)"
           >
             {{ slide.code }}
@@ -221,9 +228,15 @@ import {
       cursor: pointer;
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
-    .artifact-switch-btn:hover:not(.active) {
-      background: rgba(248, 247, 244, 0.1);
-      color: rgba(248, 247, 244, 0.9);
+    .artifact-switch-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    @media (hover: hover) {
+      .artifact-switch-btn:hover:not(.active) {
+        background: rgba(248, 247, 244, 0.1);
+        color: rgba(248, 247, 244, 0.9);
+      }
     }
     .artifact-switch-btn.active {
       background: rgba(196, 146, 76, 0.18);
@@ -415,5 +428,9 @@ export class LoginArtifactShowcaseComponent {
   protected selectSlide(index: number): void {
     this.activeSlideIndex.set(index);
     this.rotationSeed.update((s) => s + 1);
+  }
+
+  protected onSwitcherKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement | null);
   }
 }

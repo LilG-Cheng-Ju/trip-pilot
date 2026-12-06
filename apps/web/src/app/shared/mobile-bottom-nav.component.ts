@@ -95,6 +95,10 @@ import { extractActiveTripIdFromUrl } from '../core/utils/trip-context.utils';
       font-weight: 600;
       transition: color 140ms ease;
     }
+    .bottom-item:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
     .bottom-item.active {
       color: var(--color-primary);
     }
@@ -105,8 +109,15 @@ import { extractActiveTripIdFromUrl } from '../core/utils/trip-context.utils';
       color: var(--color-text-secondary);
       border-right: 1px solid var(--color-border-soft);
     }
-    .back-item:hover {
-      color: var(--color-primary);
+    @media (hover: hover) {
+      .back-item:hover {
+        color: var(--color-primary);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bottom-item {
+        transition: none;
+      }
     }
     @media (min-width: 1024px) {
       :host {

@@ -60,7 +60,7 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('h1')?.textContent?.trim()).toBe('Tripilot');
+    expect(compiled.querySelector('.brand-name')?.textContent?.trim()).toBe('Tripilot');
     expect(compiled.querySelector('.beta-badge')?.textContent?.trim()).toBe('BETA');
     expect(compiled.textContent).toContain('Trips');
 
@@ -330,5 +330,82 @@ describe('App', () => {
     });
     fixture.detectChanges();
     expect(compiled.querySelector('app-system-banner')?.textContent).toContain('花費頁緊急搶修中');
+  });
+
+  it('focuses #main-content cleanly when activating the skip-to-content link', async () => {
+    const i18n = TestBed.inject(I18nService);
+    i18n.setLocale('en');
+
+    const fixture = TestBed.createComponent(App);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      await fixture.whenStable();
+      const compiled = fixture.nativeElement as HTMLElement;
+
+      const skipLink = compiled.querySelector('a.skip-link') as HTMLAnchorElement;
+      const mainEl = compiled.querySelector('#main-content') as HTMLElement;
+      expect(skipLink).toBeTruthy();
+      expect(skipLink.getAttribute('href')).toBe('#main-content');
+      expect(skipLink.textContent?.trim()).toBe('Skip to main content');
+      expect(mainEl.getAttribute('tabindex')).toBe('-1');
+
+      const clickEvent = new MouseEvent('click', { cancelable: true });
+      skipLink.dispatchEvent(clickEvent);
+      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(mainEl);
+    } finally {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
+  });
+
+  it('supports arrow-key menu navigation and restores focus to avatar button on Escape', async () => {
+    const i18n = TestBed.inject(I18nService);
+    i18n.setLocale('en');
+
+    const fixture = TestBed.createComponent(App);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      await fixture.whenStable();
+      const compiled = fixture.nativeElement as HTMLElement;
+
+      const avatarBtn = compiled.querySelector('.avatar-btn') as HTMLButtonElement;
+      avatarBtn.focus();
+      avatarBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const dropdown = document.querySelector('.account-dropdown[role="menu"]') as HTMLElement;
+      const items = Array.from(dropdown.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      expect(items.length).toBeGreaterThanOrEqual(2);
+
+      // Dispatch keydown on document/overlay so CdkConnectedOverlay overlayKeydown fires.
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(items[0]);
+
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(items[items.length - 1]);
+
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(items[0]);
+
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.querySelector('.account-dropdown')).toBeNull();
+      expect(document.activeElement).toBe(avatarBtn);
+    } finally {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
   });
 });

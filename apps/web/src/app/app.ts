@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
@@ -29,6 +30,7 @@ import { TranslatePipe } from './core/i18n/translate.pipe';
 import { BackendWakeService } from './core/network/backend-wake.service';
 import { NetworkStatusService } from './core/network/network-status.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
+import { handleMenuKeydown } from './core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
   isClickInsideElement,
@@ -92,6 +94,7 @@ export class App {
   protected readonly network = inject(NetworkStatusService);
   protected readonly pwaUpdate = inject(PwaUpdateService);
   private readonly sessionCleanup = inject(SessionCleanupService);
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly avatarBtn = viewChild<ElementRef<HTMLButtonElement>>('avatarBtn');
 
@@ -161,6 +164,15 @@ export class App {
     return label.trim().charAt(0).toUpperCase() || 'T';
   });
 
+  protected focusMainContent(event: Event): void {
+    // Prevent hash navigation from interfering with Angular Router while moving keyboard focus to main.
+    event.preventDefault();
+    const mainEl = this.document.getElementById('main-content');
+    if (mainEl instanceof HTMLElement) {
+      mainEl.focus();
+    }
+  }
+
   protected toggleAccountMenu(event: Event): void {
     event.stopPropagation();
     this.accountMenuOpen.update((v) => !v);
@@ -222,6 +234,10 @@ export class App {
     if (event.key === 'Escape') {
       event.stopPropagation();
       this.accountMenuOpen.set(false);
+      this.avatarBtn()?.nativeElement.focus();
+      return;
     }
+    const menuEl = this.document.querySelector<HTMLElement>('.account-dropdown[role="menu"]');
+    handleMenuKeydown(event, menuEl);
   }
 }

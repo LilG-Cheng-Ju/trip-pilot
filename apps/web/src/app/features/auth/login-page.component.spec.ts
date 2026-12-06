@@ -88,4 +88,51 @@ describe('LoginPageComponent', () => {
     expect(host.querySelector('.artifact-flight')?.textContent).toContain('PRG');
     expect(host.querySelector('.artifact-paper')?.textContent).toContain('Prague Old Town');
   });
+
+  it('supports arrow-key tablist navigation with roving tabindex on artifact switcher and auth mode tabs', () => {
+    const authSession = TestBed.inject(AuthSessionService) as unknown as {
+      isFirebaseEnabled: () => boolean;
+    };
+    authSession.isFirebaseEnabled = () => true;
+
+    const fixture = TestBed.createComponent(LoginPageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      const modeTablist = host.querySelector('.mode-tabs[role="tablist"]') as HTMLElement;
+      const modeTabs = Array.from(modeTablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      expect(modeTabs).toHaveLength(2);
+      expect(modeTabs[0].getAttribute('tabindex')).toBe('0');
+      expect(modeTabs[1].getAttribute('tabindex')).toBe('-1');
+
+      modeTabs[0].focus();
+      modeTablist.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(modeTabs[1]);
+      expect(modeTabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(modeTabs[1].getAttribute('tabindex')).toBe('0');
+      expect(modeTabs[0].getAttribute('tabindex')).toBe('-1');
+
+      const switcher = host.querySelector('.artifact-switcher[role="tablist"]') as HTMLElement;
+      const switchTabs = Array.from(switcher.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      expect(switchTabs[0].getAttribute('tabindex')).toBe('0');
+      expect(switchTabs[1].getAttribute('tabindex')).toBe('-1');
+
+      switchTabs[0].focus();
+      switcher.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(switchTabs[1]);
+      expect(switchTabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(switchTabs[1].getAttribute('tabindex')).toBe('0');
+    } finally {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
+  });
 });

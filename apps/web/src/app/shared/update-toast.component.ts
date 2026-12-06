@@ -96,7 +96,6 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       border-radius: var(--radius-md);
       background: var(--color-surface);
       border: 1px solid var(--color-border);
-      border-left: 3px solid var(--color-accent);
       box-shadow: var(--shadow-float);
       animation: toastSlideUp 220ms ease-out;
     }
@@ -126,7 +125,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       background: var(--color-accent-soft);
       color: var(--color-accent-ink);
       font-size: 0.7rem;
-      font-weight: 700;
+      font-weight: 600;
       letter-spacing: 0.02em;
     }
 
@@ -153,7 +152,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     .toast-title {
       margin: 0 0 5px;
       font-size: 0.875rem;
-      font-weight: 700;
+      font-weight: 600;
       line-height: 1.35;
       color: var(--color-primary);
     }
@@ -186,6 +185,12 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
         right: 20px;
         bottom: 20px;
         width: min(380px, calc(100vw - 40px));
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .update-toast {
+        animation: none;
       }
     }
   `,

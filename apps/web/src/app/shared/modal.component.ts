@@ -1,19 +1,25 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   ChangeDetectionStrategy,
   Component,
   DOCUMENT,
   inject,
   input,
+  OnChanges,
+  OnDestroy,
   output,
+  SimpleChanges,
 } from '@angular/core';
 
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
-/** Reusable modal (centered on desktop, bottom sheet on mobile) with scroll lock. */
+let nextModalTitleId = 0;
+
+/** Reusable modal (centered on desktop, bottom sheet on mobile) with focus trap and scroll lock. */
 @Component({
   selector: 'app-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [CdkTrapFocus, TranslatePipe],
   host: {
     '(document:keydown.escape)': 'onEscape()',
   },
@@ -23,12 +29,17 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
         class="modal-backdrop"
         role="dialog"
         aria-modal="true"
-        [attr.aria-label]="title()"
+        [attr.aria-labelledby]="titleId"
         (click)="onBackdropClick($event)"
       >
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          cdkTrapFocus
+          [cdkTrapFocusAutoCapture]="true"
+          (click)="$event.stopPropagation()"
+        >
           <header class="modal-head">
-            <h3 class="modal-title">{{ title() }}</h3>
+            <h2 [id]="titleId" class="modal-title">{{ title() }}</h2>
             <button
               type="button"
               class="close-btn"
@@ -94,14 +105,19 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       color: var(--color-text-secondary);
       cursor: pointer;
     }
+    .close-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
     .close-btn::after {
       content: '';
       position: absolute;
       inset: -4px;
     }
     .modal-body {
-      padding: var(--space-5);
+      padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
       overflow-y: auto;
+      overscroll-behavior: contain;
     }
     @media (min-width: 640px) {
       .modal-backdrop {
@@ -111,10 +127,13 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       .modal-panel {
         border-radius: var(--radius-lg);
       }
+      .modal-body {
+        padding: var(--space-5);
+      }
     }
   `,
 })
-export class AppModalComponent {
+export class AppModalComponent implements OnChanges, OnDestroy {
   readonly open = input(false);
   readonly title = input('');
   /** Disable while the sheet holds unsaved work so a stray tap outside cannot discard it. */
@@ -122,7 +141,34 @@ export class AppModalComponent {
   readonly closeOnEscape = input(true);
   readonly closed = output<void>();
 
+  protected readonly titleId = `app-modal-title-${++nextModalTitleId}`;
+
   private readonly document = inject(DOCUMENT);
+  private openerElement: HTMLElement | null = null;
+  private wasOpen = false;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['open']) {
+      return;
+    }
+    const isOpen = this.open();
+    if (isOpen && !this.wasOpen) {
+      // Capture before @if renders .modal-panel and CdkTrapFocus moves focus inside.
+      const active = this.document.activeElement;
+      this.openerElement = active instanceof HTMLElement ? active : null;
+      this.wasOpen = true;
+    } else if (!isOpen && this.wasOpen) {
+      this.wasOpen = false;
+      this.restoreOpenerFocus();
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.wasOpen) {
+      this.wasOpen = false;
+      this.restoreOpenerFocus();
+    }
+  }
 
   protected onEscape(): void {
     if (!this.open() || !this.closeOnEscape()) {
@@ -138,6 +184,14 @@ export class AppModalComponent {
   protected onBackdropClick(event: MouseEvent): void {
     if (this.closeOnBackdrop() && event.target === event.currentTarget) {
       this.closed.emit();
+    }
+  }
+
+  private restoreOpenerFocus(): void {
+    const opener = this.openerElement;
+    this.openerElement = null;
+    if (opener && opener.isConnected) {
+      opener.focus();
     }
   }
 }

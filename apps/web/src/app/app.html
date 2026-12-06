@@ -1,4 +1,7 @@
 <div class="app-shell" [class.public-mode]="hideAppChrome()">
+  <a class="skip-link" href="#main-content" (click)="focusMainContent($event)">
+    {{ 'a11y.skipToContent' | t }}
+  </a>
   @if (!hideAppChrome()) {
     <header class="topbar">
       <div class="topbar-left">
@@ -20,7 +23,7 @@
             <polygon points="396,108 172,190 224,226" fill="currentColor" />
             <polygon points="396,108 258,252 310,308" fill="currentColor" />
           </svg>
-          <h1 class="brand-name">{{ 'app.name' | t }}</h1>
+          <span class="brand-name">{{ 'app.name' | t }}</span>
           @if (isBeta) {
             <span class="beta-badge">BETA</span>
           }
@@ -66,7 +69,14 @@
             (click)="toggleAccountMenu($event)"
           >
             @if (auth.userPhotoUrl(); as photoUrl) {
-              <img [src]="photoUrl" alt="" class="avatar-img" referrerpolicy="no-referrer" />
+              <img
+                [src]="photoUrl"
+                alt=""
+                class="avatar-img"
+                width="30"
+                height="30"
+                referrerpolicy="no-referrer"
+              />
             } @else {
               <span class="avatar-initial">{{ avatarInitial() }}</span>
             }
@@ -91,7 +101,14 @@
               <div class="account-header">
                 <div class="account-avatar-lg">
                   @if (auth.userPhotoUrl(); as photoUrl) {
-                    <img [src]="photoUrl" alt="" class="avatar-img" referrerpolicy="no-referrer" />
+                    <img
+                      [src]="photoUrl"
+                      alt=""
+                      class="avatar-img"
+                      width="38"
+                      height="38"
+                      referrerpolicy="no-referrer"
+                    />
                   } @else {
                     <span>{{ avatarInitial() }}</span>
                   }
@@ -200,7 +217,7 @@
     </div>
   }
 
-  <main class="main-canvas">
+  <main id="main-content" class="main-canvas" tabindex="-1">
     <router-outlet />
   </main>
 

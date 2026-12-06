@@ -10,6 +10,14 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { PlaceCandidate } from '../../core/models/tripilot.models';
 import { ItemFormModalComponent, ItemFormSubmitEvent } from './item-form-modal.component';
 
+function getDialogHeadingText(host: HTMLElement): string | undefined {
+  const labelledBy = host.querySelector('[role="dialog"]')?.getAttribute('aria-labelledby');
+  if (!labelledBy) {
+    return undefined;
+  }
+  return host.querySelector(`[id="${labelledBy}"]`)?.textContent?.trim();
+}
+
 describe('ItemFormModalComponent', () => {
   let resolvePlaceUrlSpy: ReturnType<typeof vi.fn>;
   let searchPlacesSpy: ReturnType<typeof vi.fn>;
@@ -61,7 +69,7 @@ describe('ItemFormModalComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Add Spot');
+    expect(getDialogHeadingText(host)).toBe('Add Spot');
 
     const titleInput = host.querySelector<HTMLInputElement>('input[name="itemTitle"]')!;
     titleInput.value = 'Kawaguchiko Station';
@@ -77,7 +85,7 @@ describe('ItemFormModalComponent', () => {
     matSelect.selectionChange.emit(new MatSelectChange(matSelect, 'STAY'));
     fixture.detectChanges();
 
-    expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Add Stay');
+    expect(getDialogHeadingText(host)).toBe('Add Stay');
     expect(host.querySelector<HTMLInputElement>('input[name="itemTitle"]')?.value).toBe(
       'Kawaguchiko Station',
     );
@@ -134,9 +142,7 @@ describe('ItemFormModalComponent', () => {
 
     expect(host.querySelector('.added-banner')?.textContent).toContain('Added "Ichiran Ramen"');
     expect(host.querySelector<HTMLInputElement>('input[name="itemTitle"]')?.value).toBe('');
-    expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
-      'Add Food & Drink',
-    );
+    expect(getDialogHeadingText(host)).toBe('Add Food & Drink');
     const timeInputs = host.querySelectorAll<HTMLInputElement>('app-time-input input');
     expect(timeInputs[0]?.value).toBe('13:30');
     expect(timeInputs[1]?.value ?? '').toBe('');

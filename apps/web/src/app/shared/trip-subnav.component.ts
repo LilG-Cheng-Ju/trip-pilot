@@ -16,7 +16,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
             <span class="ms-icon sm" aria-hidden="true">arrow_back</span>
           </a>
           <div class="title-block">
-            <h2 class="trip-name">{{ title() }}</h2>
+            <h1 class="trip-name">{{ title() }}</h1>
             @if (dateRange()) {
               <p class="trip-range tabular-nums">{{ dateRange() }}</p>
             }
@@ -92,8 +92,14 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       position: absolute;
       inset: -5px;
     }
-    .back-btn:hover {
-      border-color: var(--color-primary);
+    @media (hover: hover) {
+      .back-btn:hover {
+        border-color: var(--color-primary);
+      }
+    }
+    .back-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
     .title-block {
       min-width: 0;
@@ -143,8 +149,14 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       font-weight: 600;
       transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    .ws-tab:hover {
-      color: var(--color-primary);
+    @media (hover: hover) {
+      .ws-tab:hover {
+        color: var(--color-primary);
+      }
+    }
+    .ws-tab:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
     .ws-tab.active {
       background: var(--color-surface);
@@ -188,6 +200,11 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
         padding: 0 10px;
         border-radius: var(--radius-xs);
         font-size: 0.82rem;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ws-tab {
+        transition: none;
       }
     }
   `,
