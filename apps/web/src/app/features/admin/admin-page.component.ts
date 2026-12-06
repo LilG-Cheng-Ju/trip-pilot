@@ -453,8 +453,9 @@ interface PendingAdminAction {
       border-radius: var(--radius-md);
       background:
         radial-gradient(circle at 100% 0%, rgba(196, 146, 76, 0.2), transparent 52%),
-        var(--color-primary);
-      color: var(--color-text-on-primary);
+        var(--color-hero-bg);
+      border: 1px solid var(--color-hero-border);
+      color: var(--color-on-hero);
       box-shadow: var(--shadow-card);
     }
 
@@ -490,7 +491,7 @@ interface PendingAdminAction {
       margin: 0;
       font-size: 1.4rem;
       font-weight: 600;
-      color: var(--color-bg);
+      color: var(--color-on-hero);
     }
 
     .hero-refresh-btn {
@@ -501,8 +502,8 @@ interface PendingAdminAction {
       padding: 0 11px;
       border: 1px solid rgba(248, 247, 244, 0.22);
       border-radius: var(--radius-sm);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--color-bg);
+      background: rgba(248, 247, 244, 0.08);
+      color: var(--color-on-hero);
       font: inherit;
       font-size: 0.78rem;
       font-weight: 600;
@@ -520,7 +521,7 @@ interface PendingAdminAction {
     }
 
     .hero-refresh-btn:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(248, 247, 244, 0.15);
       border-color: var(--color-accent-light);
     }
 
@@ -561,7 +562,7 @@ interface PendingAdminAction {
       font-size: 1.45rem;
       font-weight: 600;
       line-height: 1.1;
-      color: var(--color-bg);
+      color: var(--color-on-hero);
     }
 
     .kpi-val.accent {
@@ -678,7 +679,7 @@ interface PendingAdminAction {
       margin-bottom: var(--space-3);
       border-radius: var(--radius-sm);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-size: 0.84rem;
       font-weight: 600;
     }
@@ -759,15 +760,15 @@ interface PendingAdminAction {
       align-items: center;
       justify-content: center;
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-size: 0.8rem;
       font-weight: 600;
     }
 
     .user-avatar.owner {
-      background: var(--color-primary);
-      color: var(--color-accent-light);
-      box-shadow: inset 0 0 0 1px rgba(196, 146, 76, 0.5);
+      background: var(--color-hero-bg);
+      color: var(--color-on-hero);
+      border: 1px solid var(--color-hero-border);
     }
 
     .record-main {
@@ -836,7 +837,7 @@ interface PendingAdminAction {
     .badge.self,
     .badge.status-available {
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .badge.role {
@@ -854,7 +855,7 @@ interface PendingAdminAction {
       font-family: var(--font-mono);
       font-size: 0.88rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .invite-note {

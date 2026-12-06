@@ -264,7 +264,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
     .mode-btn.active,
     .method-btn.active {
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       box-shadow: var(--shadow-card);
     }
     .manage-btn {
@@ -275,7 +275,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       border: none;
       border-radius: var(--radius-sm);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.76rem;
       font-weight: 600;
@@ -283,8 +283,8 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       transition: background-color 140ms ease;
     }
     .manage-btn:hover:not(:disabled) {
-      background: rgba(22, 33, 54, 0.12);
-      color: var(--color-primary);
+      background: var(--color-border);
+      color: var(--color-heading);
     }
     .payer-row {
       display: flex;
@@ -322,7 +322,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       font-weight: 600;
     }
     .member-chip.active .dot {
-      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65);
+      box-shadow: 0 0 0 1.5px var(--color-surface);
     }
     .dot {
       width: 7px;
@@ -414,7 +414,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
       cursor: pointer;
     }
     .lock-btn.locked {
-      color: var(--color-primary);
+      color: var(--color-heading);
       background: var(--color-primary-tint);
     }
     .quick-fill-btn {

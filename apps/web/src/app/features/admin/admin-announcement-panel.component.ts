@@ -200,7 +200,7 @@ const TONE_OPTIONS: readonly ToneOption[] = [
       margin: 0;
       font-size: 1.08rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .panel-sub {
@@ -227,7 +227,7 @@ const TONE_OPTIONS: readonly ToneOption[] = [
 
     .badge.live-badge {
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .updated-meta {
@@ -281,7 +281,7 @@ const TONE_OPTIONS: readonly ToneOption[] = [
     .tone-card.tone-info.selected {
       background: var(--color-primary-tint);
       border-color: var(--color-primary);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .tone-card.tone-warning.selected {

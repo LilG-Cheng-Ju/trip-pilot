@@ -18,7 +18,7 @@
   margin: 0;
   font-size: 1.35rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .scope-tabs {
   grid-area: scope;
@@ -60,8 +60,8 @@
 }
 .seg-btn.active {
   background: var(--color-surface);
-  color: var(--color-primary);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  color: var(--color-heading);
+  box-shadow: var(--shadow-thumb);
 }
 .seg-btn:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -95,8 +95,9 @@
     'modes';
   gap: 8px;
   padding: 15px 18px;
-  background: var(--color-primary);
-  color: var(--color-text-on-primary);
+  background: var(--color-hero-bg);
+  color: var(--color-on-hero);
+  border-bottom: 1px solid var(--color-hero-border);
 }
 .hero-top {
   grid-area: top;
@@ -140,14 +141,14 @@
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
-  color: var(--color-primary);
+  color: var(--color-heading);
   overflow-wrap: anywhere;
 }
 .kpi-value.hero-value {
   margin: 0;
   font-size: 1.95rem;
   line-height: 1.06;
-  color: var(--color-bg);
+  color: var(--color-on-hero);
 }
 .hero-unit {
   font-family: var(--font-sans);
@@ -217,7 +218,7 @@
 .mode-val {
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--color-bg);
+  color: var(--color-on-hero);
 }
 .mode-meta {
   font-size: 0.74rem;
@@ -286,12 +287,12 @@
   margin: 0;
   font-size: 1.08rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .panel-total {
   font-size: 0.86rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .panel-count {
   font-size: 0.78rem;
@@ -342,7 +343,7 @@
 .country-count,
 .trip-spend {
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .country-code,
 .scope-tag {
@@ -422,7 +423,7 @@
   min-height: 15px;
   font-size: 0.7rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .month-track {
   width: 100%;
@@ -442,7 +443,7 @@
 }
 .month-col.active .month-num {
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .cadence-caption {
   margin: 14px 0 0;
@@ -487,7 +488,7 @@
   font-size: 0.94rem;
   font-weight: 600;
   line-height: 1.36;
-  color: var(--color-primary);
+  color: var(--color-heading);
   overflow-wrap: anywhere;
 }
 .trip-row-meta {
@@ -554,9 +555,9 @@
   border-radius: var(--radius-xs);
   background: linear-gradient(
     90deg,
-    var(--color-surface-muted) 25%,
-    var(--color-surface-alt) 50%,
-    var(--color-surface-muted) 75%
+    var(--color-surface-alt) 25%,
+    var(--color-surface-muted) 50%,
+    var(--color-surface-alt) 75%
   );
   background-size: 200% 100%;
   animation: stats-skeleton-shimmer 1.4s ease-in-out infinite;
@@ -565,9 +566,9 @@
 .skeleton-map.hero-tone {
   background: linear-gradient(
     90deg,
-    rgba(248, 247, 244, 0.12) 25%,
-    rgba(248, 247, 244, 0.22) 50%,
-    rgba(248, 247, 244, 0.12) 75%
+    rgba(248, 247, 244, 0.08) 25%,
+    rgba(248, 247, 244, 0.14) 50%,
+    rgba(248, 247, 244, 0.08) 75%
   );
   background-size: 200% 100%;
   animation: stats-skeleton-shimmer 1.4s ease-in-out infinite;
@@ -634,7 +635,7 @@
   }
   .skeleton-bar.hero-tone,
   .skeleton-map.hero-tone {
-    background: rgba(248, 247, 244, 0.14);
+    background: rgba(248, 247, 244, 0.1);
   }
 }
 

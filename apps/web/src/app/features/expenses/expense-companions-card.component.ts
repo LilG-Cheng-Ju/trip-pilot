@@ -195,7 +195,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
       margin: 0;
       font-size: 0.9375rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .manage-link,
     .copy-btn {
@@ -206,7 +206,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
       border: none;
       border-radius: var(--radius-sm);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.74rem;
       font-weight: 600;
@@ -215,8 +215,8 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     }
     .manage-link:hover:not(:disabled),
     .copy-btn:hover {
-      background: rgba(22, 33, 54, 0.12);
-      color: var(--color-primary);
+      background: var(--color-border);
+      color: var(--color-heading);
     }
     .member-bars {
       display: flex;
@@ -359,14 +359,14 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     }
     .transfer-amt {
       font-size: 0.8125rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .settle-btn {
       padding: 4px 10px;
       border: none;
       border-radius: var(--radius-sm);
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.72rem;
       font-weight: 600;

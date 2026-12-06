@@ -189,7 +189,7 @@ let nextPickerInstanceId = 0;
     .option-item.active,
     .option-item:focus-visible {
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .option-item:focus-visible {
       outline: 2px solid var(--color-accent);
@@ -198,7 +198,7 @@ let nextPickerInstanceId = 0;
     @media (hover: hover) {
       .option-item:hover {
         background: var(--color-primary-tint);
-        color: var(--color-primary);
+        color: var(--color-heading);
       }
     }
     .iata-code {

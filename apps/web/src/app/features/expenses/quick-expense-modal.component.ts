@@ -272,7 +272,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       margin-bottom: var(--space-3);
       border-radius: var(--radius-sm);
       background: var(--color-accent-soft);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-size: 0.8125rem;
     }
     .linked-label {
@@ -325,7 +325,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       margin-top: -4px;
       font-size: 0.78rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .fx-warning-banner {
       display: flex;
@@ -334,7 +334,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       padding: 8px 10px;
       border-radius: var(--radius-sm);
       background: var(--color-alert-soft);
-      border: 1px solid rgba(200, 75, 59, 0.35);
+      border: 1px solid var(--color-alert);
       color: var(--color-alert);
       font-size: 0.78rem;
       font-weight: 600;
@@ -384,7 +384,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
       border: none;
       border-radius: var(--radius-sm);
       background: transparent;
-      color: var(--color-primary);
+      color: var(--color-heading);
       cursor: pointer;
       flex-shrink: 0;
     }

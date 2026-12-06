@@ -184,7 +184,8 @@ import {
       border: none;
       border-radius: var(--radius-xs);
       background: transparent;
-      color: rgba(255, 255, 255, 0.8);
+      color: var(--color-text-on-primary);
+      opacity: 0.85;
       padding: 0;
       cursor: pointer;
     }
@@ -268,7 +269,7 @@ import {
     }
     .option-item.selected {
       background: var(--color-primary-tint);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font-weight: 600;
     }
     .code {

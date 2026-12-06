@@ -57,7 +57,7 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
             <path
               class="hero-geo-arc"
               [attr.d]="arc.path"
-              stroke="#C4924C"
+              stroke="var(--color-accent)"
               [attr.stroke-width]="arc.strokeWidth"
               [attr.stroke-opacity]="arc.opacity"
               stroke-linecap="round"
@@ -70,8 +70,8 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
                 [attr.cx]="node.x"
                 [attr.cy]="node.y"
                 [attr.r]="node.radius"
-                fill="#162136"
-                stroke="#C4924C"
+                fill="var(--color-hero-bg)"
+                stroke="var(--color-accent)"
                 stroke-width="1.8"
               />
             } @else {
@@ -80,7 +80,7 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
                 [attr.cx]="node.x"
                 [attr.cy]="node.y"
                 [attr.r]="node.radius"
-                fill="#F3D7A4"
+                fill="var(--color-accent-light)"
                 [attr.fill-opacity]="node.opacity"
               />
             }
@@ -115,7 +115,7 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
                 [attr.width]="r.fillWidth"
                 height="3"
                 rx="1.5"
-                fill="#C4924C"
+                fill="var(--color-accent)"
                 fill-opacity="0.9"
               />
               @for (tick of r.ticks; track $index) {
@@ -144,8 +144,8 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
               [attr.cx]="node.x"
               [attr.cy]="node.y"
               [attr.r]="node.radius"
-              fill="#162136"
-              stroke="#C4924C"
+              fill="var(--color-hero-bg)"
+              stroke="var(--color-accent)"
               stroke-opacity="0.6"
               stroke-width="1.6"
             />
@@ -206,7 +206,7 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
       font-weight: 600;
       fill: rgba(248, 247, 244, 0.88);
       paint-order: stroke;
-      stroke: var(--color-primary);
+      stroke: var(--color-hero-bg);
       stroke-width: 3.5px;
       stroke-linejoin: round;
     }

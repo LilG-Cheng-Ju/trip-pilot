@@ -64,12 +64,12 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-primary);
+  color: var(--color-heading);
   cursor: pointer;
   flex-shrink: 0;
 }
 .fx-btn:hover {
-  background: rgba(27, 42, 74, 0.08);
+  background: var(--color-hover-wash);
 }
 .fx-warning-banner {
   display: flex;
@@ -78,7 +78,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--color-alert-soft);
-  border: 1px solid rgba(200, 75, 59, 0.35);
+  border: 1px solid var(--color-alert);
   color: var(--color-alert);
   font-size: 0.78rem;
   font-weight: 600;
@@ -93,7 +93,7 @@
 .preview-line {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-heading);
 }
 .fx-hint {
   margin-left: auto;

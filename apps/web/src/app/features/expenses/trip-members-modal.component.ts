@@ -231,6 +231,8 @@ import { AppModalComponent } from '../../shared/modal.component';
       padding: 4px 8px;
       border: 1px solid var(--color-primary);
       border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      color: var(--color-text-primary);
       font: inherit;
       font-size: 1rem;
     }
@@ -252,7 +254,7 @@ import { AppModalComponent } from '../../shared/modal.component';
     }
     .icon-btn:hover:not(:disabled) {
       background: var(--color-surface-alt);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .icon-btn.danger:hover:not(:disabled) {
       background: var(--color-alert-soft);

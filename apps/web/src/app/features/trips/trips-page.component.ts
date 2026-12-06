@@ -290,8 +290,8 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     }
     .tab-pill.active {
       background: var(--color-surface);
-      color: var(--color-primary);
-      box-shadow: var(--shadow-card);
+      color: var(--color-heading);
+      box-shadow: var(--shadow-thumb);
     }
     .tab-pill:focus-visible {
       outline: 2px solid var(--color-accent);
@@ -340,9 +340,9 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       border-radius: var(--radius-xs);
       background: linear-gradient(
         90deg,
-        var(--color-surface-muted) 25%,
-        var(--color-surface-alt) 50%,
-        var(--color-surface-muted) 75%
+        var(--color-surface-alt) 25%,
+        var(--color-surface-muted) 50%,
+        var(--color-surface-alt) 75%
       );
       background-size: 200% 100%;
       animation: trips-skeleton-shimmer 1.4s ease-in-out infinite;
@@ -393,7 +393,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     .onboarding-title {
       margin: 0 0 6px;
       font-size: 1.25rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .onboarding-sub {
       margin: 0 0 var(--space-4);
@@ -477,7 +477,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       font-weight: 600;
       line-height: 1.28;
       letter-spacing: -0.015em;
-      color: var(--color-text-primary);
+      color: var(--color-heading);
     }
     .trip-dest {
       margin: 0;
@@ -531,8 +531,8 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     }
     .card-ghost-action:hover:not(:disabled),
     .card-ghost-action:focus-visible:not(:disabled) {
-      background: rgba(20, 24, 31, 0.06);
-      color: var(--color-primary);
+      background: var(--color-hover-wash);
+      color: var(--color-heading);
     }
     .card-ghost-action.alert {
       color: var(--color-alert);

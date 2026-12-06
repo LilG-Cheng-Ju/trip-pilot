@@ -80,7 +80,7 @@ import { AppModalComponent } from './modal.component';
       font-family: var(--font-mono);
       font-size: 0.78rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
       background: var(--color-primary-tint);
       padding: 2px 8px;
       border-radius: var(--radius-xs);

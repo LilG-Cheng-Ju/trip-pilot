@@ -148,7 +148,7 @@ export interface MoveItemConfirmEvent {
       flex: 1;
       min-width: 0;
       font-size: 0.875rem;
-      color: var(--color-primary);
+      color: var(--color-heading);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -222,7 +222,7 @@ export interface MoveItemConfirmEvent {
     .day-num {
       font-size: 0.85rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .day-date {
       font-size: 0.76rem;
