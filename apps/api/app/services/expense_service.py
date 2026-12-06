@@ -564,7 +564,11 @@ class ExpenseService:
             .where(Expense.id == expense.id)
             .options(selectinload(Expense.splits))
         )
-        assert created is not None
+        if created is None:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to reload created expense",
+            )
         return ExpenseResponse.model_validate(created)
 
     async def update_expense(
@@ -693,7 +697,11 @@ class ExpenseService:
             .where(Expense.id == expense.id)
             .options(selectinload(Expense.splits))
         )
-        assert updated is not None
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to reload updated expense",
+            )
         return ExpenseResponse.model_validate(updated)
 
     async def delete_expense(self, expense_id: str, user_id: str) -> None:

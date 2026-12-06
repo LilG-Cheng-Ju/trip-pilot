@@ -1,7 +1,9 @@
 """Tests for structured logging, request IDs, rate limiting, and hardening."""
 
 import socket
+import sqlite3
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -409,4 +411,86 @@ def test_blank_rate_limit_enabled_env_defaults_cleanly(
 ) -> None:
     monkeypatch.setenv("RATE_LIMIT_ENABLED", "")
     assert Settings().rate_limit_enabled is None
+
+
+@pytest.mark.asyncio
+async def test_api_edge_security_headers_and_cors_allowlist() -> None:
+    prod_settings = Settings(
+        app_env="PROD",
+        cors_origins="http://localhost:4200",
+        rate_limit_enabled=False,
+    )
+    client, engine, session = await _build_prod_test_client(prod_settings)
+    await session.close()
+    try:
+        async with client:
+            for path, expected_status in (
+                ("/healthz", 200),
+                ("/readyz", 200),
+                ("/_test/boom", 500),
+            ):
+                resp = await client.get(path)
+                assert resp.status_code == expected_status
+                assert resp.headers["X-Content-Type-Options"] == "nosniff"
+                assert resp.headers["X-Frame-Options"] == "DENY"
+                assert (
+                    resp.headers["Referrer-Policy"]
+                    == "strict-origin-when-cross-origin"
+                )
+                csp = resp.headers["Content-Security-Policy"]
+                assert "frame-ancestors 'none'" in csp
+
+            # Allowed CORS preflight succeeds with explicit allowlists (no wildcards).
+            ok_preflight = await client.options(
+                "/api/v1/trips",
+                headers={
+                    "Origin": "http://localhost:4200",
+                    "Access-Control-Request-Method": "PATCH",
+                    "Access-Control-Request-Headers": (
+                        "Authorization, Content-Type, X-Request-ID"
+                    ),
+                },
+            )
+            assert ok_preflight.status_code == 200
+            assert "*" not in ok_preflight.headers["Access-Control-Allow-Methods"]
+            assert "*" not in ok_preflight.headers["Access-Control-Allow-Headers"]
+
+            # Unlisted headers must be rejected by CORSMiddleware.
+            bad_preflight = await client.options(
+                "/api/v1/trips",
+                headers={
+                    "Origin": "http://localhost:4200",
+                    "Access-Control-Request-Method": "PATCH",
+                    "Access-Control-Request-Headers": "X-Arbitrary-Evil",
+                },
+            )
+            assert bad_preflight.status_code == 400
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_dev_lifespan_does_not_run_create_all_or_alter_table(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_file = tmp_path / "lifespan_pure_alembic.db"
+    dev_settings = Settings(
+        app_env="DEV",
+        database_url=f"sqlite+aiosqlite:///{db_file.as_posix()}",
+        rate_limit_enabled=False,
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: dev_settings)
+
+    app = create_app(settings_override=dev_settings)
+    async with app.router.lifespan_context(app):
+        pass
+
+    if db_file.exists():
+        with sqlite3.connect(db_file) as conn:
+            tables = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        assert tables == []
 

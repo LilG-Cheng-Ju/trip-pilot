@@ -1,5 +1,6 @@
 """FastAPI application entrypoint for Tripilot."""
 
+import asyncio
 import logging
 import re
 import uuid
@@ -7,10 +8,11 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models as _models  # noqa: F401
 from app.api.v1 import admin as admin_router
@@ -26,90 +28,60 @@ from app.api.v1 import public as public_router
 from app.api.v1 import stats as stats_router
 from app.api.v1 import trips as trips_router
 from app.core.config import Settings, get_settings
-from app.core.database import Base, engine
+from app.core.database import get_db
 from app.core.http_client import close_shared_http_client
 from app.core.logging import configure_logging, request_id_ctx
 
 logger = logging.getLogger(__name__)
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_READYZ_TIMEOUT_SECONDS = 2.0
+
+_CORS_ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+_CORS_ALLOW_HEADERS = [
+    "Authorization",
+    "Content-Type",
+    "X-Request-ID",
+    "Accept",
+    "Accept-Language",
+    "Mcp-Session-Id",
+]
+_CORS_EXPOSE_HEADERS = ["X-Request-ID", "Retry-After", "Mcp-Session-Id"]
 
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
-    settings = get_settings()
-    if settings.is_dev and settings.database_url.startswith("sqlite"):
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-            # Upgrade existing local dev SQLite DBs cleanly when new columns land.
-            item_cols = {
-                row[1]
-                for row in (
-                    await conn.execute(text("PRAGMA table_info(itinerary_items)"))
-                ).fetchall()
-            }
-            if "choice_group_id" not in item_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE itinerary_items "
-                        "ADD COLUMN choice_group_id VARCHAR(36)"
-                    )
-                )
-            if "is_selected" not in item_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE itinerary_items "
-                        "ADD COLUMN is_selected BOOLEAN NOT NULL DEFAULT 1"
-                    )
-                )
-            user_cols = {
-                row[1]
-                for row in (
-                    await conn.execute(text("PRAGMA table_info(users)"))
-                ).fetchall()
-            }
-            if "role" not in user_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE users "
-                        "ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'USER'"
-                    )
-                )
-            if "is_active" not in user_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE users "
-                        "ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"
-                    )
-                )
-            if "last_login_at" not in user_cols:
-                await conn.execute(
-                    text("ALTER TABLE users ADD COLUMN last_login_at DATETIME")
-                )
-            expense_cols = {
-                row[1]
-                for row in (
-                    await conn.execute(text("PRAGMA table_info(expenses)"))
-                ).fetchall()
-            }
-            if "paid_by_member_id" not in expense_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE expenses "
-                        "ADD COLUMN paid_by_member_id VARCHAR(36)"
-                    )
-                )
-            if "split_type" not in expense_cols:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE expenses "
-                        "ADD COLUMN split_type VARCHAR(16) NOT NULL DEFAULT 'PERSONAL'"
-                    )
-                )
+    # Schema evolution is managed exclusively by Alembic migrations, never at runtime.
     async with mcp_router.mcp_lifespan():
         try:
             yield
         finally:
             await close_shared_http_client()
+
+
+def _apply_security_headers(
+    request: Request,
+    response: Response,
+    *,
+    is_dev: bool,
+) -> None:
+    """Attach baseline API edge security headers to every HTTP response."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+
+    path = request.url.path
+    if is_dev and path in ("/api/v1/docs", "/api/v1/redoc"):
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; frame-ancestors 'none'",
+        )
+
+    if path.startswith("/api/v1/") and not path.startswith(
+        ("/api/v1/public/", "/api/v1/airports/")
+    ):
+        response.headers.setdefault("Cache-Control", "no-store")
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -149,6 +121,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                     },
                 )
             response.headers["X-Request-ID"] = req_id
+            _apply_security_headers(request, response, is_dev=settings.is_dev)
             return response
         finally:
             request_id_ctx.reset(token)
@@ -157,8 +130,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=_CORS_ALLOW_METHODS,
+        allow_headers=_CORS_ALLOW_HEADERS,
+        expose_headers=_CORS_EXPOSE_HEADERS,
     )
 
     application.include_router(me_router.router, prefix="/api/v1")
@@ -185,6 +159,35 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if runtime_settings.is_dev:
             payload["env"] = runtime_settings.app_env
         return payload
+
+    @application.get("/readyz", tags=["system"])
+    async def readyz(
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> JSONResponse:
+        """Verify live database connectivity with a bounded timeout."""
+        try:
+            await asyncio.wait_for(
+                db.execute(text("SELECT 1")),
+                timeout=_READYZ_TIMEOUT_SECONDS,
+            )
+        except Exception as exc:
+            logger.warning("Readiness probe failed: %s", type(exc).__name__)
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "status": "unavailable",
+                    "service": "tripilot-api",
+                    "database": "unavailable",
+                },
+            )
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "status": "ok",
+                "service": "tripilot-api",
+                "database": "ok",
+            },
+        )
 
     return application
 

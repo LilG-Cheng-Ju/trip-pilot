@@ -1,10 +1,15 @@
 """Integration and unit tests for companion splitting, settlements, and stats."""
 
 from decimal import Decimal
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
 
+from app.models import ExpenseSplitType, User
+from app.schemas.expense import ExpenseCategory, ExpenseCreate, ExpenseUpdate
+from app.services.expense_service import ExpenseService
 from app.services.split_math import (
     allocate_equal_original,
     allocate_proportional_home,
@@ -323,3 +328,48 @@ async def test_stats_strict_me_only_isolation_and_settlements_cascade(
         f"/api/v1/settlements/{settle_id}", headers=dev_headers
     )
     assert check_settle.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_expense_service_raises_domain_http_error_when_reload_missing() -> None:
+    """Missing post-commit reloads raise HTTPException(500) rather than assert."""
+    db = MagicMock()
+    db.add = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.scalars = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+    # First scalar ensures trip ownership; second simulates missing reload row.
+    db.scalar = AsyncMock(side_effect=[MagicMock(id="trip-1"), None])
+
+    service = ExpenseService(db)
+    user = User(id="u-1", email="u@example.test", home_currency="TWD")
+    create_payload = ExpenseCreate(
+        title="Ramen",
+        category=ExpenseCategory.FOOD,
+        amount_original=Decimal("1000"),
+        currency_original="JPY",
+        exchange_rate=Decimal("0.22"),
+        split_type=ExpenseSplitType.PERSONAL,
+    )
+    with pytest.raises(HTTPException) as create_exc:
+        await service.create_expense("trip-1", user, create_payload)
+    assert create_exc.value.status_code == 500
+
+    existing_expense = MagicMock(
+        id="exp-1",
+        trip_id="trip-1",
+        trip_day_id=None,
+        itinerary_item_id=None,
+        currency_original="JPY",
+        exchange_rate=Decimal("0.22"),
+        amount_original=Decimal("1000"),
+        amount_home=Decimal("220.00"),
+        split_type=ExpenseSplitType.PERSONAL.value,
+        paid_by_member_id=None,
+        splits=[],
+    )
+    db.scalar = AsyncMock(side_effect=[existing_expense, None])
+    update_payload = ExpenseUpdate(title="Updated Ramen")
+    with pytest.raises(HTTPException) as update_exc:
+        await service.update_expense("exp-1", user, update_payload)
+    assert update_exc.value.status_code == 500
