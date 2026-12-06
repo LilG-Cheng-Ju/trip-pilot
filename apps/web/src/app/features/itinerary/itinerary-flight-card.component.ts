@@ -95,13 +95,13 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       outline-offset: 1px;
     }
     .card:focus-visible {
-      outline: 2px solid var(--color-primary);
+      outline: 2px solid var(--color-accent);
       outline-offset: 2px;
     }
     .flight-card {
-      background: var(--color-primary);
-      color: var(--color-text-on-primary);
-      border: 1px solid var(--color-primary-soft);
+      background: var(--color-hero-bg);
+      color: var(--color-on-hero);
+      border: 1px solid var(--color-hero-border);
     }
     .flight-top {
       display: flex;
@@ -130,13 +130,15 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       flex-shrink: 0;
     }
     .icon-btn--dark {
-      color: rgba(248, 250, 252, 0.82);
+      color: var(--color-on-hero);
+      opacity: 0.82;
     }
     .icon-btn--dark:hover:not(:disabled),
     .icon-btn--dark:active:not(:disabled),
     .icon-btn--dark:focus-visible:not(:disabled) {
-      background: rgba(255, 255, 255, 0.14);
-      color: var(--color-text-on-primary);
+      background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
+      color: var(--color-on-hero);
+      opacity: 1;
     }
     .icon-btn--dark.accent-dark {
       color: var(--color-accent-light);
@@ -180,7 +182,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       background: var(--color-accent-border);
     }
     .flight-km {
-      color: var(--color-accent);
+      color: var(--color-accent-light);
       font-size: 0.75rem;
       font-weight: 600;
     }

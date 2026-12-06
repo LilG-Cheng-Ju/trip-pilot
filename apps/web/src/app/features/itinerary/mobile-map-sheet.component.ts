@@ -166,7 +166,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       background: var(--color-surface);
       border-top: 1px solid var(--color-border);
       border-radius: 16px 16px 0 0;
-      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.22);
+      box-shadow: var(--shadow-float);
       overflow: hidden;
       transition:
         transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -216,7 +216,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
     .sheet-title {
       font-size: 0.85rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .sheet-close-btn {
       display: inline-flex;
@@ -226,7 +226,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
       background: var(--color-bg);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.78rem;
       font-weight: 600;
@@ -249,7 +249,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       gap: 6px;
       padding: 12px 14px;
       border-radius: var(--radius-md);
-      background: rgba(255, 255, 255, 0.96);
+      background: var(--color-surface-glass);
       backdrop-filter: blur(12px);
       border: 1px solid var(--color-border);
       box-shadow: var(--shadow-float);
@@ -276,7 +276,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       height: 22px;
       border-radius: 999px;
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-pin-fg);
       font-size: 0.72rem;
       font-weight: 600;
       flex-shrink: 0;
@@ -348,7 +348,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       font-weight: 600;
     }
     .mini-btn.accent {
-      border-color: rgba(196, 146, 76, 0.45);
+      border-color: var(--color-accent-border);
       background: var(--color-accent-soft);
       color: var(--color-accent-ink);
       font-weight: 600;

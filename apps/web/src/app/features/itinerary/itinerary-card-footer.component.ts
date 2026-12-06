@@ -118,7 +118,7 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       border-top: 1px solid var(--color-border-soft);
     }
     .card-footer.dark {
-      border-top-color: rgba(255, 255, 255, 0.12);
+      border-top-color: var(--color-hero-border);
     }
     .footer-pills {
       display: flex;
@@ -129,7 +129,7 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: thin;
-      scrollbar-color: rgba(20, 24, 31, 0.22) transparent;
+      scrollbar-color: var(--color-border-strong) transparent;
       padding-bottom: 2px;
       gap: 10px;
     }
@@ -137,17 +137,17 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       height: 4px;
     }
     .footer-pills::-webkit-scrollbar-thumb {
-      background: rgba(20, 24, 31, 0.18);
+      background: var(--color-border);
       border-radius: var(--radius-pill);
     }
     .footer-pills:hover::-webkit-scrollbar-thumb {
-      background: rgba(20, 24, 31, 0.32);
+      background: var(--color-border-strong);
     }
     .footer-pills.dark {
-      scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+      scrollbar-color: color-mix(in srgb, var(--color-on-hero) 28%, transparent) transparent;
     }
     .footer-pills.dark::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.26);
+      background: color-mix(in srgb, var(--color-on-hero) 26%, transparent);
     }
     .footer-meta {
       display: inline-flex;
@@ -160,7 +160,7 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       white-space: nowrap;
     }
     .footer-meta.dark {
-      color: rgba(248, 250, 252, 0.8);
+      color: color-mix(in srgb, var(--color-on-hero) 82%, transparent);
     }
     .meta-item + .meta-item::before {
       content: '·';
@@ -168,7 +168,7 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       color: var(--color-text-muted);
     }
     .footer-meta.dark .meta-item + .meta-item::before {
-      color: rgba(248, 250, 252, 0.42);
+      color: color-mix(in srgb, var(--color-on-hero) 45%, transparent);
     }
     .meta-item.alert {
       color: var(--color-alert);
@@ -185,7 +185,7 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       border-radius: var(--radius-xs);
       border: 1px solid var(--color-border);
       background: var(--color-surface-alt);
-      color: var(--color-primary);
+      color: var(--color-heading);
       text-decoration: none;
       font-size: 0.74rem;
       font-weight: 500;
@@ -196,18 +196,18 @@ import { ItemExpenseSummary } from '../../state/expense.store';
     .attachment-chip:hover,
     .head-expense-pill:hover {
       border-color: var(--color-border-strong);
-      background: var(--color-primary-tint);
+      background: var(--color-hover-wash);
     }
     .attachment-chip.dark,
     .head-expense-pill.dark {
-      border-color: rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.1);
-      color: var(--color-text-on-primary);
+      border-color: color-mix(in srgb, var(--color-on-hero) 18%, transparent);
+      background: color-mix(in srgb, var(--color-on-hero) 10%, transparent);
+      color: var(--color-on-hero);
     }
     .attachment-chip.dark:hover,
     .head-expense-pill.dark:hover {
-      border-color: rgba(255, 255, 255, 0.28);
-      background: rgba(255, 255, 255, 0.18);
+      border-color: color-mix(in srgb, var(--color-on-hero) 30%, transparent);
+      background: color-mix(in srgb, var(--color-on-hero) 18%, transparent);
     }
     .chip-truncate {
       max-width: 180px;
@@ -236,12 +236,14 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       color: var(--color-text-muted);
     }
     .icon-btn--dark {
-      color: rgba(248, 250, 252, 0.82);
+      color: var(--color-on-hero);
+      opacity: 0.82;
     }
     .icon-btn--dark:hover:not(:disabled),
     .icon-btn--dark:focus-visible:not(:disabled) {
-      background: rgba(255, 255, 255, 0.14);
-      color: var(--color-text-on-primary);
+      background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
+      color: var(--color-on-hero);
+      opacity: 1;
     }
   `,
 })

@@ -144,7 +144,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       outline-offset: 1px;
     }
     .card:focus-visible {
-      outline: 2px solid var(--color-primary);
+      outline: 2px solid var(--color-accent);
       outline-offset: 2px;
     }
     .standard-card {
@@ -199,7 +199,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       height: 24px;
       border-radius: var(--radius-pill);
       background: var(--item-spot);
-      color: var(--color-text-on-primary);
+      color: var(--color-pin-fg);
       font-size: 0.75rem;
       font-weight: 600;
       flex-shrink: 0;
@@ -248,12 +248,12 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       flex-shrink: 0;
     }
     .head-nav-btn {
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .head-nav-btn:hover:not(:disabled),
     .head-nav-btn:focus-visible:not(:disabled) {
-      background: var(--color-primary-tint);
-      color: var(--color-primary);
+      background: var(--color-hover-wash);
+      color: var(--color-heading);
     }
     .icon-btn.expense-trigger {
       color: var(--color-accent-ink);
@@ -296,8 +296,8 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     }
     .local-copy-chip:hover,
     .local-copy-chip:focus-visible {
-      background: rgba(20, 24, 31, 0.05);
-      color: var(--color-primary);
+      background: var(--color-hover-wash);
+      color: var(--color-heading);
     }
     .chip-truncate {
       max-width: 180px;

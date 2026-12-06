@@ -2,8 +2,112 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 import { I18nService } from '../../core/i18n/i18n.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { DayMapRoutes, EMPTY_DAY_MAP_ROUTES } from '../../core/utils/travel-format.utils';
-import { ItineraryMapComponent } from './itinerary-map.component';
+import { ItineraryMapComponent, MAPLIBRE_LOADER } from './itinerary-map.component';
+
+interface MockMapInstance {
+  styleUrl: string;
+  handlers: Map<string, Array<() => void>>;
+  sources: Map<string, { setData: ReturnType<typeof vi.fn> }>;
+  layers: Set<string>;
+  setStyle: ReturnType<typeof vi.fn>;
+  addControl: ReturnType<typeof vi.fn>;
+  on: ReturnType<typeof vi.fn>;
+  resize: ReturnType<typeof vi.fn>;
+  remove: ReturnType<typeof vi.fn>;
+  getSource: ReturnType<typeof vi.fn>;
+  addSource: ReturnType<typeof vi.fn>;
+  getLayer: ReturnType<typeof vi.fn>;
+  addLayer: ReturnType<typeof vi.fn>;
+  setPaintProperty: ReturnType<typeof vi.fn>;
+  flyTo: ReturnType<typeof vi.fn>;
+  fitBounds: ReturnType<typeof vi.fn>;
+  jumpTo: ReturnType<typeof vi.fn>;
+  getBounds: ReturnType<typeof vi.fn>;
+  easeTo: ReturnType<typeof vi.fn>;
+  trigger: (event: string) => void;
+}
+
+function createFakeMaplibreLoader() {
+  const state = {
+    lastMap: null as MockMapInstance | null,
+    mapOptions: [] as Array<{ style: string }>,
+  };
+
+  class MockMap implements MockMapInstance {
+    styleUrl: string;
+    handlers = new Map<string, Array<() => void>>();
+    sources = new Map<string, { setData: ReturnType<typeof vi.fn> }>();
+    layers = new Set<string>();
+    setStyle = vi.fn((nextStyle: string) => {
+      this.styleUrl = nextStyle;
+      this.sources.clear();
+      this.layers.clear();
+    });
+    addControl = vi.fn();
+    on = vi.fn((event: string, cb: () => void) => {
+      const list = this.handlers.get(event) ?? [];
+      list.push(cb);
+      this.handlers.set(event, list);
+    });
+    resize = vi.fn();
+    remove = vi.fn();
+    getSource = vi.fn((id: string) => this.sources.get(id));
+    addSource = vi.fn((id: string) => {
+      this.sources.set(id, { setData: vi.fn() });
+    });
+    getLayer = vi.fn((id: string) => (this.layers.has(id) ? { id } : undefined));
+    addLayer = vi.fn((layer: { id: string }) => {
+      this.layers.add(layer.id);
+    });
+    setPaintProperty = vi.fn();
+    flyTo = vi.fn();
+    fitBounds = vi.fn();
+    jumpTo = vi.fn();
+    getBounds = vi.fn(() => ({ contains: () => true }));
+    easeTo = vi.fn();
+
+    constructor(opts: { style: string }) {
+      this.styleUrl = opts.style;
+      state.mapOptions.push({ style: opts.style });
+      state.lastMap = this;
+    }
+
+    trigger(event: string): void {
+      for (const cb of this.handlers.get(event) ?? []) {
+        cb();
+      }
+    }
+  }
+
+  class MockMarker {
+    setLngLat(): this {
+      return this;
+    }
+    addTo(): this {
+      return this;
+    }
+    remove = vi.fn();
+  }
+
+  class MockLngLatBounds {
+    extend(): this {
+      return this;
+    }
+  }
+
+  return {
+    state,
+    loader: async () =>
+      ({
+        Map: MockMap,
+        NavigationControl: class {},
+        Marker: MockMarker,
+        LngLatBounds: MockLngLatBounds,
+      }) as unknown as Awaited<ReturnType<typeof import('maplibre-gl') extends infer M ? () => Promise<M> : never>>,
+  };
+}
 
 const ROUTES_WITH_STAY_LEGS: DayMapRoutes = {
   mainLegs: [],
@@ -18,10 +122,17 @@ const ROUTES_WITH_STAY_LEGS: DayMapRoutes = {
 
 describe('ItineraryMapComponent', () => {
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [ItineraryMapComponent],
     }).compileComponents();
     TestBed.inject(I18nService).setLocale('en');
+  });
+
+  afterEach(() => {
+    TestBed.inject(ThemeService).setPreference('system');
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
   });
 
   it('renders empty state gracefully without WebGL', async () => {
@@ -234,5 +345,84 @@ describe('ItineraryMapComponent', () => {
     expect(resize).toHaveBeenCalledTimes(1);
     expect(easeTo).toHaveBeenCalledTimes(1);
     expect(easeTo).toHaveBeenCalledWith({ center: [139.7967, 35.7148], duration: 450 });
+  });
+
+  it('initializes MapLibre with fiord style when theme is dark', async () => {
+    const fake = createFakeMaplibreLoader();
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ItineraryMapComponent],
+      providers: [{ provide: MAPLIBRE_LOADER, useValue: fake.loader }],
+    }).compileComponents();
+    TestBed.inject(I18nService).setLocale('en');
+
+    const theme = TestBed.inject(ThemeService);
+    theme.setPreference('dark');
+
+    const fixture = TestBed.createComponent(ItineraryMapComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await (fixture.componentInstance as unknown as { mapInitPromise: Promise<void> | null })
+      .mapInitPromise;
+
+    expect(fake.state.mapOptions.at(-1)?.style).toBe(
+      'https://tiles.openfreemap.org/styles/fiord',
+    );
+  });
+
+  it('switches style via setStyle on theme toggle and restores route layers on style.load without resetting camera', async () => {
+    const fake = createFakeMaplibreLoader();
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ItineraryMapComponent],
+      providers: [{ provide: MAPLIBRE_LOADER, useValue: fake.loader }],
+    }).compileComponents();
+    TestBed.inject(I18nService).setLocale('en');
+
+    const theme = TestBed.inject(ThemeService);
+    theme.setPreference('light');
+
+    const fixture = TestBed.createComponent(ItineraryMapComponent);
+    fixture.componentRef.setInput('schematicRoutes', ROUTES_WITH_STAY_LEGS);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await (fixture.componentInstance as unknown as { mapInitPromise: Promise<void> | null })
+      .mapInitPromise;
+
+    const map = fake.state.lastMap!;
+    expect(map).toBeTruthy();
+    expect(fake.state.mapOptions.at(-1)?.style).toBe(
+      'https://tiles.openfreemap.org/styles/positron',
+    );
+
+    // Initial boot style.load before load completes must not double-render routes.
+    map.trigger('style.load');
+    expect(map.addSource).not.toHaveBeenCalled();
+
+    // Initial load renders routes and camera once.
+    map.trigger('load');
+    expect(map.addSource).toHaveBeenCalledTimes(2);
+    expect(map.jumpTo).toHaveBeenCalledTimes(1);
+
+    // Toggling theme calls setStyle with fiord and clears sources/layers until style.load fires.
+    theme.setPreference('dark');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(map.setStyle).toHaveBeenCalledWith(
+      'https://tiles.openfreemap.org/styles/fiord',
+    );
+
+    // Subsequent style.load restores GeoJSON route layers without resetting camera.
+    map.addSource.mockClear();
+    map.jumpTo.mockClear();
+    map.fitBounds.mockClear();
+    map.flyTo.mockClear();
+
+    map.trigger('style.load');
+    expect(map.addSource).toHaveBeenCalledTimes(2);
+    expect(map.jumpTo).not.toHaveBeenCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.flyTo).not.toHaveBeenCalled();
   });
 });

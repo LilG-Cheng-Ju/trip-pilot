@@ -374,7 +374,7 @@ const MAX_LIST_ENTRIES = 100;
       margin-bottom: var(--space-3);
       padding: 8px 11px;
       border-radius: var(--radius-sm);
-      border: 1px solid rgba(200, 75, 59, 0.35);
+      border: 1px solid var(--color-alert);
       background: var(--color-alert-soft);
       color: var(--color-alert-ink);
       font-size: 0.8rem;
@@ -471,6 +471,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .option-select input[type='checkbox'] {
+      position: relative;
       border-radius: var(--radius-xs);
     }
 
@@ -480,9 +481,19 @@ const MAX_LIST_ENTRIES = 100;
 
     .option-select input[type='checkbox']:checked {
       border-color: var(--color-primary);
-      background: var(--color-primary)
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-        center / 14px no-repeat;
+      background: var(--color-primary);
+    }
+
+    .option-select input[type='checkbox']:checked::after {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 2px;
+      width: 5px;
+      height: 9px;
+      border: solid var(--color-text-on-primary);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
     }
 
     .option-select input[type='radio']:checked {
@@ -514,7 +525,7 @@ const MAX_LIST_ENTRIES = 100;
     .option-name {
       font-size: 0.86rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
       word-break: break-word;
     }
 
@@ -564,7 +575,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .inline-btn:hover:not(:disabled) {
-      background: var(--color-bg);
+      background: var(--color-hover-wash);
     }
 
     .inline-btn.danger:hover:not(:disabled) {
@@ -619,8 +630,8 @@ const MAX_LIST_ENTRIES = 100;
 
     .type-chip.active {
       background: var(--color-surface);
-      color: var(--color-primary);
-      box-shadow: var(--shadow-card);
+      color: var(--color-heading);
+      box-shadow: var(--shadow-thumb);
     }
 
     .type-chip:focus-visible {

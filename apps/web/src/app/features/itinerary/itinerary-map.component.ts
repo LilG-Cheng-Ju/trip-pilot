@@ -7,6 +7,7 @@ import {
   effect,
   ElementRef,
   inject,
+  InjectionToken,
   input,
   model,
   OnDestroy,
@@ -19,6 +20,7 @@ import type * as maplibregl from 'maplibre-gl';
 
 import { COORDINATE_EPSILON } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ResolvedTheme, ThemeService } from '../../core/services/theme.service';
 import {
   DayMapRoutes,
   EMPTY_DAY_MAP_ROUTES,
@@ -36,13 +38,22 @@ async function loadMaplibre(): Promise<MapLibreModule> {
   return resolved.Map ? resolved : mod;
 }
 
+export const MAPLIBRE_LOADER = new InjectionToken<() => Promise<MapLibreModule>>(
+  'MAPLIBRE_LOADER',
+  {
+    providedIn: 'root',
+    factory: () => loadMaplibre,
+  },
+);
+
 interface TrackedMarker {
   el: HTMLButtonElement;
   type: string;
   isStay: boolean;
 }
 
-const POSITRON_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const LIGHT_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/fiord';
 const ROUTE_SOURCE_ID = 'day-route-source';
 const ROUTE_LAYER_ID = 'day-route-layer';
 const STAY_LEG_SOURCE_ID = 'stay-leg-source';
@@ -154,10 +165,10 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       gap: 2px;
       padding: 3px;
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.92);
+      background: var(--color-surface-glass);
       backdrop-filter: blur(8px);
       border: 1px solid var(--color-border);
-      box-shadow: 0 2px 10px rgba(20, 24, 31, 0.12);
+      box-shadow: var(--shadow-float);
     }
     .route-mode-btn {
       border: 0;
@@ -177,7 +188,7 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       outline-offset: 2px;
     }
     .route-mode-btn.active {
-      background: var(--color-primary, #162136);
+      background: var(--color-primary);
       color: var(--color-text-on-primary);
     }
     .map-empty {
@@ -188,7 +199,7 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       align-items: center;
       justify-content: center;
       gap: var(--space-2);
-      background: rgba(248, 247, 244, 0.88);
+      background: var(--color-surface-glass);
       color: var(--color-text-secondary);
       text-align: center;
       padding: var(--space-4);
@@ -209,14 +220,14 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       gap: 6px;
       max-width: calc(100% - 16px);
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.84);
+      background: var(--color-surface-glass);
       backdrop-filter: blur(6px);
-      border: 1px solid rgba(20, 24, 31, 0.1);
-      box-shadow: 0 1px 4px rgba(20, 24, 31, 0.08);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-thumb);
     }
     .map-attrib.open {
       padding-left: 9px;
-      background: rgba(255, 255, 255, 0.94);
+      background: var(--color-surface-glass);
     }
     .map-attrib-links {
       display: inline-flex;
@@ -243,7 +254,7 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       border: 0;
       border-radius: 9999px;
       background: transparent;
-      color: var(--color-text-muted, #64748b);
+      color: var(--color-text-muted);
       cursor: pointer;
       transition: color 140ms ease, background-color 140ms ease;
     }
@@ -256,8 +267,8 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
         text-decoration: underline;
       }
       .map-attrib-btn:hover {
-        color: var(--color-primary, #162136);
-        background: rgba(20, 24, 31, 0.05);
+        color: var(--color-heading);
+        background: var(--color-hover-wash);
       }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -299,12 +310,16 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
   );
 
   private readonly doc = inject(DOCUMENT);
+  private readonly theme = inject(ThemeService);
+  private readonly loadMaplibreFn = inject(MAPLIBRE_LOADER);
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
   private maplibregl: MapLibreModule | null = null;
   private mapInitPromise: Promise<void> | null = null;
   private map: maplibregl.Map | null = null;
   private markers: maplibregl.Marker[] = [];
   private readonly markerEls = new Map<string, TrackedMarker>();
+  private appliedStyleUrl = LIGHT_STYLE_URL;
+  private hasCompletedInitialLoad = false;
   private styleLoaded = false;
   private destroyed = false;
   private needsSyncOnActivate = false;
@@ -312,6 +327,21 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
   private needsSelectionSyncOnActivate = false;
 
   constructor() {
+    // Switch MapLibre base style on theme toggles without resetting camera bounds.
+    effect(() => {
+      const nextStyleUrl = this.styleUrlForTheme(this.theme.resolvedTheme());
+      if (
+        !this.map ||
+        nextStyleUrl === this.appliedStyleUrl ||
+        typeof this.map.setStyle !== 'function'
+      ) {
+        return;
+      }
+      this.appliedStyleUrl = nextStyleUrl;
+      this.styleLoaded = false;
+      this.map.setStyle(nextStyleUrl);
+    });
+
     // Rebuild markers and fit bounds only when structural pins or stay geometry change.
     effect(() => {
       const currentPins = this.pins();
@@ -443,15 +473,17 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     }
 
     try {
-      const lib = await loadMaplibre();
+      const lib = await this.loadMaplibreFn();
       if (this.destroyed) {
         return;
       }
       this.maplibregl = lib;
       const initialCenter = this.fallbackCenter();
+      const initialStyleUrl = this.styleUrlForTheme(untracked(() => this.theme.resolvedTheme()));
+      this.appliedStyleUrl = initialStyleUrl;
       const map = new lib.Map({
         container,
-        style: POSITRON_STYLE_URL,
+        style: initialStyleUrl,
         center: [initialCenter[0], initialCenter[1]],
         zoom: 10,
         attributionControl: false,
@@ -461,7 +493,22 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
         'top-right',
       );
       map.on('movestart', () => this.attributionOpen.set(false));
+      map.on('style.load', () => {
+        if (!this.hasCompletedInitialLoad) {
+          return;
+        }
+        this.styleLoaded = true;
+        if (!untracked(() => this.active())) {
+          this.needsRouteSyncOnActivate = true;
+          return;
+        }
+        this.updateRouteLayers(
+          untracked(() => this.activeRoutes()),
+          untracked(() => this.effectiveMode()),
+        );
+      });
       map.on('load', () => {
+        this.hasCompletedInitialLoad = true;
         this.styleLoaded = true;
         if (!untracked(() => this.active())) {
           this.needsSyncOnActivate = true;
@@ -483,27 +530,31 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private styleUrlForTheme(theme: ResolvedTheme): string {
+    return theme === 'dark' ? DARK_STYLE_URL : LIGHT_STYLE_URL;
+  }
+
   private resolveCssToken(name: string, fallback: string): string {
     if (typeof window === 'undefined') {
       return fallback;
     }
-    const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const val = getComputedStyle(this.doc.documentElement).getPropertyValue(name).trim();
     return val || fallback;
   }
 
   private pinColorForType(type?: string): string {
     switch (type) {
       case 'FOOD':
-        return 'var(--item-food, #d45d42)';
+        return 'var(--item-food)';
       case 'SPOT':
-        return 'var(--item-spot, #2e7d62)';
+        return 'var(--item-spot)';
       case 'STAY':
-        return 'var(--item-stay, #c4924c)';
+        return 'var(--item-stay)';
       case 'RESERVED_TRANSIT':
-        return 'var(--item-reserved, #2f5fb3)';
+        return 'var(--item-reserved)';
       case 'FLIGHT':
       default:
-        return 'var(--item-flight, #162136)';
+        return 'var(--item-flight)';
     }
   }
 
@@ -521,15 +572,15 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       el.style.width = isSelected ? '38px' : '34px';
       el.style.height = isSelected ? '38px' : '34px';
       el.style.boxShadow = isSelected
-        ? '0 0 0 3px var(--color-primary, #162136), 0 6px 16px rgba(20, 24, 31, 0.32)'
-        : '0 4px 12px rgba(20, 24, 31, 0.28)';
+        ? '0 0 0 3px var(--color-primary), var(--shadow-float)'
+        : 'var(--shadow-thumb)';
       el.style.zIndex = isSelected ? '5' : '2';
       return;
     }
 
     el.style.boxShadow = isSelected
-      ? '0 0 0 3px var(--color-accent, #c4924c), 0 6px 16px rgba(20, 24, 31, 0.34)'
-      : '0 3px 10px rgba(20, 24, 31, 0.28)';
+      ? '0 0 0 3px var(--color-accent), var(--shadow-float)'
+      : 'var(--shadow-thumb)';
     el.style.zIndex = isSelected ? '5' : '1';
 
     if (type === 'FLIGHT') {
@@ -638,9 +689,11 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     const existingSource = this.map.getSource(ROUTE_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
+    const routeColor = this.resolveCssToken('--color-primary', '#162136');
     if (existingSource) {
       existingSource.setData(routeGeoJson);
       if (this.map.getLayer(ROUTE_LAYER_ID)) {
+        this.map.setPaintProperty(ROUTE_LAYER_ID, 'line-color', routeColor);
         this.map.setPaintProperty(ROUTE_LAYER_ID, 'line-width', lineWidth);
       }
     } else {
@@ -654,7 +707,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
         source: ROUTE_SOURCE_ID,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': this.resolveCssToken('--color-primary', '#162136'),
+          'line-color': routeColor,
           'line-width': lineWidth,
           'line-opacity': 0.78,
         },
@@ -674,9 +727,11 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     const existingStaySource = this.map.getSource(STAY_LEG_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
+    const stayColor = this.resolveCssToken('--color-accent', '#c4924c');
     if (existingStaySource) {
       existingStaySource.setData(stayLegsGeoJson);
       if (this.map.getLayer(STAY_LEG_LAYER_ID)) {
+        this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-color', stayColor);
         this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-width', stayWidth);
         this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-dasharray', stayDash);
       }
@@ -691,7 +746,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
         source: STAY_LEG_SOURCE_ID,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': this.resolveCssToken('--color-accent', '#c4924c'),
+          'line-color': stayColor,
           'line-width': stayWidth,
           'line-opacity': 0.85,
           'line-dasharray': stayDash,
@@ -719,17 +774,17 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       stayEl.type = 'button';
       stayEl.title = targetStay.title;
       stayEl.setAttribute('aria-label', targetStay.title);
-      stayEl.innerHTML =
-        '<span class="ms-icon" style="font-size:18px;color:#FFFFFF;">hotel</span>';
+      const iconColor = isDepartureOnly ? 'var(--color-heading)' : 'var(--color-pin-fg)';
+      stayEl.innerHTML = `<span class="ms-icon" style="font-size:18px;color:${iconColor};">hotel</span>`;
       stayEl.style.display = 'grid';
       stayEl.style.placeItems = 'center';
       stayEl.style.borderRadius = '9999px';
       stayEl.style.border = isDepartureOnly
-        ? '2.5px solid var(--color-primary, #162136)'
-        : '2.5px solid #FFFFFF';
+        ? '2.5px solid var(--color-primary)'
+        : '2.5px solid var(--color-pin-border)';
       stayEl.style.background = isDepartureOnly
-        ? 'var(--color-primary-soft, #253552)'
-        : 'var(--item-stay, #c4924c)';
+        ? 'var(--color-surface-muted)'
+        : 'var(--item-stay)';
       stayEl.style.cursor = 'pointer';
       stayEl.style.transition = 'width 140ms ease, height 140ms ease, box-shadow 140ms ease';
       stayEl.addEventListener('click', () => this.pinSelected.emit(targetStay.id));
@@ -768,10 +823,10 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       el.style.gap = '2px';
       el.style.border =
         pinType === 'FLIGHT'
-          ? '2px solid var(--color-accent, #c4924c)'
-          : '2px solid #FFFFFF';
+          ? '2px solid var(--color-accent)'
+          : '2px solid var(--color-pin-border)';
       el.style.background = this.pinColorForType(pinType);
-      el.style.color = '#FFFFFF';
+      el.style.color = 'var(--color-pin-fg)';
       el.style.fontWeight = '600';
       el.style.fontSize = '12px';
       el.style.cursor = 'pointer';
@@ -779,10 +834,10 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
 
       if (pinType === 'FLIGHT') {
         el.innerHTML =
-          '<span class="ms-icon" style="font-size:17px;color:#FFFFFF;">flight</span>';
+          '<span class="ms-icon" style="font-size:17px;color:var(--color-pin-fg);">flight</span>';
         el.style.borderRadius = '9999px';
       } else if (pinType === 'RESERVED_TRANSIT') {
-        el.innerHTML = `<span class="ms-icon" style="font-size:15px;color:#FFFFFF;">train</span><span>${pin.order}</span>`;
+        el.innerHTML = `<span class="ms-icon" style="font-size:15px;color:var(--color-pin-fg);">train</span><span>${pin.order}</span>`;
         el.style.padding = '0 8px';
         el.style.borderRadius = '10px';
       } else {

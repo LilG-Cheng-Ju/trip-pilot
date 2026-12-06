@@ -353,8 +353,9 @@ export interface UpdateChecklistItemEvent {
 
     .ledger-hero {
       padding: 14px 16px 0;
-      background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      background: var(--color-hero-bg);
+      color: var(--color-on-hero);
+      border-bottom: 1px solid var(--color-hero-border);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -377,7 +378,8 @@ export interface UpdateChecklistItemEvent {
     .hero-kicker {
       font-size: 0.72rem;
       font-weight: 600;
-      color: rgba(248, 247, 244, 0.72);
+      color: var(--color-on-hero);
+      opacity: 0.72;
     }
 
     .hero-score-row {
@@ -391,12 +393,13 @@ export interface UpdateChecklistItemEvent {
       font-size: 1.55rem;
       font-weight: 600;
       line-height: 1.1;
-      color: var(--color-bg);
+      color: var(--color-on-hero);
     }
 
     .hero-total {
       font-size: 0.96rem;
-      color: rgba(248, 247, 244, 0.6);
+      color: var(--color-on-hero);
+      opacity: 0.65;
     }
 
     .urgent-chip {
@@ -404,8 +407,8 @@ export interface UpdateChecklistItemEvent {
       font-weight: 600;
       padding: 2px 8px;
       border-radius: var(--radius-xs);
-      border: 1px solid rgba(196, 146, 76, 0.45);
-      background: rgba(196, 146, 76, 0.16);
+      border: 1px solid var(--color-accent-border);
+      background: var(--color-accent-tint);
       color: var(--color-accent-light);
     }
 
@@ -437,16 +440,16 @@ export interface UpdateChecklistItemEvent {
     }
 
     .hero-btn.ghost {
-      border: 1px solid rgba(248, 247, 244, 0.24);
+      border: 1px solid color-mix(in srgb, var(--color-on-hero) 24%, transparent);
       background: transparent;
-      color: rgba(248, 247, 244, 0.88);
+      color: color-mix(in srgb, var(--color-on-hero) 88%, transparent);
     }
 
     @media (hover: hover) {
       .hero-btn.ghost:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.14);
-        border-color: rgba(248, 247, 244, 0.42);
-        color: var(--color-text-on-primary);
+        background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
+        border-color: color-mix(in srgb, var(--color-on-hero) 42%, transparent);
+        color: var(--color-on-hero);
       }
     }
 
@@ -460,16 +463,16 @@ export interface UpdateChecklistItemEvent {
     }
 
     .hero-btn.accent {
-      border: 1px solid rgba(217, 179, 124, 0.5);
+      border: 1px solid var(--color-accent-border);
       background: transparent;
       color: var(--color-accent-light);
     }
 
     @media (hover: hover) {
       .hero-btn.accent:hover:not(:disabled) {
-        background: rgba(196, 146, 76, 0.2);
+        background: var(--color-accent-tint);
         border-color: var(--color-accent-light);
-        color: var(--color-text-on-primary);
+        color: var(--color-on-hero);
       }
     }
 
@@ -481,7 +484,7 @@ export interface UpdateChecklistItemEvent {
     .progress-track {
       height: 3px;
       margin: 0 -16px;
-      background: rgba(248, 247, 244, 0.14);
+      background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
       overflow: hidden;
     }
 
@@ -537,8 +540,8 @@ export interface UpdateChecklistItemEvent {
 
     .toggle-chip.active {
       background: var(--color-surface);
-      color: var(--color-primary);
-      box-shadow: var(--shadow-card);
+      color: var(--color-heading);
+      box-shadow: var(--shadow-thumb);
     }
 
     .toggle-chip:focus-visible {
@@ -632,8 +635,8 @@ export interface UpdateChecklistItemEvent {
 
     .text-link:hover {
       border-color: var(--color-accent);
-      background: rgba(196, 146, 76, 0.18);
-      color: var(--color-primary);
+      background: var(--color-accent-tint);
+      color: var(--color-heading);
     }
 
     .text-link:focus-visible {
@@ -668,7 +671,7 @@ export interface UpdateChecklistItemEvent {
       margin: 0;
       font-size: 1.05rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     .section-count {
@@ -868,7 +871,7 @@ export interface UpdateChecklistItemEvent {
     }
 
     .edit-save-btn:not(:disabled) {
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
 
     @media (min-width: 480px) {

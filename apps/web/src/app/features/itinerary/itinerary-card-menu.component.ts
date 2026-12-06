@@ -142,13 +142,15 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       inset: -4px;
     }
     .icon-btn--dark {
-      color: rgba(248, 250, 252, 0.82);
+      color: var(--color-on-hero);
+      opacity: 0.82;
     }
     .icon-btn--dark:hover:not(:disabled),
     .icon-btn--dark:active:not(:disabled),
     .icon-btn--dark:focus-visible:not(:disabled) {
-      background: rgba(255, 255, 255, 0.14);
-      color: var(--color-text-on-primary);
+      background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
+      color: var(--color-on-hero);
+      opacity: 1;
     }
     .action-menu {
       min-width: 158px;
@@ -183,7 +185,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
     .action-menu-item:focus-visible:not(:disabled) {
       outline: 2px solid var(--color-accent);
       outline-offset: -2px;
-      background: var(--color-bg);
+      background: var(--color-hover-wash);
     }
     .action-menu-item:disabled {
       opacity: 0.38;
@@ -194,7 +196,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
     }
     @media (hover: hover) {
       .action-menu-item:hover:not(:disabled) {
-        background: var(--color-bg);
+        background: var(--color-hover-wash);
       }
       .action-menu-item.danger:hover:not(:disabled) {
         background: var(--color-alert-soft);

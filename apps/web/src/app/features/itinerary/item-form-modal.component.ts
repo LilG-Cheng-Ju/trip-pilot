@@ -339,8 +339,8 @@ const ADDED_BANNER_DURATION_MS = 4000;
       gap: 6px;
       padding: 8px 10px;
       border-radius: var(--radius-sm);
-      background: var(--color-success-soft, #eaf6ef);
-      color: var(--item-spot);
+      background: var(--category-activity-tint);
+      color: var(--category-activity-ink);
       font-size: 0.8125rem;
       font-weight: 600;
     }
@@ -364,7 +364,7 @@ const ADDED_BANNER_DURATION_MS = 4000;
       gap: 6px;
       font-size: 0.8125rem;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .type-switch-btn {
       padding: 3px 9px;
@@ -379,8 +379,8 @@ const ADDED_BANNER_DURATION_MS = 4000;
     }
     .type-switch-btn:hover,
     .type-switch-btn:focus-visible {
-      border-color: var(--color-primary);
-      color: var(--color-primary);
+      border-color: var(--color-border-strong);
+      color: var(--color-heading);
     }
     .type-select-field {
       width: 100%;
@@ -425,7 +425,7 @@ const ADDED_BANNER_DURATION_MS = 4000;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.8125rem;
       font-weight: 600;
@@ -455,8 +455,8 @@ const ADDED_BANNER_DURATION_MS = 4000;
     .optional-chip:hover,
     .optional-chip:focus-visible {
       border-color: var(--color-border-strong);
-      color: var(--color-primary);
-      background: var(--color-surface);
+      color: var(--color-heading);
+      background: var(--color-hover-wash);
     }
     .actions {
       display: flex;

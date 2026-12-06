@@ -356,7 +356,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       font-size: 1.08rem;
       line-height: 1.22;
       font-weight: 600;
-      color: var(--color-primary);
+      color: var(--color-heading);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -368,11 +368,17 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
       background: var(--color-surface);
-      color: var(--color-primary);
+      color: var(--color-heading);
       font: inherit;
       font-size: 0.7rem;
       font-weight: 600;
       cursor: pointer;
+    }
+    @media (hover: hover) {
+      .lang-btn:hover {
+        border-color: var(--color-border-strong);
+        background: var(--color-hover-wash);
+      }
     }
     .lang-btn::after {
       content: '';
@@ -424,7 +430,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       min-height: 26px;
     }
     .chapter-num {
-      color: var(--color-accent);
+      color: var(--color-accent-ink);
       font-size: 0.98rem;
       font-weight: 500;
       line-height: 1;
@@ -449,7 +455,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       font-size: 1.32rem;
       font-weight: 600;
       line-height: 1.26;
-      color: var(--color-primary);
+      color: var(--color-heading);
       overflow-wrap: anywhere;
     }
     .plan-pills {
@@ -484,10 +490,10 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       transition: color 140ms ease, border-color 140ms ease;
     }
     .plan-pill:hover:not(.selected) {
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .plan-pill.selected {
-      color: var(--color-primary);
+      color: var(--color-heading);
       border-bottom-color: var(--color-accent);
     }
     .active-dot {
@@ -534,7 +540,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
     }
     .choice-pill:hover:not(.active) {
       background: var(--color-surface-muted);
-      color: var(--color-primary);
+      color: var(--color-heading);
     }
     .choice-pill.active {
       border-color: var(--color-accent-border);
@@ -565,14 +571,14 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       align-items: center;
       gap: 6px;
       padding: 8px 16px;
-      border: none;
+      border: 1px solid var(--color-hero-border);
       border-radius: var(--radius-pill);
-      background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      background: var(--color-hero-bg);
+      color: var(--color-on-hero);
       font: inherit;
       font-size: 0.8rem;
       font-weight: 600;
-      box-shadow: 0 8px 24px rgba(20, 29, 46, 0.3);
+      box-shadow: var(--shadow-float);
       cursor: pointer;
     }
     .fab-ico {
