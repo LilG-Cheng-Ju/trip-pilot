@@ -3,10 +3,12 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -17,7 +19,8 @@ import {
   ChecklistSavedList,
   TripSummary,
 } from '../../core/models/tripilot.models';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppModalComponent } from '../../shared/modal.component';
 import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
 
@@ -134,7 +137,7 @@ const MAX_LIST_ENTRIES = 100;
                 [attr.aria-label]="'checklist.listItemPlaceholder' | t"
                 [value]="editorEntryTitle()"
                 (input)="editorEntryTitle.set(readInputValue($event))"
-                (keydown.enter)="$event.preventDefault(); addEditorEntry()"
+                (keydown.enter)="onEditorEntryEnter($event)"
               />
               <button
                 type="button"
@@ -194,13 +197,20 @@ const MAX_LIST_ENTRIES = 100;
         </form>
       } @else {
         <div class="library-body">
-          <div class="seg-row library-tabs" role="tablist" [attr.aria-label]="'checklist.libraryTitle' | t">
+          <div
+            #libraryTablist
+            class="seg-row library-tabs"
+            role="tablist"
+            [attr.aria-label]="'checklist.libraryTitle' | t"
+            (keydown)="onTablistKeydown($event)"
+          >
             <button
               type="button"
               role="tab"
               class="seg-btn"
               [class.active]="activeTab() === 'saved'"
               [attr.aria-selected]="activeTab() === 'saved'"
+              [attr.tabindex]="activeTab() === 'saved' ? 0 : -1"
               (click)="switchTab('saved')"
             >
               {{ 'checklist.tabSaved' | t }}
@@ -211,6 +221,7 @@ const MAX_LIST_ENTRIES = 100;
               class="seg-btn"
               [class.active]="activeTab() === 'trips'"
               [attr.aria-selected]="activeTab() === 'trips'"
+              [attr.tabindex]="activeTab() === 'trips' ? 0 : -1"
               (click)="switchTab('trips')"
             >
               {{ 'checklist.tabPastTrips' | t }}
@@ -409,7 +420,7 @@ const MAX_LIST_ENTRIES = 100;
 
     .sub-title {
       font-size: 0.78rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--color-text-secondary);
     }
 
@@ -560,6 +571,11 @@ const MAX_LIST_ENTRIES = 100;
       background: var(--color-alert-soft);
     }
 
+    .inline-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+
     .inline-btn:disabled {
       opacity: 0.5;
       cursor: not-allowed;
@@ -637,6 +653,13 @@ const MAX_LIST_ENTRIES = 100;
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
 
+    .editor-entry-input:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
+
     .editor-add-btn {
       height: 40px;
       padding: 0 16px;
@@ -704,6 +727,7 @@ export class ChecklistLibraryModalComponent {
   readonly savedListSubmitted = output<SaveListSubmitEvent>();
   readonly savedListDeleted = output<string>();
 
+  private readonly libraryTablist = viewChild<ElementRef<HTMLElement>>('libraryTablist');
   protected readonly maxEntries = MAX_LIST_ENTRIES;
   protected readonly readInputValue = readInputValue;
   protected readonly activeTab = signal<'saved' | 'trips'>('saved');
@@ -804,6 +828,10 @@ export class ChecklistLibraryModalComponent {
     });
   }
 
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, this.libraryTablist()?.nativeElement ?? null);
+  }
+
   protected switchTab(tab: 'saved' | 'trips'): void {
     this.activeTab.set(tab);
     this.confirmDeleteId.set(null);
@@ -887,6 +915,14 @@ export class ChecklistLibraryModalComponent {
 
   protected cancelListEditor(): void {
     this.editingListView.set(false);
+  }
+
+  protected onEditorEntryEnter(event: Event): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    this.addEditorEntry();
   }
 
   protected addEditorEntry(): void {

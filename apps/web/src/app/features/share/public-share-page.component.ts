@@ -16,6 +16,7 @@ import { resolveCountryMapCenter } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem, PublicTrip } from '../../core/models/tripilot.models';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { ViewportService } from '../../core/utils/viewport.service';
 import {
   buildDayMapPins,
@@ -80,12 +81,14 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
                 class="day-strip"
                 role="tablist"
                 (wheel)="onDayStripWheel($event)"
+                (keydown)="onDayStripKeydown($event)"
               >
                 @for (day of publicTrip.days; track day.id) {
                   <button
                     type="button"
                     role="tab"
                     [attr.aria-selected]="selectedDayIndex() === day.day_index"
+                    [attr.tabindex]="selectedDayIndex() === day.day_index ? 0 : -1"
                     class="day-chip tabular-nums"
                     [class.active]="selectedDayIndex() === day.day_index"
                     (click)="selectDay(day.day_index, $event)"
@@ -795,10 +798,14 @@ export class PublicSharePageComponent implements OnInit {
     }
   }
 
+  protected onDayStripKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, this.dayStrip()?.nativeElement ?? null);
+  }
+
   protected selectDay(dayIndex: number, event?: Event): void {
     this.selectedDayIndex.set(dayIndex);
     this.selectedItemId.set(null);
-    (event?.currentTarget as HTMLElement | null)?.scrollIntoView({
+    (event?.currentTarget as HTMLElement | null)?.scrollIntoView?.({
       behavior: 'smooth',
       inline: 'nearest',
       block: 'nearest',

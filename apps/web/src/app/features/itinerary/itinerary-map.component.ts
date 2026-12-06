@@ -55,7 +55,12 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="map-shell">
-      <div #mapContainer class="map-canvas"></div>
+      <div
+        #mapContainer
+        class="map-canvas"
+        role="region"
+        [attr.aria-label]="'map.regionAria' | t"
+      ></div>
       @if (showModeToggle()) {
         <div
           class="route-mode-toggle"
@@ -166,12 +171,14 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       cursor: pointer;
       transition: background-color 140ms ease, color 140ms ease;
     }
-    .route-mode-btn:hover:not(.active) {
-      color: var(--color-text-primary);
+    .route-mode-btn:focus-visible,
+    .map-attrib-btn:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
     .route-mode-btn.active {
       background: var(--color-primary, #162136);
-      color: #ffffff;
+      color: var(--color-text-on-primary);
     }
     .map-empty {
       position: absolute;
@@ -226,10 +233,6 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       color: inherit;
       text-decoration: none;
     }
-    .map-attrib-links a:hover {
-      color: var(--color-primary);
-      text-decoration: underline;
-    }
     .map-attrib-btn {
       display: grid;
       place-items: center;
@@ -244,9 +247,24 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
       cursor: pointer;
       transition: color 140ms ease, background-color 140ms ease;
     }
-    .map-attrib-btn:hover {
-      color: var(--color-primary, #162136);
-      background: rgba(20, 24, 31, 0.05);
+    @media (hover: hover) {
+      .route-mode-btn:hover:not(.active) {
+        color: var(--color-text-primary);
+      }
+      .map-attrib-links a:hover {
+        color: var(--color-primary);
+        text-decoration: underline;
+      }
+      .map-attrib-btn:hover {
+        color: var(--color-primary, #162136);
+        background: rgba(20, 24, 31, 0.05);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .route-mode-btn,
+      .map-attrib-btn {
+        transition: none;
+      }
     }
   `,
 })
@@ -552,6 +570,13 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     return null;
   }
 
+  private prefersReducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    );
+  }
+
   private panToSelectedIfOutOfBounds(selectedId: string): void {
     if (
       !this.map ||
@@ -566,7 +591,12 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     }
     const bounds = this.map.getBounds();
     if (bounds && typeof bounds.contains === 'function' && !bounds.contains([pin.lng, pin.lat])) {
-      this.map.easeTo({ center: [pin.lng, pin.lat], duration: 450 });
+      const reduced = this.prefersReducedMotion();
+      this.map.easeTo({
+        center: [pin.lng, pin.lat],
+        duration: reduced ? 0 : 450,
+        ...(reduced ? { animate: false } : {}),
+      });
     }
   }
 
@@ -780,14 +810,25 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       ...(stay ? [[stay.lng, stay.lat] as [number, number]] : []),
     ];
 
+    const reduced = this.prefersReducedMotion();
     if (allPoints.length === 1) {
-      this.map.flyTo({ center: allPoints[0], zoom: 13, duration: 500 });
+      this.map.flyTo({
+        center: allPoints[0],
+        zoom: 13,
+        duration: reduced ? 0 : 500,
+        ...(reduced ? { animate: false } : {}),
+      });
     } else if (allPoints.length > 1) {
       const bounds = new lib.LngLatBounds();
       for (const pt of allPoints) {
         bounds.extend(pt);
       }
-      this.map.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: 500 });
+      this.map.fitBounds(bounds, {
+        padding: 48,
+        maxZoom: 14,
+        duration: reduced ? 0 : 500,
+        ...(reduced ? { animate: false } : {}),
+      });
     } else {
       const center = untracked(() => this.fallbackCenter());
       this.map.jumpTo?.({ center: [center[0], center[1]], zoom: 10 });

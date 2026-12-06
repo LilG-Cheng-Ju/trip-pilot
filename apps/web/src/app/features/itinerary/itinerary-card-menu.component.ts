@@ -1,8 +1,11 @@
 import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  inject,
+  Injector,
   input,
   output,
   signal,
@@ -10,6 +13,7 @@ import {
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { handleMenuKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
   isClickInsideElement,
@@ -56,7 +60,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
         (overlayKeydown)="onOverlayKeydown($event)"
         (detach)="menuOpen.set(false)"
       >
-        <div class="action-menu" role="menu">
+        <div #menuEl class="action-menu" role="menu" (keydown)="onMenuKeydown($event)">
           @if (showOrderActions()) {
             <button
               type="button"
@@ -176,7 +180,9 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       text-align: left;
       cursor: pointer;
     }
-    .action-menu-item:hover:not(:disabled) {
+    .action-menu-item:focus-visible:not(:disabled) {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
       background: var(--color-bg);
     }
     .action-menu-item:disabled {
@@ -186,8 +192,13 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
     .action-menu-item.danger {
       color: var(--color-alert);
     }
-    .action-menu-item.danger:hover:not(:disabled) {
-      background: var(--color-alert-soft);
+    @media (hover: hover) {
+      .action-menu-item:hover:not(:disabled) {
+        background: var(--color-bg);
+      }
+      .action-menu-item.danger:hover:not(:disabled) {
+        background: var(--color-alert-soft);
+      }
     }
     .action-menu-divider {
       height: 1px;
@@ -197,7 +208,9 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
   `,
 })
 export class ItineraryCardMenuComponent {
+  private readonly injector = inject(Injector);
   private readonly triggerBtn = viewChild<ElementRef<HTMLButtonElement>>('triggerBtn');
+  private readonly menuEl = viewChild<ElementRef<HTMLDivElement>>('menuEl');
 
   protected readonly overlayPositions = MENU_OVERLAY_POSITIONS;
   protected readonly overlayScrollStrategy = injectMenuCloseScrollStrategy();
@@ -220,7 +233,19 @@ export class ItineraryCardMenuComponent {
 
   protected toggleMenu(event: Event): void {
     event.stopPropagation();
-    this.menuOpen.update((open) => !open);
+    const nextOpen = !this.menuOpen();
+    this.menuOpen.set(nextOpen);
+    // When triggered via keyboard (detail === 0), move focus to the first enabled menu item after render.
+    if (nextOpen && (event as MouseEvent).detail === 0) {
+      afterNextRender(
+        () => {
+          this.menuEl()
+            ?.nativeElement.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
+            ?.focus();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   protected onMoveUp(event: Event): void {
@@ -271,11 +296,28 @@ export class ItineraryCardMenuComponent {
     }
   }
 
+  protected onMenuKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      this.closeAndRestoreFocus();
+      return;
+    }
+    if (handleMenuKeydown(event, this.menuEl()?.nativeElement ?? null)) {
+      event.stopPropagation();
+    }
+  }
+
   protected onOverlayKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.stopPropagation();
-      this.menuOpen.set(false);
-      this.triggerBtn()?.nativeElement.focus();
+      this.closeAndRestoreFocus();
+      return;
     }
+    handleMenuKeydown(event, this.menuEl()?.nativeElement ?? null);
+  }
+
+  private closeAndRestoreFocus(): void {
+    this.menuOpen.set(false);
+    this.triggerBtn()?.nativeElement.focus();
   }
 }

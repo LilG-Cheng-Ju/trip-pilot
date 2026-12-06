@@ -12,7 +12,7 @@ import {
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItemAttachment } from '../../core/models/tripilot.models';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
 
 function extractUrlFilename(rawUrl: string): string | null {
   try {
@@ -124,7 +124,7 @@ export function deriveAttachmentName(rawUrl: string): string {
             (input)="attachmentUrl.set(readInputValue($event))"
             name="attachmentUrl"
             [placeholder]="'item.attachmentUrlPlaceholder' | t"
-            (keydown.enter)="$event.preventDefault(); addAttachment()"
+            (keydown.enter)="onAttachmentUrlEnter($event)"
           />
           <button
             type="button"
@@ -280,6 +280,14 @@ export class ItemAttachmentsEditorComponent {
       });
     }
     return finalAttachments;
+  }
+
+  protected onAttachmentUrlEnter(event: Event): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    void this.addAttachment();
   }
 
   protected async addAttachment(): Promise<void> {

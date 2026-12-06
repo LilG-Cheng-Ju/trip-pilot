@@ -18,7 +18,7 @@ import {
 } from '../core/constants/travel-options';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
-import { readInputValue } from '../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../core/utils/form-events.utils';
 import {
   DROPDOWN_OVERLAY_POSITIONS,
   isClickInsideElement,
@@ -143,11 +143,9 @@ import {
       cursor: pointer;
       transition: border-color 140ms ease, box-shadow 140ms ease;
     }
-    .selected-row:hover {
-      border-color: var(--color-border-strong);
-    }
     .selected-row:focus-visible {
-      outline: none;
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
@@ -184,10 +182,15 @@ import {
       align-items: center;
       justify-content: center;
       border: none;
+      border-radius: var(--radius-xs);
       background: transparent;
       color: rgba(255, 255, 255, 0.8);
       padding: 0;
       cursor: pointer;
+    }
+    .chip-x:focus-visible {
+      outline: 2px solid var(--color-accent-light);
+      outline-offset: 2px;
     }
     .chevron {
       color: var(--color-text-muted);
@@ -208,6 +211,10 @@ import {
       padding: 8px 10px;
       border-bottom: 1px solid var(--color-border);
       background: var(--color-bg);
+    }
+    .search-box:focus-within {
+      border-bottom-color: var(--color-primary);
+      box-shadow: inset 0 -2px 0 var(--color-accent);
     }
     .search-icon {
       color: var(--color-text-muted);
@@ -243,9 +250,21 @@ import {
       text-align: left;
       cursor: pointer;
     }
-    .option-item:hover,
     .option-item.focused {
       background: var(--color-bg);
+    }
+    .option-item:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+      background: var(--color-bg);
+    }
+    @media (hover: hover) {
+      .selected-row:hover {
+        border-color: var(--color-border-strong);
+      }
+      .option-item:hover {
+        background: var(--color-bg);
+      }
     }
     .option-item.selected {
       background: var(--color-primary-tint);
@@ -320,6 +339,9 @@ export class AppCountryPickerComponent {
   }
 
   protected onTriggerKeydown(event: KeyboardEvent): void {
+    if (isImeComposing(event)) {
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
       event.preventDefault();
       if (!this.open()) {
@@ -340,6 +362,9 @@ export class AppCountryPickerComponent {
   }
 
   protected onSearchKeydown(event: KeyboardEvent): void {
+    if (isImeComposing(event)) {
+      return;
+    }
     const list = this.filteredCountries();
     if (event.key === 'ArrowDown') {
       event.preventDefault();

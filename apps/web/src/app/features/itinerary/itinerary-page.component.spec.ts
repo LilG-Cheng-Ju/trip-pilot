@@ -9,6 +9,7 @@ import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { provideTripilotDateAdapter } from '../../core/config/material-date-formats';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ItineraryItem, TripDetail } from '../../core/models/tripilot.models';
+import { NetworkStatusService } from '../../core/network/network-status.service';
 import { ViewportService } from '../../core/utils/viewport.service';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
@@ -94,14 +95,24 @@ function makeTrip(): TripDetail {
 
 describe('ItineraryPageComponent', () => {
   let setActiveOptionSpy: ReturnType<typeof vi.fn>;
+  let updateDaySpy: ReturnType<typeof vi.fn>;
+  let getTripMock: ReturnType<typeof vi.fn>;
+  let onlineSignal: ReturnType<typeof signal<boolean>>;
 
   beforeEach(async () => {
     localStorage.clear();
     const trip = makeTrip();
+    onlineSignal = signal(true);
+    getTripMock = vi.fn(async () => trip);
     setActiveOptionSpy = vi.fn(async (dayId: string, optionId: string) => ({
       ...trip.days[0],
       id: dayId,
       active_option_id: optionId,
+    }));
+    updateDaySpy = vi.fn(async (dayId: string, payload: { title: string | null }) => ({
+      ...trip.days[0],
+      id: dayId,
+      title: payload.title,
     }));
 
     await TestBed.configureTestingModule({
@@ -123,9 +134,13 @@ describe('ItineraryPageComponent', () => {
           useValue: { isDesktop: signal(false) },
         },
         {
+          provide: NetworkStatusService,
+          useValue: { isOnline: onlineSignal },
+        },
+        {
           provide: TripilotApiService,
           useValue: {
-            getTrip: async () => trip,
+            getTrip: getTripMock,
             listExpenses: async () => ({
               trip_id: 'trip-1',
               home_currency: 'TWD',
@@ -135,6 +150,7 @@ describe('ItineraryPageComponent', () => {
             }),
             listShares: async () => [],
             setActiveOption: setActiveOptionSpy,
+            updateDay: updateDaySpy,
           },
         },
       ],
@@ -231,7 +247,7 @@ describe('ItineraryPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      host.querySelector('app-item-form-modal [role="dialog"]')?.getAttribute('aria-label'),
+      host.querySelector('app-item-form-modal .modal-title')?.textContent?.trim(),
     ).toBe('Add Flight');
 
     const closeItemBtn = host.querySelector('app-item-form-modal .close-btn') as HTMLButtonElement;
@@ -242,7 +258,7 @@ describe('ItineraryPageComponent', () => {
     addPlanBtn.click();
     fixture.detectChanges();
     expect(
-      host.querySelector('app-day-option-modals [role="dialog"]')?.getAttribute('aria-label'),
+      host.querySelector('app-day-option-modals .modal-title')?.textContent?.trim(),
     ).toBe('Add Day Plan');
   });
 
@@ -275,5 +291,149 @@ describe('ItineraryPageComponent', () => {
     }
 
     expect(document.querySelector('.add-type-menu')).toBeNull();
+  });
+
+  it('ignores Enter during IME composition on day theme input and saves on confirmed Enter', async () => {
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const titleBtn = host.querySelector('.day-chapter-title') as HTMLButtonElement;
+    titleBtn.click();
+    fixture.detectChanges();
+
+    const textarea = host.querySelector('textarea.day-chapter-input') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    textarea.value = 'Ueno Park';
+    textarea.dispatchEvent(new Event('input'));
+
+    // Composing Enter must not blur or commit the edit.
+    const imeEnter = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true });
+    textarea.dispatchEvent(imeEnter);
+    fixture.detectChanges();
+    expect(host.querySelector('textarea.day-chapter-input')).toBeTruthy();
+    expect(updateDaySpy).not.toHaveBeenCalled();
+
+    // Confirmed Enter blurs and persists the updated day title.
+    const blurSpy = vi.spyOn(textarea, 'blur').mockImplementation(() => {
+      textarea.dispatchEvent(new FocusEvent('blur'));
+    });
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: false }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(blurSpy).toHaveBeenCalled();
+    expect(updateDaySpy).toHaveBeenCalledWith('day-1', { title: 'Ueno Park' });
+  });
+
+  it('navigates day tabs with ArrowRight/ArrowLeft and updates roving tabindex', async () => {
+    const twoDayTrip = makeTrip();
+    twoDayTrip.days.push({
+      id: 'day-2',
+      trip_id: 'trip-1',
+      day_index: 2,
+      date: '2026-04-02',
+      title: 'Shibuya',
+      active_option_id: 'opt-d2',
+      notes: null,
+      options: [
+        {
+          id: 'opt-d2',
+          trip_day_id: 'day-2',
+          label: 'Plan A',
+          sort_order: 0,
+          summary_notes: null,
+          cached_ground_distance_km: 0,
+          cached_distance_is_approx: false,
+          items: [],
+          route_segments: [],
+        },
+      ],
+    });
+    getTripMock.mockResolvedValueOnce(twoDayTrip);
+
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const strip = host.querySelector('.day-strip[role="tablist"]') as HTMLElement;
+    const tabs = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+
+    tabs()[0].focus();
+    strip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
+
+    strip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('navigates Add Item menu with ArrowDown/ArrowUp and restores focus on Escape', async () => {
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const addItemBtn = host.querySelector('.split-cta .add-item-btn') as HTMLButtonElement;
+    addItemBtn.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const menuEl = document.querySelector('.add-type-menu[role="menu"]') as HTMLElement;
+    const items = Array.from(
+      menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    );
+    expect(items.length).toBe(6);
+    expect(document.activeElement).toBe(items[0]);
+
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(items[1]);
+
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(items[0]);
+
+    const focusSpy = vi.spyOn(addItemBtn, 'focus');
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(document.querySelector('.add-type-menu')).toBeNull();
+    expect(focusSpy).toHaveBeenCalled();
+  });
+
+  it('shows inline offline status pill and omits title tooltips on disabled buttons', async () => {
+    onlineSignal.set(false);
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const statusPill = host.querySelector('.status-pill.offline');
+    expect(statusPill?.getAttribute('role')).toBe('status');
+    expect(statusPill?.textContent).toContain('Offline');
+
+    const disabledWithTitle = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('button[disabled]'),
+    ).filter((btn) => btn.hasAttribute('title'));
+    expect(disabledWithTitle).toEqual([]);
   });
 });

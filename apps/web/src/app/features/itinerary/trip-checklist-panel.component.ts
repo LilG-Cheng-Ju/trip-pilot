@@ -24,7 +24,7 @@ import {
   formatDueShort,
   TripDeadlineAlert,
 } from '../../core/utils/checklist.utils';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
 import { AppDateInputComponent } from '../../shared/date-input.component';
 import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
 
@@ -72,7 +72,7 @@ export interface UpdateChecklistItemEvent {
                 type="button"
                 class="hero-btn ghost hero-save-btn"
                 [attr.aria-label]="'checklist.saveAsList' | t"
-                [title]="'checklist.saveAsList' | t"
+                [attr.title]="mutating() ? null : ('checklist.saveAsList' | t)"
                 [disabled]="mutating()"
                 (click)="saveCurrentRequested.emit()"
               >
@@ -258,7 +258,7 @@ export interface UpdateChecklistItemEvent {
               [attr.aria-label]="'common.edit' | t"
               [value]="editTitle()"
               (input)="editTitle.set(readInputValue($event))"
-              (keydown.enter)="$event.preventDefault(); saveEdit(item.id)"
+              (keydown.enter)="onEditEnter($event, item.id)"
             />
             <div class="edit-foot">
               @if (item.group === 'TODO' || item.due_date) {
@@ -276,7 +276,7 @@ export interface UpdateChecklistItemEvent {
                   type="button"
                   class="icon-btn edit-save-btn"
                   [attr.aria-label]="'common.save' | t"
-                  [title]="'common.save' | t"
+                  [attr.title]="!editTitle().trim() ? null : ('common.save' | t)"
                   [disabled]="!editTitle().trim()"
                   (click)="saveEdit(item.id)"
                 >
@@ -391,7 +391,7 @@ export interface UpdateChecklistItemEvent {
       font-size: 1.55rem;
       font-weight: 600;
       line-height: 1.1;
-      color: #f8f7f4;
+      color: var(--color-bg);
     }
 
     .hero-total {
@@ -431,16 +431,23 @@ export interface UpdateChecklistItemEvent {
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
+    .hero-btn:focus-visible {
+      outline: 2px solid var(--color-accent-light);
+      outline-offset: 2px;
+    }
+
     .hero-btn.ghost {
       border: 1px solid rgba(248, 247, 244, 0.24);
       background: transparent;
       color: rgba(248, 247, 244, 0.88);
     }
 
-    .hero-btn.ghost:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: rgba(248, 247, 244, 0.42);
-      color: #ffffff;
+    @media (hover: hover) {
+      .hero-btn.ghost:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(248, 247, 244, 0.42);
+        color: var(--color-text-on-primary);
+      }
     }
 
     .hero-save-btn {
@@ -458,10 +465,12 @@ export interface UpdateChecklistItemEvent {
       color: var(--color-accent-light);
     }
 
-    .hero-btn.accent:hover:not(:disabled) {
-      background: rgba(196, 146, 76, 0.2);
-      border-color: var(--color-accent-light);
-      color: #ffffff;
+    @media (hover: hover) {
+      .hero-btn.accent:hover:not(:disabled) {
+        background: rgba(196, 146, 76, 0.2);
+        border-color: var(--color-accent-light);
+        color: var(--color-text-on-primary);
+      }
     }
 
     .hero-btn:disabled {
@@ -561,6 +570,13 @@ export interface UpdateChecklistItemEvent {
 
     .quick-input:focus {
       outline: none;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
+
+    .quick-input:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
@@ -830,6 +846,12 @@ export interface UpdateChecklistItemEvent {
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
 
+    .edit-input:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
+
     .edit-foot {
       flex: 1 1 100%;
       display: flex;
@@ -899,6 +921,12 @@ export interface UpdateChecklistItemEvent {
         height: 38px;
         padding: 0 18px;
         font-size: 0.8rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .progress-fill {
+        transition: none;
       }
     }
 
@@ -1004,6 +1032,14 @@ export class TripChecklistPanelComponent {
 
   protected cancelEdit(): void {
     this.editingId.set(null);
+  }
+
+  protected onEditEnter(event: Event, itemId: string): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    this.saveEdit(itemId);
   }
 
   protected saveEdit(itemId: string): void {

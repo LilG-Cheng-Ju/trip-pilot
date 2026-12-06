@@ -14,7 +14,7 @@ import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PlaceCandidate } from '../../core/models/tripilot.models';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
 
 const GOOGLE_MAPS_URL_RE =
   /^https?:\/\/(maps\.app\.goo\.gl\/\S+|goo\.gl\/maps\/\S+|(?:www\.|maps\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?\/maps\S*)$/i;
@@ -41,7 +41,7 @@ export function isGoogleMapsUrl(raw: string): boolean {
             (paste)="onPlacePaste($event)"
             name="placeQuery"
             [placeholder]="'itinerary.place.placeholder' | t"
-            (keydown.enter)="$event.preventDefault(); searchOrResolvePlace()"
+            (keydown.enter)="onPlaceEnter($event)"
           />
           <button
             type="button"
@@ -273,6 +273,14 @@ export class ItemPlacePickerComponent {
       this.lastAutoResolvedUrl = trimmed;
       void this.searchOrResolvePlace();
     }
+  }
+
+  protected onPlaceEnter(event: Event): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    void this.searchOrResolvePlace();
   }
 
   protected async searchOrResolvePlace(): Promise<void> {

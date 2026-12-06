@@ -10,9 +10,10 @@
               [title]="trip.title"
               [dateRange]="trip.start_date + ' — ' + trip.end_date"
             >
-              @if (store.usingOfflineCache()) {
-                <span class="status-pill offline" [title]="'sync.offlineCache' | t">
+              @if (isOfflineReadOnly()) {
+                <span class="status-pill offline" role="status">
                   <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
+                  <span class="status-pill-text">{{ 'sync.offlineReadOnly' | t }}</span>
                 </span>
               } @else if (store.syncing()) {
                 <span class="status-pill syncing" [title]="'sync.syncing' | t">
@@ -23,7 +24,6 @@
                 type="button"
                 class="icon-btn util-icon-btn"
                 [disabled]="isOfflineReadOnly()"
-                [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('common.share' | t)"
                 [attr.aria-label]="'common.share' | t"
                 (click)="showShareModal.set(true)"
               >
@@ -49,12 +49,14 @@
             class="day-strip"
             role="tablist"
             (wheel)="onDayStripWheel($event)"
+            (keydown)="onDayStripKeydown($event)"
           >
             @for (day of trip.days; track day.id) {
               <button
                 type="button"
                 role="tab"
                 [attr.aria-selected]="store.selectedDay()?.id === day.id"
+                [attr.tabindex]="store.selectedDay()?.id === day.id ? 0 : -1"
                 class="day-chip tabular-nums"
                 [class.active]="store.selectedDay()?.id === day.id"
                 (click)="selectDay(day.day_index, $event)"
@@ -67,7 +69,6 @@
               type="button"
               class="day-add-btn"
               [disabled]="isOfflineReadOnly()"
-              [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
               (click)="store.appendDay()"
             >
               {{ 'itinerary.addDay' | t }}
@@ -123,7 +124,6 @@
                     type="button"
                     class="icon-btn icon-btn--danger chapter-del-btn"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('itinerary.deleteDay' | t)"
                     [attr.aria-label]="'itinerary.deleteDay' | t"
                     (click)="pendingDeleteDay.set(day)"
                   >
@@ -143,7 +143,7 @@
                 [readOnly]="isOfflineReadOnly()"
                 [value]="day.title || ''"
                 (blur)="onDayThemeBlur(day.id, readInputValue($event), day.title)"
-                (keydown.enter)="$event.preventDefault(); blurInput($event)"
+                (keydown.enter)="onDayThemeEnter($event)"
                 (keydown.escape)="cancelDayThemeEdit($event, day.title)"
                 [placeholder]="'itinerary.dayThemePlaceholder' | t"
               ></textarea>
@@ -183,7 +183,6 @@
                     type="button"
                     class="icon-btn plan-icon-btn"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('itinerary.plan.rename' | t)"
                     [attr.aria-label]="'itinerary.plan.rename' | t"
                     (click)="optionModals()?.openRename(currentOpt.id, currentOpt.label)"
                   >
@@ -193,7 +192,6 @@
                     type="button"
                     class="icon-btn icon-btn--danger plan-icon-btn"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ('itinerary.plan.delete' | t)"
                     [attr.aria-label]="'itinerary.plan.delete' | t"
                     (click)="optionModals()?.confirmDelete(day.id, currentOpt.id, currentOpt.label)"
                   >
@@ -216,7 +214,6 @@
                     type="button"
                     class="set-active-pill"
                     [disabled]="isOfflineReadOnly()"
-                    [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                     (click)="store.setActiveOption(day.id, option.id)"
                   >
                     {{ 'itinerary.plan.setActive' | t }}
@@ -229,7 +226,6 @@
                   type="button"
                   class="add-plan-btn"
                   [disabled]="isOfflineReadOnly()"
-                  [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                   (click)="optionModals()?.openClone()"
                 >
                   <span class="ms-icon sm" aria-hidden="true">add</span>
@@ -242,7 +238,6 @@
                   type="button"
                   class="add-item-btn"
                   [disabled]="isOfflineReadOnly()"
-                  [title]="isOfflineReadOnly() ? ('sync.offlineReadOnly' | t) : ''"
                   [attr.aria-haspopup]="'menu'"
                   [attr.aria-expanded]="addTypeMenuOpen()"
                   (click)="toggleAddTypeMenu($event)"
@@ -267,6 +262,7 @@
                   class="add-type-menu"
                   role="menu"
                   [attr.aria-label]="'itinerary.addItemMenuAria' | t"
+                  (keydown)="onAddTypeMenuKeydown($event)"
                 >
                   @for (opt of addItemTypeOptions; track opt.type) {
                     <button

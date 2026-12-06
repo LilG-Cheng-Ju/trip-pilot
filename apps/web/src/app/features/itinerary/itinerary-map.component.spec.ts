@@ -155,6 +155,52 @@ describe('ItineraryMapComponent', () => {
     document.querySelectorAll('link[data-maplibre-css]').forEach((el) => el.remove());
   });
 
+  it('renders map container with region role and accessible label', async () => {
+    const fixture = TestBed.createComponent(ItineraryMapComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const canvas = host.querySelector('.map-canvas') as HTMLElement;
+    expect(canvas.getAttribute('role')).toBe('region');
+    expect(canvas.getAttribute('aria-label')).toBe('Daily itinerary route map');
+  });
+
+  it('passes duration 0 and animate false to easeTo when prefers-reduced-motion is enabled', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true } as MediaQueryList);
+    try {
+      const fixture = TestBed.createComponent(ItineraryMapComponent);
+      const pins = [
+        { id: 'spot-1', order: 1, title: 'Senso-ji', lat: 35.7148, lng: 139.7967, type: 'SPOT' },
+      ];
+      fixture.componentRef.setInput('pins', pins);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await (fixture.componentInstance as unknown as { mapInitPromise: Promise<void> | null })
+        .mapInitPromise;
+
+      const easeTo = vi.fn();
+      (fixture.componentInstance as unknown as { map: unknown }).map = {
+        getBounds: () => ({ contains: () => false }),
+        easeTo,
+        remove: vi.fn(),
+      };
+
+      fixture.componentRef.setInput('selectedPinId', 'spot-1');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(easeTo).toHaveBeenCalledWith({
+        center: [139.7967, 35.7148],
+        duration: 0,
+        animate: false,
+      });
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   it('defers panning until active becomes true and resizes the map on activation', async () => {
     const fixture = TestBed.createComponent(ItineraryMapComponent);
     const pins = [

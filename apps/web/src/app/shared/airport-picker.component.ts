@@ -17,7 +17,7 @@ import {
 import { TripilotApiService } from '../core/api/tripilot-api.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AirportEntry } from '../core/models/tripilot.models';
-import { readInputValue } from '../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../core/utils/form-events.utils';
 import {
   DROPDOWN_OVERLAY_POSITIONS,
   isClickInsideElement,
@@ -142,6 +142,13 @@ let nextPickerInstanceId = 0;
     .input-wrap input:focus {
       outline: none;
       border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
+    }
+    .input-wrap input:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
     .input-wrap input:disabled {
       opacity: 0.6;
@@ -179,14 +186,24 @@ let nextPickerInstanceId = 0;
     .option-item:last-child {
       border-bottom: none;
     }
-    .option-item:hover,
-    .option-item.active {
+    .option-item.active,
+    .option-item:focus-visible {
       background: var(--color-primary-tint);
       color: var(--color-primary);
     }
+    .option-item:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
+    @media (hover: hover) {
+      .option-item:hover {
+        background: var(--color-primary-tint);
+        color: var(--color-primary);
+      }
+    }
     .iata-code {
       font-family: var(--font-mono);
-      font-weight: 700;
+      font-weight: 600;
     }
     .airport-city {
       color: var(--color-text-secondary);
@@ -293,6 +310,9 @@ export class AppAirportPickerComponent {
   }
 
   protected onKeyDown(event: KeyboardEvent): void {
+    if (isImeComposing(event)) {
+      return;
+    }
     const list = this.suggestions();
     switch (event.key) {
       case 'ArrowDown':

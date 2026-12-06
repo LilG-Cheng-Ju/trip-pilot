@@ -104,13 +104,27 @@
   color: var(--color-primary);
 }
 .status-pill.offline {
+  width: auto;
+  min-width: 0;
+  max-width: min(190px, 48vw);
+  height: auto;
+  min-height: 28px;
+  padding: 3px 9px;
+  gap: 5px;
   background: var(--color-accent-soft);
   color: var(--color-accent-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.status-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .util-icon-btn {
   color: var(--color-primary);
 }
-.util-icon-btn:hover:not(:disabled),
 .util-icon-btn:focus-visible:not(:disabled) {
   background: var(--color-primary-tint);
   color: var(--color-primary);
@@ -127,6 +141,10 @@
   border-radius: var(--radius-pill);
   font-size: 0.8rem;
   box-shadow: 0 8px 24px rgba(27, 42, 74, 0.32);
+}
+.mobile-map-fab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .fab-ico {
   color: var(--color-accent);
@@ -165,9 +183,10 @@
   color: var(--color-text-secondary);
   font-size: 0.76rem;
 }
-.day-add-btn:hover:not(:disabled) {
+.day-add-btn:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
   border-color: var(--color-primary);
-  background: var(--color-surface);
   color: var(--color-primary);
 }
 .day-add-btn:disabled,
@@ -187,7 +206,8 @@
   transition: border-color 150ms ease;
 }
 .day-chapter:focus-within {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-primary);
+  box-shadow: inset 0 -2px 0 var(--color-accent);
 }
 .day-chapter-kicker {
   gap: 8px;
@@ -204,7 +224,7 @@
   min-width: 0;
 }
 .chapter-num {
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   font-size: 0.98rem;
   font-weight: 500;
   line-height: 1;
@@ -238,8 +258,9 @@
   font-size: 0.75rem;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
-.theme-add-btn:hover,
 .theme-add-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
   border-color: var(--color-primary);
   background: var(--color-primary-tint);
 }
@@ -265,10 +286,20 @@
 .day-chapter-title:disabled {
   cursor: default;
 }
+.day-chapter-title:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
 .day-chapter-input {
   resize: none;
   overflow: hidden;
   outline: none;
+}
+.day-chapter-input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
 }
 .day-chapter-input::placeholder {
   color: var(--color-text-muted);
@@ -321,7 +352,9 @@
   font-size: 0.78rem;
   transition: color 140ms ease, border-color 140ms ease;
 }
-.plan-pill:hover:not(.selected) {
+.plan-pill:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
   color: var(--color-primary);
 }
 .plan-pill.selected {
@@ -349,9 +382,9 @@
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
-.choice-add-btn:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
+.choice-add-btn:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .day-add-btn,
 .set-active-pill,
@@ -367,10 +400,9 @@
   color: var(--color-accent-ink);
   font-size: 0.74rem;
 }
-.set-active-pill:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-text-on-primary);
+.set-active-pill:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .summary-bar {
   align-items: stretch;
@@ -396,6 +428,9 @@
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
+.split-cta:focus-within {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
 .add-plan-btn,
 .add-item-btn {
   justify-content: center;
@@ -412,17 +447,16 @@
   color: var(--color-primary);
   clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
-.add-plan-btn:hover:not(:disabled) {
-  background: var(--color-primary-tint);
+.add-plan-btn:focus-visible:not(:disabled),
+.add-item-btn:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
 }
 .add-item-btn {
   flex: 1;
   margin-left: -8px;
   padding: 0 6px 0 12px;
   clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
-}
-.add-item-btn:hover:not(:disabled) {
-  background: var(--color-primary-soft);
 }
 .timeline-list {
   gap: var(--space-3);
@@ -456,16 +490,70 @@
   color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
-.choice-pill:hover:not(:disabled):not(.active) {
-  background: var(--color-surface-muted);
-  color: var(--color-primary);
+.choice-pill:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .choice-pill.active {
   border-color: var(--color-accent-border);
   background: var(--color-accent-soft);
   color: var(--color-accent-ink);
 }
+@media (hover: hover) {
+  .util-icon-btn:hover:not(:disabled) {
+    background: var(--color-primary-tint);
+    color: var(--color-primary);
+  }
+  .day-add-btn:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background: var(--color-surface);
+    color: var(--color-primary);
+  }
+  .theme-add-btn:hover {
+    border-color: var(--color-primary);
+    background: var(--color-primary-tint);
+  }
+  .plan-pill:hover:not(.selected) {
+    color: var(--color-primary);
+  }
+  .choice-add-btn:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+  .set-active-pill:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-text-on-primary);
+  }
+  .add-plan-btn:hover:not(:disabled) {
+    background: var(--color-primary-tint);
+  }
+  .add-item-btn:hover:not(:disabled) {
+    background: var(--color-primary-soft);
+  }
+  .choice-pill:hover:not(:disabled):not(.active) {
+    background: var(--color-surface-muted);
+    color: var(--color-primary);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collapsible-subnav,
+  .day-chapter,
+  .theme-add-btn,
+  .plan-pill,
+  .choice-add-btn,
+  .day-add-btn,
+  .set-active-pill,
+  .choice-pill,
+  .add-plan-btn,
+  .add-item-btn {
+    transition: none;
+  }
+}
 @media (min-width: 640px) {
+  .status-pill.offline {
+    max-width: none;
+  }
   .plan-pill {
     gap: 6px;
     padding: 7px 12px;

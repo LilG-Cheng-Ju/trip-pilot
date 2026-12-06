@@ -23,6 +23,7 @@ import {
   extractTripDeadlineAlerts,
   TripDeadlineAlert,
 } from '../../core/utils/checklist.utils';
+import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   buildGoogleMapsUrl,
   extractItemAttachments,
@@ -85,13 +86,18 @@ interface TripAttachmentEntry {
           [dateRange]="trip.start_date + ' — ' + trip.end_date"
         />
 
-        <div class="seg-row brief-view-tabs" role="tablist">
+        <div
+          class="seg-row brief-view-tabs"
+          role="tablist"
+          (keydown)="onTablistKeydown($event)"
+        >
           <button
             type="button"
             role="tab"
             class="seg-btn"
             [class.active]="activeView() === 'summary'"
             [attr.aria-selected]="activeView() === 'summary'"
+            [attr.tabindex]="activeView() === 'summary' ? 0 : -1"
             (click)="activeView.set('summary')"
           >
             {{ 'checklist.tabSummary' | t }}
@@ -102,6 +108,7 @@ interface TripAttachmentEntry {
             class="seg-btn"
             [class.active]="activeView() === 'checklist'"
             [attr.aria-selected]="activeView() === 'checklist'"
+            [attr.tabindex]="activeView() === 'checklist' ? 0 : -1"
             (click)="activeView.set('checklist')"
           >
             <span>{{ 'checklist.tabPrep' | t }}</span>
@@ -851,6 +858,10 @@ export class TripBriefPageComponent implements OnInit {
       }
       void this.checklistStore.loadTripChecklist(tripId);
     }
+  }
+
+  protected onTablistKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, event.currentTarget as HTMLElement | null);
   }
 
   protected openLibrary(mode: 'import' | 'save-current'): void {

@@ -8,13 +8,16 @@ import {
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
   untracked,
@@ -28,7 +31,11 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItemType, ItineraryItem, TripDay } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
-import { readInputValue } from '../../core/utils/form-events.utils';
+import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
+import {
+  handleMenuKeydown,
+  handleTablistKeydown,
+} from '../../core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
   isClickInsideElement,
@@ -102,6 +109,8 @@ export class ItineraryPageComponent implements OnInit {
   protected readonly authStore = inject(AuthStore);
   protected readonly viewport = inject(ViewportService);
   private readonly i18n = inject(I18nService);
+  private readonly doc = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly network = inject(NetworkStatusService);
   private readonly tripStore = inject(TripStore);
@@ -362,7 +371,7 @@ export class ItineraryPageComponent implements OnInit {
     this.mobileHeaderCollapsed.set(false);
     this.editingDayThemeId.set(null);
     this.store.selectDay(dayIndex);
-    (event?.currentTarget as HTMLElement | null)?.scrollIntoView({
+    (event?.currentTarget as HTMLElement | null)?.scrollIntoView?.({
       behavior: 'smooth',
       inline: 'nearest',
       block: 'nearest',
@@ -380,12 +389,30 @@ export class ItineraryPageComponent implements OnInit {
     }
   }
 
+  protected onDayStripKeydown(event: KeyboardEvent): void {
+    handleTablistKeydown(event, this.dayStrip()?.nativeElement ?? null);
+  }
+
   protected toggleAddTypeMenu(event: Event): void {
     event.stopPropagation();
     if (this.isOfflineReadOnly()) {
       return;
     }
-    this.addTypeMenuOpen.update((open) => !open);
+    const nextOpen = !this.addTypeMenuOpen();
+    this.addTypeMenuOpen.set(nextOpen);
+    // When triggered via keyboard (detail === 0), move focus to the first menu item after render.
+    if (nextOpen && (event as MouseEvent).detail === 0) {
+      afterNextRender(
+        () => {
+          this.doc
+            .querySelector<HTMLElement>(
+              '.add-type-menu[role="menu"] [role="menuitem"]:not([disabled])',
+            )
+            ?.focus();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   protected onAddTypeMenuOutsideClick(event: MouseEvent): void {
@@ -398,6 +425,16 @@ export class ItineraryPageComponent implements OnInit {
     if (event.key === 'Escape') {
       event.stopPropagation();
       this.addTypeMenuOpen.set(false);
+      this.addItemBtn()?.nativeElement.focus();
+      return;
+    }
+    if (
+      handleMenuKeydown(
+        event,
+        this.doc.querySelector<HTMLElement>('.add-type-menu[role="menu"]'),
+      )
+    ) {
+      event.stopPropagation();
     }
   }
 
@@ -510,6 +547,14 @@ export class ItineraryPageComponent implements OnInit {
     inputEl.value = previousValue ?? '';
     this.editingDayThemeId.set(null);
     inputEl.blur();
+  }
+
+  protected onDayThemeEnter(event: Event): void {
+    if (isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    this.blurInput(event);
   }
 
   protected blurInput(event: Event): void {

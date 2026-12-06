@@ -516,4 +516,28 @@ describe('TripBriefPageComponent', () => {
 
     expect(quickInput.value).toBe('Pick up JR Pass');
   });
+
+  it('navigates Summary/Prep tabs with ArrowRight/ArrowLeft and updates roving tabindex', async () => {
+    const fixture = TestBed.createComponent(TripBriefPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector('.brief-view-tabs[role="tablist"]') as HTMLElement;
+    const tabs = () => Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    tabs()[0].focus();
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
+
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
 });
