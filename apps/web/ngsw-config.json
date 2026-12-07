@@ -70,22 +70,22 @@
     }
   ],
   "appData": {
-    "version": "0.12.1-beta",
+    "version": "0.12.2-beta",
     "date": "2026-12-07",
     "title": {
-      "zh-TW": "編輯保護、載入體驗與系統穩定強化",
-      "en": "Unsaved Edit Guard, Loading & Stability Polish"
+      "zh-TW": "視覺對比、暗色地圖與輸入體驗優化",
+      "en": "Contrast, Dark Map & Dialog Polish"
     },
     "changes": {
       "zh-TW": [
-        "編輯清單時誤點視窗外會先跳出提醒，避免未儲存內容遺失",
-        "行程、摘要與公開分享頁改用骨架載入畫面，深色地圖縮放鈕更清晰",
-        "強化登入離線載入與多操作同步穩定性，頁面回應更可靠"
+        "深色模式重整不再閃白，夜間路線與住宿標記更好辨識",
+        "調深淺色次要文字並強化鍵盤焦點外框，閱讀與操作更清晰",
+        "修正中文輸入按 Esc 誤關視窗的問題，多層彈窗關閉更準確"
       ],
       "en": [
-        "Prompts before closing an unsaved editor so accidental taps never discard your draft",
-        "Added layout placeholders while loading pages and refined dark mode map zoom controls",
-        "Improved offline sign-in resilience and rapid edit syncing for steadier day-to-day use"
+        "Eliminated white flash on dark reload and separated night map routes from stays",
+        "Improved light-mode text contrast and keyboard focus rings across light and dark surfaces",
+        "Fixed Escape closing dialogs while typing Chinese and improved stacked dialog dismissal"
       ]
     }
   }

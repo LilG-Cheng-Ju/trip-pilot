@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.12.2-beta (2026-12-07) — 視覺對比、暗色地圖與輸入體驗優化
+*Contrast, Dark Map & Dialog Polish*
+
+- 深色模式重整不再閃白，夜間路線與住宿標記更好辨識
+- 調深淺色次要文字並強化鍵盤焦點外框，閱讀與操作更清晰
+- 修正中文輸入按 Esc 誤關視窗的問題，多層彈窗關閉更準確
+
 ## v0.12.1-beta (2026-12-07) — 編輯保護、載入體驗與系統穩定強化
 *Unsaved Edit Guard, Loading & Stability Polish*
 
