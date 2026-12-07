@@ -377,6 +377,7 @@
             [departureStayPin]="departureStayMapPin()"
             [stayPin]="stayMapPin()"
             [selectedPinId]="store.selectedItemId()"
+            [viewportKey]="mapViewportKey()"
             [fallbackCenter]="tripMapCenter()"
             (pinSelected)="onMapPinSelected($event)"
           />
@@ -428,6 +429,7 @@
         [departureStayPin]="departureStayMapPin()"
         [stayPin]="stayMapPin()"
         [selectedPinId]="store.selectedItemId()"
+        [viewportKey]="mapViewportKey()"
         [fallbackCenter]="tripMapCenter()"
         [selectedItem]="selectedMapItem()"
         [selectedPinOrder]="selectedMapItem() ? (pinOrderById().get(selectedMapItem()!.id) ?? null) : null"

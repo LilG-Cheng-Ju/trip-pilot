@@ -21,11 +21,17 @@ import {
 } from '../../core/fx/fx-rate-resolver.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { ExpenseCategory, ItineraryItem, TripMember } from '../../core/models/tripilot.models';
+import {
+  ExpenseCategory,
+  ExpenseSplitType,
+  ItineraryItem,
+  TripMember,
+} from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
 import {
   EXPENSE_CATEGORIES,
   expenseCategoryKey,
+  formatCurrencyAmount,
   mapItemTypeToExpenseCategory,
   roundFxRate,
 } from '../../core/utils/travel-format.utils';
@@ -35,6 +41,20 @@ import { ExpenseStore } from '../../state/expense.store';
 import { ExpenseSplitDraft } from './expense-split-draft';
 import { ExpenseSplitEditorComponent } from './expense-split-editor.component';
 import { TripMembersModalComponent } from './trip-members-modal.component';
+
+interface QuickExpenseSnapshot {
+  title: string;
+  amountText: string;
+  currency: string;
+  exchangeRateText: string;
+  category: ExpenseCategory;
+  paymentMethod: string;
+  notes: string;
+  splitType: ExpenseSplitType;
+  paidByMemberId: string | null;
+  selectedMemberIds: string[];
+  exactAmounts: [string, number][];
+}
 
 /** Low-friction modal for logging an expense directly from an itinerary card. */
 @Component({
@@ -49,8 +69,10 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
   ],
   template: `
     <app-modal
+      #modal
       [open]="open()"
       [title]="'expenses.quickModalTitle' | t"
+      [dirty]="isDirty()"
       (closed)="closed.emit()"
     >
       @if (item(); as stop) {
@@ -233,7 +255,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
         />
 
         <div class="modal-actions">
-          <button type="button" class="btn-ghost" (click)="closed.emit()">
+          <button type="button" class="btn-ghost" (click)="modal.requestClose()">
             {{ 'common.cancel' | t }}
           </button>
           <button
@@ -472,6 +494,8 @@ export class QuickExpenseModalComponent {
   protected readonly manualRateRequired = signal(false);
   protected readonly rateError = signal(false);
   private rateSeq = 0;
+  private rateEditedByUser = false;
+  private readonly baseline = signal<QuickExpenseSnapshot | null>(null);
 
   protected readonly currencyOptions = computed<QuickCurrencyOption[]>(() => {
     const list: QuickCurrencyOption[] = [...COMMON_CURRENCIES];
@@ -538,7 +562,18 @@ export class QuickExpenseModalComponent {
     if (!amt || !rate) {
       return null;
     }
-    return Math.round(amt * rate).toLocaleString();
+    return formatCurrencyAmount(amt * rate, this.homeCurrency(), this.i18n.locale());
+  });
+
+  protected readonly isDirty = computed(() => {
+    if (!this.open()) {
+      return false;
+    }
+    const base = this.baseline();
+    if (!base) {
+      return false;
+    }
+    return JSON.stringify(this.currentSnapshot()) !== JSON.stringify(base);
   });
 
   constructor() {
@@ -548,6 +583,7 @@ export class QuickExpenseModalComponent {
     });
     effect(() => {
       if (!this.open()) {
+        this.rateSeq += 1;
         return;
       }
       const stop = this.item();
@@ -556,17 +592,43 @@ export class QuickExpenseModalComponent {
         if (id && this.expenseStore.summary()?.trip_id !== id) {
           void this.expenseStore.loadExpenses(id);
         }
+        const upperCurrency = (this.defaultCurrency() || 'JPY').toUpperCase();
+        const upperHome = (this.homeCurrency() || 'TWD').toUpperCase();
+        this.rateEditedByUser = false;
         this.title.set(stop ? stop.title : '');
         this.amountText.set('');
-        this.currency.set((this.defaultCurrency() || 'JPY').toUpperCase());
+        this.currency.set(upperCurrency);
+        this.exchangeRateText.set(upperCurrency === upperHome ? '1' : '');
         this.category.set(stop ? mapItemTypeToExpenseCategory(stop.type) : 'FOOD');
         this.paymentMethod.set('');
         this.notes.set('');
         this.rateError.set(false);
-        this.splitDraft.reset(this.members(), 0, this.currency());
-        void this.resolveRate();
+        this.splitDraft.reset(this.members(), 0, upperCurrency);
+        this.baseline.set(this.currentSnapshot());
+        void this.resolveRate(undefined, true);
       });
     });
+  }
+
+  private currentSnapshot(): QuickExpenseSnapshot {
+    const splitType = this.splitDraft.splitType();
+    const exactEntries =
+      splitType === 'EXACT'
+        ? Object.entries(this.splitDraft.exactAmounts()).sort(([a], [b]) => a.localeCompare(b))
+        : [];
+    return {
+      title: this.title(),
+      amountText: this.amountText(),
+      currency: this.currency(),
+      exchangeRateText: this.exchangeRateText(),
+      category: this.category(),
+      paymentMethod: this.paymentMethod(),
+      notes: this.notes(),
+      splitType,
+      paidByMemberId: splitType === 'PERSONAL' ? null : this.splitDraft.paidByMemberId(),
+      selectedMemberIds: splitType === 'PERSONAL' ? [] : [...this.splitDraft.selectedMemberIds()],
+      exactAmounts: exactEntries,
+    };
   }
 
   protected applyTotalFromSplit(sum: number): void {
@@ -654,6 +716,7 @@ export class QuickExpenseModalComponent {
     if (isIncompleteNumberInput(event)) {
       return;
     }
+    this.rateEditedByUser = true;
     this.rateError.set(false);
     this.exchangeRateText.set(readInputValue(event));
   }
@@ -667,7 +730,7 @@ export class QuickExpenseModalComponent {
     }
   }
 
-  protected async resolveRate(overrideCode?: string): Promise<void> {
+  protected async resolveRate(overrideCode?: string, isInitialLookup = false): Promise<void> {
     const src = (overrideCode || this.currency() || 'JPY').trim().toUpperCase();
     const dst = (this.homeCurrency() || 'TWD').trim().toUpperCase();
     const seq = ++this.rateSeq;
@@ -678,23 +741,39 @@ export class QuickExpenseModalComponent {
       return;
     }
     if (src === dst) {
+      if (isInitialLookup && this.rateEditedByUser) {
+        this.fetchingRate.set(false);
+        return;
+      }
       this.fxStatus.set('same');
       this.manualRateRequired.set(false);
       this.rateError.set(false);
       this.exchangeRateText.set('1');
       this.fetchingRate.set(false);
+      if (isInitialLookup && !this.rateEditedByUser) {
+        this.baseline.update((prev) => (prev ? { ...prev, exchangeRateText: '1' } : prev));
+      }
       return;
     }
     this.fetchingRate.set(true);
     this.rateError.set(false);
     try {
       const res = await this.fxResolver.resolve(src, dst);
-      if (seq !== this.rateSeq) {
+      if (seq !== this.rateSeq || !this.open()) {
         return;
       }
+      if (isInitialLookup && this.rateEditedByUser) {
+        return;
+      }
+      const nextRateText = res.rate !== null ? String(roundFxRate(res.rate)) : '';
       this.fxStatus.set(res.status);
       this.manualRateRequired.set(res.manualRequired);
-      this.exchangeRateText.set(res.rate !== null ? String(roundFxRate(res.rate)) : '');
+      this.exchangeRateText.set(nextRateText);
+      if (isInitialLookup && !this.rateEditedByUser) {
+        this.baseline.update((prev) =>
+          prev ? { ...prev, exchangeRateText: nextRateText } : prev,
+        );
+      }
     } finally {
       if (seq === this.rateSeq) {
         this.fetchingRate.set(false);
@@ -740,6 +819,7 @@ export class QuickExpenseModalComponent {
       if (upperCurrency !== home) {
         this.fxResolver.cacheRate(upperCurrency, home, rate);
       }
+      this.baseline.set(this.currentSnapshot());
       this.saved.emit();
       this.closed.emit();
     } finally {

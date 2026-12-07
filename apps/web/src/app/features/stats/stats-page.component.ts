@@ -59,7 +59,7 @@ function parseUtcDateMs(isoDate: string): number {
 })
 export class StatsPageComponent implements OnInit {
   protected readonly store = inject(StatsStore);
-  private readonly i18n = inject(I18nService);
+  protected readonly i18n = inject(I18nService);
   private readonly currentYear = new Date().getFullYear();
 
   protected readonly scopes: readonly StatsScope[] = ['all', 'international', 'domestic'];
@@ -295,7 +295,7 @@ export class StatsPageComponent implements OnInit {
     return entries
       .map((item) => {
         const label = this.i18n.t(this.categoryKey(item.category));
-        return `${label} ${item.percent}% (${currency} ${this.formatMoney(item.amount)})`;
+        return `${label} ${item.percent}% (${currency} ${this.formatMoney(item.amount, 0, this.i18n.locale())})`;
       })
       .join(', ');
   });

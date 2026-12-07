@@ -19,8 +19,10 @@ import { ItineraryStore } from '../../state/itinerary.store';
   imports: [TranslatePipe, AppConfirmModalComponent, AppModalComponent],
   template: `
     <app-modal
+      #createModal
       [open]="showCloneModal()"
       [title]="'itinerary.plan.modalTitle' | t"
+      [dirty]="createDirty()"
       (closed)="showCloneModal.set(false)"
     >
       <form class="modal-form" (submit)="$event.preventDefault(); submitCreate()" novalidate>
@@ -59,7 +61,7 @@ import { ItineraryStore } from '../../state/itinerary.store';
           }
         </label>
         <div class="add-actions">
-          <button type="button" class="pill-btn" (click)="showCloneModal.set(false)">
+          <button type="button" class="pill-btn" (click)="createModal.requestClose()">
             {{ 'common.cancel' | t }}
           </button>
           <button type="submit" class="add-item-btn">{{ 'common.add' | t }}</button>
@@ -68,8 +70,10 @@ import { ItineraryStore } from '../../state/itinerary.store';
     </app-modal>
 
     <app-modal
+      #renameModal
       [open]="showRenameModal()"
       [title]="'itinerary.plan.rename' | t"
+      [dirty]="renameDirty()"
       (closed)="showRenameModal.set(false)"
     >
       <form class="modal-form" (submit)="$event.preventDefault(); submitRename()" novalidate>
@@ -87,7 +91,7 @@ import { ItineraryStore } from '../../state/itinerary.store';
           }
         </label>
         <div class="add-actions">
-          <button type="button" class="pill-btn" (click)="showRenameModal.set(false)">
+          <button type="button" class="pill-btn" (click)="renameModal.requestClose()">
             {{ 'common.cancel' | t }}
           </button>
           <button type="submit" class="add-item-btn">{{ 'common.save' | t }}</button>
@@ -164,11 +168,19 @@ export class DayOptionModalsComponent {
   protected readonly newOptionMode = signal<'blank' | 'clone'>('blank');
   protected readonly cloneLabel = signal('Plan B');
   protected readonly cloneLabelError = signal(false);
+  private readonly createBaselineSnapshot = signal('');
+  protected readonly createDirty = computed(
+    () => this.showCloneModal() && this.snapshotCreateForm() !== this.createBaselineSnapshot(),
+  );
 
   protected readonly showRenameModal = signal(false);
   protected readonly renamingOptionId = signal<string | null>(null);
   protected readonly renameLabel = signal('');
   protected readonly renameLabelError = signal(false);
+  private readonly renameBaseline = signal('');
+  protected readonly renameDirty = computed(
+    () => this.showRenameModal() && this.renameLabel() !== this.renameBaseline(),
+  );
 
   protected readonly pendingDeleteOption = signal<{
     dayId: string;
@@ -187,6 +199,7 @@ export class DayOptionModalsComponent {
     this.cloneLabel.set(`Plan ${nextLetter}`);
     this.newOptionMode.set('blank');
     this.cloneLabelError.set(false);
+    this.createBaselineSnapshot.set(this.snapshotCreateForm());
     this.showCloneModal.set(true);
   }
 
@@ -194,6 +207,7 @@ export class DayOptionModalsComponent {
     this.renamingOptionId.set(optionId);
     this.renameLabel.set(currentLabel);
     this.renameLabelError.set(false);
+    this.renameBaseline.set(currentLabel);
     this.showRenameModal.set(true);
   }
 
@@ -216,6 +230,7 @@ export class DayOptionModalsComponent {
     } else {
       await this.store.createBlankOption(label);
     }
+    this.createBaselineSnapshot.set(this.snapshotCreateForm());
     this.showCloneModal.set(false);
   }
 
@@ -227,7 +242,12 @@ export class DayOptionModalsComponent {
       return;
     }
     await this.store.renameOption(optionId, label);
+    this.renameBaseline.set(this.renameLabel());
     this.showRenameModal.set(false);
+  }
+
+  private snapshotCreateForm(): string {
+    return JSON.stringify([this.newOptionMode(), this.cloneLabel()]);
   }
 
   protected async executeDelete(): Promise<void> {

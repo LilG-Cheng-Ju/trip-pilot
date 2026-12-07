@@ -3,6 +3,8 @@
  * Syncs root `releases.json` (single source of truth) into:
  *   1. Root `CHANGELOG.md` (human-readable GitHub changelog)
  *   2. `apps/web/src/app/core/config/release-notes.generated.ts` (typed Angular bundle)
+ *   3. `apps/web/src/app/core/config/latest-release.generated.ts` (lean newest release entry)
+ *   4. `apps/web/ngsw-config.json` (`appData` payload for PWA update prompts)
  *
  * Run with `--check` in CI to verify generated files and monorepo versions are in sync.
  */
@@ -142,27 +144,33 @@ function writeOrCheck(filePath, expected) {
   return true;
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function checkVersionConsistency(latestVersion) {
   const baseSemver = latestVersion.split('-')[0];
+  const escapedVersion = escapeRegExp(latestVersion);
+  const escapedBaseSemver = escapeRegExp(baseSemver);
   const checks = [
     {
       file: 'apps/web/src/app/core/config/app-version.ts',
-      pattern: new RegExp(`APP_VERSION\\s*=\\s*'${latestVersion.replace(/\./g, '\\.')}'`),
+      pattern: new RegExp(`APP_VERSION\\s*=\\s*'${escapedVersion}'`),
       expected: latestVersion,
     },
     {
       file: 'apps/web/package.json',
-      pattern: new RegExp(`"version":\\s*"${latestVersion.replace(/\./g, '\\.')}"`),
+      pattern: new RegExp(`"version":\\s*"${escapedVersion}"`),
       expected: latestVersion,
     },
     {
       file: 'apps/api/app/core/config.py',
-      pattern: new RegExp(`app_version:\\s*str\\s*=\\s*"${latestVersion.replace(/\./g, '\\.')}"`),
+      pattern: new RegExp(`app_version:\\s*str\\s*=\\s*"${escapedVersion}"`),
       expected: latestVersion,
     },
     {
       file: 'apps/api/pyproject.toml',
-      pattern: new RegExp(`^version\\s*=\\s*"${baseSemver.replace(/\./g, '\\.')}"`, 'm'),
+      pattern: new RegExp(`^version\\s*=\\s*"${escapedBaseSemver}"`, 'm'),
       expected: baseSemver,
     },
   ];

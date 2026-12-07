@@ -564,6 +564,7 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'theme.dark': '深色',
   'theme.system': '系統',
   'theme.groupAria': '色彩主題',
+  'modal.unsavedChangesTitle': '未儲存的變更',
   'modal.unsavedChangesPrompt': '尚有未儲存的變更，確定要放棄嗎？',
   'modal.keepEditing': '繼續編輯',
   'modal.discardChanges': '放棄變更',

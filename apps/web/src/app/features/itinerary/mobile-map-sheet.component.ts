@@ -70,6 +70,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
           [departureStayPin]="departureStayPin()"
           [stayPin]="stayPin()"
           [selectedPinId]="selectedPinId()"
+          [viewportKey]="viewportKey()"
           [fallbackCenter]="fallbackCenter()"
           (pinSelected)="pinSelected.emit($event)"
         />
@@ -379,6 +380,7 @@ export class MobileMapSheetComponent {
   readonly departureStayPin = input<StayMapPin | null>(null);
   readonly stayPin = input<StayMapPin | null>(null);
   readonly selectedPinId = input<string | null>(null);
+  readonly viewportKey = input<string | null>(null);
   readonly fallbackCenter = input<readonly [number, number]>([121.5654, 25.033]);
   readonly selectedItem = input<ItineraryItem | null>(null);
   readonly selectedPinOrder = input<number | null>(null);

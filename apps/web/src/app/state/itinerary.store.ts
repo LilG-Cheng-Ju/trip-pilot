@@ -4,6 +4,7 @@ import { patchState, signalStore, withMethods } from '@ngrx/signals';
 import { TripilotApiService } from '../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail } from '../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../core/utils/http-error.utils';
 import { MapRouteMode } from '../core/utils/travel-format.utils';
 import { resolveInitialDayIndex } from '../core/utils/trip-context.utils';
 import { withItineraryBase } from './itinerary/itinerary-base.feature';
@@ -89,9 +90,17 @@ export const ItineraryStore = signalStore(
           return;
         }
 
+        const loadSeq = store._runtime.loadTripSeq;
+        const mutSeq = store._runtime.mutationSeq;
         store._runtime.recalculatedOptionIds.add(optionId);
         try {
           const updatedOption = await api.recalculateOptionRoute(optionId);
+          if (
+            loadSeq !== store._runtime.loadTripSeq ||
+            mutSeq !== store._runtime.mutationSeq
+          ) {
+            return;
+          }
           const latest = store.trip();
           if (!latest || latest.id !== trip.id) {
             return;
@@ -165,9 +174,7 @@ export const ItineraryStore = signalStore(
             usingOfflineCache: fallbackReady,
             error: fallbackReady
               ? null
-              : err instanceof Error
-                ? err.message
-                : 'Failed to load itinerary',
+              : extractApiErrorMessage(err, 'Failed to load itinerary'),
           });
         }
       },

@@ -9,6 +9,7 @@ import {
 } from '../../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../../core/cache/offline-cache.service';
 import { TripMember, TripSettlement } from '../../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { ExpenseBaseFeature } from './expense-base.feature';
 import {
   commitExpenseSummary,
@@ -147,7 +148,7 @@ export function withExpenseMembers() {
             ) {
               patchState(store, {
                 summary: previous,
-                error: err instanceof Error ? err.message : 'Failed to undo settlement',
+                error: extractApiErrorMessage(err, 'Failed to undo settlement'),
               });
             }
           }

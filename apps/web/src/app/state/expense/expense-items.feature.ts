@@ -7,6 +7,7 @@ import {
   UpdateExpensePayload,
 } from '../../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../../core/cache/offline-cache.service';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { ExpenseBaseFeature } from './expense-base.feature';
 import {
   commitExpenseSummary,
@@ -45,7 +46,7 @@ export function withExpenseItems() {
           } catch (err) {
             if (seq === store._runtime.mutationSeq) {
               patchState(store, {
-                error: err instanceof Error ? err.message : 'Failed to add expense',
+                error: extractApiErrorMessage(err, 'Failed to add expense'),
               });
             }
           }
@@ -76,7 +77,7 @@ export function withExpenseItems() {
           } catch (err) {
             if (seq === store._runtime.mutationSeq) {
               patchState(store, {
-                error: err instanceof Error ? err.message : 'Failed to update expense',
+                error: extractApiErrorMessage(err, 'Failed to update expense'),
               });
             }
             throw err;
@@ -115,7 +116,7 @@ export function withExpenseItems() {
             ) {
               patchState(store, {
                 summary: previous,
-                error: err instanceof Error ? err.message : 'Failed to delete expense',
+                error: extractApiErrorMessage(err, 'Failed to delete expense'),
               });
             }
           }

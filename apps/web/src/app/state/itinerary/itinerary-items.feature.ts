@@ -11,7 +11,9 @@ import {
 } from '../../core/utils/travel-format.utils';
 import { ItineraryBaseFeature } from './itinerary-base.feature';
 import {
+  beginItineraryMutation,
   commitTripState,
+  isCurrentItineraryMutation,
   recordItineraryError,
   refreshTripSilently,
 } from './itinerary.state';
@@ -31,7 +33,7 @@ export function withItineraryItems() {
           if (!trip) {
             return;
           }
-          const seq = ++store._runtime.mutationSeq;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
 
           // Optimistic 0ms UI flip so cards & map switch immediately before OSRM finishes.
@@ -50,6 +52,7 @@ export function withItineraryItems() {
           }
 
           const previousTrip = trip;
+          const previousSelectedItemId = store.selectedItemId();
           if (targetOptionId && targetGroupId) {
             const optimisticTrip: TripDetail = {
               ...trip,
@@ -69,16 +72,16 @@ export function withItineraryItems() {
                 ),
               })),
             };
-            patchState(store, { trip: optimisticTrip });
+            patchState(store, { trip: optimisticTrip, selectedItemId: itemId });
           }
 
           try {
             const updatedOption = await api.selectChoiceItem(itemId);
-            if (seq !== store._runtime.mutationSeq) {
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
               return;
             }
             const latest = store.trip();
-            if (!latest) return;
+            if (!latest || latest.id !== trip.id) return;
             const mergedTrip: TripDetail = {
               ...latest,
               days: latest.days.map((day) => ({
@@ -91,9 +94,9 @@ export function withItineraryItems() {
             cache.set(`trip.${mergedTrip.id}`, mergedTrip);
             patchState(store, { trip: mergedTrip });
           } catch {
-            // Revert optimistic update only if no newer mutation took over.
-            if (seq === store._runtime.mutationSeq) {
-              patchState(store, { trip: previousTrip });
+            // Revert optimistic update only if no newer mutation or reload took over.
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              patchState(store, { trip: previousTrip, selectedItemId: previousSelectedItemId });
             }
           }
         },
@@ -104,13 +107,20 @@ export function withItineraryItems() {
           if (!option || !trip) {
             return;
           }
-          store._runtime.mutationSeq += 1;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
           try {
             const created = await api.addItem(option.id, payload);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) => ({
+              ...latest,
+              days: latest.days.map((d) => ({
                 ...d,
                 options: d.options.map((opt) =>
                   opt.id !== option.id
@@ -128,10 +138,12 @@ export function withItineraryItems() {
             };
             commitTripState(store, cache, nextTrip);
             if (created.latitude !== null && created.longitude !== null) {
-              void refreshTripSilently(store, api, cache, store._runtime, trip.id);
+              void refreshTripSilently(store, api, cache, store._runtime, latest.id);
             }
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to add itinerary item');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to add itinerary item');
+            }
           }
         },
 
@@ -143,7 +155,7 @@ export function withItineraryItems() {
           if (!trip) {
             return;
           }
-          store._runtime.mutationSeq += 1;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
           let prevItem: ItineraryItem | undefined;
           for (const day of trip.days) {
@@ -155,9 +167,16 @@ export function withItineraryItems() {
           }
           try {
             const updated = await api.updateItem(itemId, payload);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) => ({
+              ...latest,
+              days: latest.days.map((d) => ({
                 ...d,
                 options: d.options.map((opt) => ({
                   ...opt,
@@ -171,10 +190,12 @@ export function withItineraryItems() {
               prevItem?.longitude !== updated.longitude ||
               prevItem?.type !== updated.type
             ) {
-              void refreshTripSilently(store, api, cache, store._runtime, trip.id);
+              void refreshTripSilently(store, api, cache, store._runtime, latest.id);
             }
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to update itinerary item');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to update itinerary item');
+            }
           }
         },
 
@@ -183,25 +204,31 @@ export function withItineraryItems() {
           if (!trip) {
             return false;
           }
-          store._runtime.mutationSeq += 1;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
-
-          let sourceOptionId: string | null = null;
-          for (const day of trip.days) {
-            for (const opt of day.options) {
-              if (opt.items.some((it) => it.id === itemId)) {
-                sourceOptionId = opt.id;
-                break;
-              }
-            }
-            if (sourceOptionId) break;
-          }
 
           try {
             const moved = await api.moveItem(itemId, targetOptionId);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return false;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return false;
+            }
+            let sourceOptionId: string | null = null;
+            for (const day of latest.days) {
+              for (const opt of day.options) {
+                if (opt.items.some((it) => it.id === itemId)) {
+                  sourceOptionId = opt.id;
+                  break;
+                }
+              }
+              if (sourceOptionId) break;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) => ({
+              ...latest,
+              days: latest.days.map((d) => ({
                 ...d,
                 options: d.options.map((opt) => {
                   if (opt.id === sourceOptionId && opt.id === targetOptionId) {
@@ -233,7 +260,9 @@ export function withItineraryItems() {
             void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
             return true;
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to move itinerary item');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to move itinerary item');
+            }
             return false;
           }
         },
@@ -243,7 +272,7 @@ export function withItineraryItems() {
           if (!trip) {
             return;
           }
-          const seq = ++store._runtime.mutationSeq;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
           let deletedItem: ItineraryItem | undefined;
           for (const day of trip.days) {
@@ -271,7 +300,7 @@ export function withItineraryItems() {
           });
           try {
             await api.deleteItem(itemId);
-            if (seq !== store._runtime.mutationSeq) {
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
               return;
             }
             cache.set(`trip.${nextTrip.id}`, nextTrip);
@@ -283,10 +312,10 @@ export function withItineraryItems() {
               void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
             }
           } catch (err) {
-            if (seq === store._runtime.mutationSeq) {
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
               patchState(store, { trip: previousTrip, selectedItemId: prevSelectedId });
+              recordItineraryError(store, err, 'Failed to delete itinerary item');
             }
-            recordItineraryError(store, err, 'Failed to delete itinerary item');
           }
         },
 
@@ -307,7 +336,7 @@ export function withItineraryItems() {
           ) {
             return;
           }
-          const seq = ++store._runtime.mutationSeq;
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
 
           const nextSlots = [...slots];
@@ -336,11 +365,11 @@ export function withItineraryItems() {
 
           try {
             const updatedOption = await api.reorderItems(option.id, reorderedIds);
-            if (seq !== store._runtime.mutationSeq) {
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
               return;
             }
             const latest = store.trip();
-            if (!latest) return;
+            if (!latest || latest.id !== trip.id) return;
             const mergedTrip: TripDetail = {
               ...latest,
               days: latest.days.map((d) => ({
@@ -352,10 +381,10 @@ export function withItineraryItems() {
             };
             commitTripState(store, cache, mergedTrip);
           } catch (err) {
-            if (seq === store._runtime.mutationSeq) {
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
               patchState(store, { trip: previousTrip });
+              recordItineraryError(store, err, 'Failed to reorder items');
             }
-            recordItineraryError(store, err, 'Failed to reorder items');
           }
         },
 

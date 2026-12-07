@@ -56,7 +56,13 @@ const ADDED_BANNER_DURATION_MS = 4000;
     ItemPlacePickerComponent,
   ],
   template: `
-    <app-modal [open]="open()" [title]="modalTitle()" (closed)="closed.emit()">
+    <app-modal
+      #modal
+      [open]="open()"
+      [title]="modalTitle()"
+      [dirty]="isDirty()"
+      (closed)="closed.emit()"
+    >
       <form class="modal-form" (submit)="$event.preventDefault(); submit(false)" novalidate>
         @if (justAddedTitle(); as addedTitle) {
           <div class="added-banner" role="status">
@@ -307,7 +313,7 @@ const ADDED_BANNER_DURATION_MS = 4000;
         </div>
 
         <div class="actions">
-          <button type="button" class="pill-btn" (click)="closed.emit()">
+          <button type="button" class="pill-btn" (click)="modal.requestClose()">
             {{ 'common.cancel' | t }}
           </button>
           @if (!editingItem() && !alternativeFor()) {
@@ -538,6 +544,10 @@ export class ItemFormModalComponent {
     return t === 'STAY' || t === 'FLIGHT' || t === 'RESERVED_TRANSIT';
   });
 
+  private readonly baselineSnapshot = signal('');
+  protected readonly isDirty = computed(
+    () => this.open() && this.snapshotForm() !== this.baselineSnapshot(),
+  );
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -614,6 +624,7 @@ export class ItemFormModalComponent {
             alt?.end_time ?? '',
           );
         }
+        this.baselineSnapshot.set(this.snapshotForm());
       });
     });
   }
@@ -621,6 +632,7 @@ export class ItemFormModalComponent {
   /** Clear fields for rapid sequential entry while keeping the current item type. */
   resetForNext(savedTitle: string, carryStartTime: string): void {
     this.resetBlankForm(this.itemType(), carryStartTime, '');
+    this.baselineSnapshot.set(this.snapshotForm());
     this.placeResetToken.update((n) => n + 1);
     this.attachmentResetToken.update((n) => n + 1);
     this.justAddedTitle.set(savedTitle);
@@ -705,6 +717,7 @@ export class ItemFormModalComponent {
     }
 
     const pinned = this.pinnedPlace();
+    this.baselineSnapshot.set(this.snapshotForm());
     this.saved.emit({
       editingItemId: this.editingItem()?.id ?? null,
       addAnother,
@@ -752,6 +765,31 @@ export class ItemFormModalComponent {
     this.showLocalName.set(false);
     this.showNotes.set(false);
     this.showAttachments.set(false);
+  }
+
+  private snapshotForm(): string {
+    const pinned = this.pinnedPlace();
+    return JSON.stringify({
+      itemType: this.itemType(),
+      itemTitle: this.itemTitle(),
+      address: this.address(),
+      startTime: this.startTime(),
+      endTime: this.endTime(),
+      notes: this.notes(),
+      flightNo: this.flightNo(),
+      originIata: this.originIata(),
+      destIata: this.destIata(),
+      bookingRef: this.bookingRef(),
+      trainLine: this.trainLine(),
+      seat: this.seat(),
+      transitMin: this.transitMin(),
+      freeCancel: this.freeCancel(),
+      localName: this.localName(),
+      pinnedPlace: pinned
+        ? [pinned.name, pinned.address, pinned.latitude, pinned.longitude, pinned.google_maps_url]
+        : null,
+      attachments: this.attachments(),
+    });
   }
 
   private clearBannerTimer(): void {

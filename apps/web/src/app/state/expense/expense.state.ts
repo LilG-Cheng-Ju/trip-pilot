@@ -9,6 +9,7 @@ import {
   TripMember,
   TripSettlement,
 } from '../../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 
 export interface ItemExpenseSummary {
   count: number;
@@ -126,11 +127,7 @@ export async function reloadTripExpenses(
     const hasData = store.summary()?.trip_id === tripId;
     patchState(store, {
       loading: false,
-      error: hasData
-        ? null
-        : err instanceof Error
-          ? err.message
-          : 'Failed to load expenses',
+      error: hasData ? null : extractApiErrorMessage(err, 'Failed to load expenses'),
     });
   }
 }

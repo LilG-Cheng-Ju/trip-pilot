@@ -13,27 +13,26 @@ import {
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
-  ChecklistGroup,
   ChecklistListEntry,
   ChecklistPreset,
   ChecklistSavedList,
   TripSummary,
 } from '../../core/models/tripilot.models';
-import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
+import { readInputValue } from '../../core/utils/form-events.utils';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppModalComponent } from '../../shared/modal.component';
 import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
+import {
+  SavedChecklistEditorComponent,
+  SaveListSubmitEvent,
+} from './saved-checklist-editor.component';
+
+export type { SaveListSubmitEvent } from './saved-checklist-editor.component';
 
 export interface ImportChecklistConfirmEvent {
   presetIds: string[];
   savedListIds: string[];
   sourceTripId: string | null;
-}
-
-export interface SaveListSubmitEvent {
-  listId: string | null;
-  name: string;
-  items: ChecklistListEntry[];
 }
 
 const MAX_LIST_ENTRIES = 100;
@@ -45,9 +44,15 @@ const MAX_LIST_ENTRIES = 100;
 @Component({
   selector: 'app-checklist-library-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppModalComponent, ItineraryCardMenuComponent, TranslatePipe],
+  imports: [
+    AppModalComponent,
+    ItineraryCardMenuComponent,
+    SavedChecklistEditorComponent,
+    TranslatePipe,
+  ],
   template: `
     <app-modal
+      #modal
       [open]="open()"
       [title]="modalTitleKey() | t"
       [dirty]="editorDirty()"
@@ -81,7 +86,7 @@ const MAX_LIST_ENTRIES = 100;
             </p>
           }
           <div class="modal-actions">
-            <button type="button" class="btn-ghost" (click)="closed.emit()">
+            <button type="button" class="btn-ghost" (click)="modal.requestClose()">
               {{ 'common.cancel' | t }}
             </button>
             <button
@@ -94,106 +99,16 @@ const MAX_LIST_ENTRIES = 100;
           </div>
         </form>
       } @else if (editingListView()) {
-        <form class="modal-form" (submit)="$event.preventDefault(); submitListEditor()">
-          <label class="field">
-            <span>{{ 'checklist.listNameLabel' | t }}</span>
-            <input
-              type="text"
-              maxlength="80"
-              [placeholder]="'checklist.listNamePlaceholder' | t"
-              [value]="editorName()"
-              (input)="editorName.set(readInputValue($event))"
-            />
-          </label>
-
-          <div class="editor-add">
-            <div class="type-toggle" role="group" [attr.aria-label]="'checklist.addTo' | t">
-              <button
-                type="button"
-                class="type-chip"
-                [class.active]="editorEntryGroup() === 'TODO'"
-                [attr.aria-pressed]="editorEntryGroup() === 'TODO'"
-                (click)="editorEntryGroup.set('TODO')"
-              >
-                {{ 'checklist.groupTodo' | t }}
-              </button>
-              <button
-                type="button"
-                class="type-chip"
-                [class.active]="editorEntryGroup() === 'PACKING'"
-                [attr.aria-pressed]="editorEntryGroup() === 'PACKING'"
-                (click)="editorEntryGroup.set('PACKING')"
-              >
-                {{ 'checklist.groupPacking' | t }}
-              </button>
-            </div>
-            <div class="editor-input-row">
-              <input
-                type="text"
-                class="editor-entry-input"
-                maxlength="160"
-                [placeholder]="'checklist.listItemPlaceholder' | t"
-                [attr.aria-label]="'checklist.listItemPlaceholder' | t"
-                [value]="editorEntryTitle()"
-                (input)="editorEntryTitle.set(readInputValue($event))"
-                (keydown.enter)="onEditorEntryEnter($event)"
-              />
-              <button
-                type="button"
-                class="pill-btn editor-add-btn"
-                [disabled]="!editorEntryTitle().trim() || editorEntries().length >= maxEntries"
-                (click)="addEditorEntry()"
-              >
-                {{ 'checklist.addButton' | t }}
-              </button>
-            </div>
-          </div>
-
-          <div class="editor-items-list">
-            @for (entry of editorEntries(); track $index) {
-              <div class="editor-entry-row">
-                <span class="entry-group-tag font-mono">
-                  {{
-                    entry.group === 'TODO' ? ('checklist.groupTodo' | t) : ('checklist.groupPacking' | t)
-                  }}
-                </span>
-                <span class="entry-title">{{ entry.title }}</span>
-                <button
-                  type="button"
-                  class="icon-btn icon-btn--danger"
-                  [attr.aria-label]="'common.delete' | t"
-                  [title]="'common.delete' | t"
-                  (click)="removeEditorEntry($index)"
-                >
-                  <span class="ms-icon sm" aria-hidden="true">close</span>
-                </button>
-              </div>
-            }
-          </div>
-
-          <p class="hint-copy">
-            @if (editorEntries().length === 0) {
-              {{ 'checklist.editorEmptyHint' | t }}
-            } @else if (editorEntries().length >= maxEntries) {
-              {{ 'checklist.listCapReached' | t }}
-            } @else {
-              {{ 'checklist.listItemsCount' | t: { count: editorEntries().length } }}
-            }
-          </p>
-
-          <div class="modal-actions">
-            <button type="button" class="btn-ghost" [disabled]="busy()" (click)="cancelListEditor()">
-              {{ 'common.cancel' | t }}
-            </button>
-            <button
-              type="submit"
-              class="btn-primary"
-              [disabled]="busy() || !editorName().trim() || editorEntries().length === 0"
-            >
-              {{ busy() ? ('checklist.savingList' | t) : ('checklist.saveListBtn' | t) }}
-            </button>
-          </div>
-        </form>
+        <app-saved-checklist-editor
+          [listId]="editingListId()"
+          [initialName]="editorInitialName()"
+          [initialEntries]="editorInitialEntries()"
+          [busy]="busy()"
+          [maxEntries]="maxEntries"
+          (dirtyChange)="childEditorDirty.set($event)"
+          (cancelled)="cancelListEditor()"
+          (submitted)="savedListSubmitted.emit($event)"
+        />
       } @else {
         <div class="library-body">
           <div
@@ -358,7 +273,7 @@ const MAX_LIST_ENTRIES = 100;
           }
 
           <div class="modal-actions">
-            <button type="button" class="btn-ghost" (click)="closed.emit()">
+            <button type="button" class="btn-ghost" (click)="modal.requestClose()">
               {{ 'common.cancel' | t }}
             </button>
             <button
@@ -632,118 +547,7 @@ const MAX_LIST_ENTRIES = 100;
       width: 30%;
     }
 
-    .editor-add {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .type-toggle {
-      display: inline-grid;
-      grid-template-columns: repeat(2, auto);
-      align-self: flex-start;
-      overflow: hidden;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-muted);
-    }
-
-    .type-chip {
-      min-height: 34px;
-      padding: 0 14px;
-      border: 0;
-      background: transparent;
-      color: var(--color-text-secondary);
-      font: inherit;
-      font-size: 0.78rem;
-      font-weight: 600;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-
-    .type-chip.active {
-      background: var(--color-surface);
-      color: var(--color-heading);
-      box-shadow: var(--shadow-thumb);
-    }
-
-    .type-chip:focus-visible {
-      outline: 2px solid var(--color-focus-ring);
-      outline-offset: -2px;
-    }
-
-    .editor-input-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .editor-entry-input {
-      flex: 1 1 0;
-      min-width: 0;
-      height: 40px;
-      padding: 0 12px;
-      border: 1px solid var(--color-input-border);
-      border-radius: var(--radius-sm);
-      background: var(--color-bg);
-      color: var(--color-text-primary);
-      font: inherit;
-      font-size: 1rem;
-    }
-
-    .editor-entry-input:focus {
-      outline: none;
-      border-color: var(--color-primary);
-      box-shadow: 0 0 0 3px var(--color-primary-tint);
-    }
-
-    .editor-entry-input:focus-visible {
-      outline: 2px solid var(--color-focus-ring);
-      outline-offset: 1px;
-      border-color: var(--color-primary);
-      box-shadow: 0 0 0 3px var(--color-primary-tint);
-    }
-
-    .editor-add-btn {
-      height: 40px;
-      padding: 0 16px;
-    }
-
-    .editor-items-list {
-      border-top: 1px solid var(--color-border-soft);
-    }
-
-    .editor-entry-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-height: 44px;
-      border-bottom: 1px solid var(--color-border-soft);
-    }
-
-    .entry-group-tag {
-      flex: 0 0 3.6em;
-      font-size: 0.7rem;
-      color: var(--color-text-muted);
-      white-space: nowrap;
-    }
-
-    .entry-title {
-      flex: 1 1 auto;
-      min-width: 0;
-      font-size: 0.86rem;
-      color: var(--color-text-primary);
-      word-break: break-word;
-    }
-
     @media (min-width: 640px) {
-      .editor-entry-input {
-        height: 38px;
-        font-size: 0.86rem;
-      }
-      .editor-add-btn {
-        height: 38px;
-      }
       .field input:not([type='checkbox']):not([type='radio']) {
         font-size: inherit;
       }
@@ -783,11 +587,9 @@ export class ChecklistLibraryModalComponent {
 
   protected readonly editingListView = signal(false);
   protected readonly editingListId = signal<string | null>(null);
-  protected readonly editorName = signal('');
-  protected readonly editorEntries = signal<ChecklistListEntry[]>([]);
-  protected readonly editorEntryGroup = signal<ChecklistGroup>('PACKING');
-  protected readonly editorEntryTitle = signal('');
-  private readonly editorBaseline = signal('');
+  protected readonly editorInitialName = signal('');
+  protected readonly editorInitialEntries = signal<ChecklistListEntry[]>([]);
+  protected readonly childEditorDirty = signal(false);
 
   protected readonly otherTrips = computed(() =>
     this.trips().filter((t) => t.id !== this.currentTripId()),
@@ -814,13 +616,7 @@ export class ChecklistLibraryModalComponent {
   );
 
   protected readonly editorDirty = computed(
-    () =>
-      this.editingListView() &&
-      this.snapshotEditor(
-        this.editorName(),
-        this.editorEntries(),
-        this.editorEntryTitle(),
-      ) !== this.editorBaseline(),
+    () => this.editingListView() && this.childEditorDirty(),
   );
 
   protected readonly modalTitleKey = computed<
@@ -854,6 +650,7 @@ export class ChecklistLibraryModalComponent {
         this.saveCurrentName.set(defaultName);
         this.confirmDeleteId.set(null);
         this.editingListView.set(false);
+        this.childEditorDirty.set(false);
       });
     });
 
@@ -868,7 +665,10 @@ export class ChecklistLibraryModalComponent {
         return;
       }
       this.lastSaveCompletedSeq = seq;
-      untracked(() => this.editingListView.set(false));
+      untracked(() => {
+        this.editingListView.set(false);
+        this.childEditorDirty.set(false);
+      });
     });
   }
 
@@ -959,40 +759,7 @@ export class ChecklistLibraryModalComponent {
 
   protected cancelListEditor(): void {
     this.editingListView.set(false);
-  }
-
-  protected onEditorEntryEnter(event: Event): void {
-    if (isImeComposing(event)) {
-      return;
-    }
-    event.preventDefault();
-    this.addEditorEntry();
-  }
-
-  protected addEditorEntry(): void {
-    const title = this.editorEntryTitle().trim();
-    if (!title || this.editorEntries().length >= MAX_LIST_ENTRIES) {
-      return;
-    }
-    this.editorEntries.update((prev) => [...prev, { title, group: this.editorEntryGroup() }]);
-    this.editorEntryTitle.set('');
-  }
-
-  protected removeEditorEntry(index: number): void {
-    this.editorEntries.update((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  protected submitListEditor(): void {
-    const name = this.editorName().trim();
-    const items = this.editorEntries();
-    if (!name || items.length === 0) {
-      return;
-    }
-    this.savedListSubmitted.emit({
-      listId: this.editingListId(),
-      name,
-      items,
-    });
+    this.childEditorDirty.set(false);
   }
 
   private openEditor(
@@ -1001,18 +768,9 @@ export class ChecklistLibraryModalComponent {
     entries: ChecklistListEntry[],
   ): void {
     this.editingListId.set(listId);
-    this.editorName.set(name);
-    this.editorEntries.set(entries);
-    this.editorEntryTitle.set('');
-    this.editorBaseline.set(this.snapshotEditor(name, entries, ''));
+    this.editorInitialName.set(name);
+    this.editorInitialEntries.set(entries);
+    this.childEditorDirty.set(false);
     this.editingListView.set(true);
-  }
-
-  private snapshotEditor(
-    name: string,
-    entries: readonly ChecklistListEntry[],
-    pendingTitle: string,
-  ): string {
-    return JSON.stringify([name, entries, pendingTitle.trim()]);
   }
 }

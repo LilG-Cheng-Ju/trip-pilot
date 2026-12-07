@@ -170,4 +170,60 @@ describe('QuickExpenseModalComponent', () => {
       }),
     );
   });
+
+  it('does not mark dirty from initial auto-FX lookup, guards manual edits, and closes cleanly after submit', async () => {
+    const fixture = TestBed.createComponent(QuickExpenseModalComponent);
+    fixture.componentRef.setInput('tripId', 'trip-1');
+    fixture.componentRef.setInput('tripDayId', 'day-2');
+    fixture.componentRef.setInput('defaultCurrency', 'JPY');
+    fixture.componentRef.setInput('homeCurrency', 'TWD');
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    let closedCount = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closedCount += 1;
+    });
+
+    // Auto-FX resolved 0.215 on open without user input: closing must not prompt discard.
+    expect((host.querySelector('input[name="exchangeRate"]') as HTMLInputElement).value).toBe('0.215');
+    (host.querySelector('.modal-actions .btn-ghost') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+    expect(closedCount).toBe(1);
+
+    // User typing in rate or title marks dirty and triggers confirm discard dialog on Cancel.
+    const rateInput = host.querySelector('input[name="exchangeRate"]') as HTMLInputElement;
+    rateInput.value = '0.23';
+    rateInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('.modal-actions .btn-ghost') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeTruthy();
+    expect(closedCount).toBe(1);
+
+    (host.querySelector('.dirty-keep-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const titleInput = host.querySelector('input[name="title"]') as HTMLInputElement;
+    titleInput.value = 'Matcha';
+    titleInput.dispatchEvent(new Event('input'));
+    const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    amountInput.value = '500';
+    amountInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+    expect(closedCount).toBe(2);
+  });
 });

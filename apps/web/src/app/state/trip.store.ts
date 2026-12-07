@@ -8,6 +8,7 @@ import {
 } from '../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail, TripStatus, TripSummary } from '../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../core/utils/http-error.utils';
 
 export type TripListTab = 'upcoming' | 'completed';
 
@@ -55,7 +56,9 @@ export const TripStore = signalStore(
       api = inject(TripilotApiService),
       cache = inject(OfflineCacheService),
     ) => {
+      let sessionEpoch = 0;
       let loadTripsSeq = 0;
+      let mutationSeq = 0;
 
       return {
         clearError(): void {
@@ -71,6 +74,7 @@ export const TripStore = signalStore(
         },
 
         async loadTrips(): Promise<void> {
+          const epoch = sessionEpoch;
           const seq = ++loadTripsSeq;
           const cached = cache.get<TripSummary[]>('trips');
           if (cached && cached.length > 0 && store.trips().length === 0) {
@@ -94,7 +98,7 @@ export const TripStore = signalStore(
 
           try {
             const trips = await api.listTrips();
-            if (seq !== loadTripsSeq) return;
+            if (epoch !== sessionEpoch || seq !== loadTripsSeq) return;
             cache.set('trips', trips);
             const fallbackId = store.lastSelectedTripId() ?? trips[0]?.id ?? null;
             patchState(store, {
@@ -105,25 +109,26 @@ export const TripStore = signalStore(
               usingOfflineCache: false,
             });
           } catch (err) {
-            if (seq !== loadTripsSeq) return;
+            if (epoch !== sessionEpoch || seq !== loadTripsSeq) return;
             const hasData = store.trips().length > 0;
             patchState(store, {
               loading: false,
               syncing: false,
               usingOfflineCache: hasData,
-              error: hasData
-                ? null
-                : err instanceof Error
-                  ? err.message
-                  : 'Failed to load trips',
+              error: hasData ? null : extractApiErrorMessage(err, 'Failed to load trips'),
             });
           }
         },
 
         async createTrip(payload: CreateTripPayload): Promise<string> {
+          const epoch = sessionEpoch;
+          const seq = ++mutationSeq;
           patchState(store, { error: null });
           try {
             const created = await api.createTrip(payload);
+            if (epoch !== sessionEpoch || seq !== mutationSeq) {
+              return created.id;
+            }
             const nextTrips = [created, ...store.trips()];
             cache.set('trips', nextTrips);
             patchState(store, {
@@ -133,48 +138,69 @@ export const TripStore = signalStore(
             });
             return created.id;
           } catch (err) {
-            patchState(store, {
-              error: err instanceof Error ? err.message : 'Failed to create trip',
-            });
+            if (epoch === sessionEpoch && seq === mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to create trip'),
+              });
+            }
             throw err;
           }
         },
 
         async updateTripStatus(tripId: string, status: TripStatus): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++mutationSeq;
           patchState(store, { error: null });
           try {
             const updated = await api.updateTrip(tripId, { status });
+            if (epoch !== sessionEpoch || seq !== mutationSeq) {
+              return;
+            }
             const nextTrips = store.trips().map((t) => (t.id === tripId ? updated : t));
             cache.set('trips', nextTrips);
             patchState(store, { trips: nextTrips });
           } catch (err) {
-            patchState(store, {
-              error: err instanceof Error ? err.message : 'Failed to update trip',
-            });
+            if (epoch === sessionEpoch && seq === mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to update trip'),
+              });
+            }
           }
         },
 
         async updateTrip(tripId: string, payload: TripUpdatePayload): Promise<TripDetail> {
+          const epoch = sessionEpoch;
+          const seq = ++mutationSeq;
           patchState(store, { error: null });
           try {
             const updated = await api.updateTrip(tripId, payload);
+            if (epoch !== sessionEpoch || seq !== mutationSeq) {
+              return updated;
+            }
             const nextTrips = store.trips().map((t) => (t.id === tripId ? updated : t));
             cache.set('trips', nextTrips);
             cache.set(`trip.${tripId}`, updated);
             patchState(store, { trips: nextTrips });
             return updated;
           } catch (err) {
-            patchState(store, {
-              error: err instanceof Error ? err.message : 'Failed to update trip',
-            });
+            if (epoch === sessionEpoch && seq === mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to update trip'),
+              });
+            }
             throw err;
           }
         },
 
         async deleteTrip(tripId: string): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++mutationSeq;
           patchState(store, { error: null });
           try {
             await api.deleteTrip(tripId);
+            if (epoch !== sessionEpoch || seq !== mutationSeq) {
+              return;
+            }
             const nextTrips = store.trips().filter((t) => t.id !== tripId);
             cache.set('trips', nextTrips);
             cache.remove(`trip.${tripId}`);
@@ -188,15 +214,19 @@ export const TripStore = signalStore(
               lastSelectedTripId: nextSelected,
             });
           } catch (err) {
-            patchState(store, {
-              error: err instanceof Error ? err.message : 'Failed to delete trip',
-            });
+            if (epoch === sessionEpoch && seq === mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to delete trip'),
+              });
+            }
             throw err;
           }
         },
 
         reset(): void {
+          sessionEpoch += 1;
           loadTripsSeq += 1;
+          mutationSeq += 1;
           patchState(store, initialState);
         },
       };

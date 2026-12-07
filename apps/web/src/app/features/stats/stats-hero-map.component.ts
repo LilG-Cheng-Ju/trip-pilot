@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TravelStats } from '../../core/models/tripilot.models';
 import { formatMoney } from '../../core/utils/travel-format.utils';
 import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.utils';
@@ -132,7 +133,7 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
               }
               <text class="hero-geo-label home" x="36" y="82">{{ r.homeCode }}</text>
               <text class="hero-ruler-label" x="504" y="126" text-anchor="end">
-                0 – {{ formatMoney(r.scaleMaxKm) }} km
+                0 – {{ formatMoney(r.scaleMaxKm, 0, resolvedLocale()) }} km
               </text>
             </g>
           }
@@ -230,7 +231,10 @@ import { buildHeroGeoPlot, HERO_VIEW_H, HERO_VIEW_W } from './hero-geo-plot.util
 })
 export class StatsHeroMapComponent {
   readonly stats = input<TravelStats | null>(null);
+  readonly locale = input<string>();
 
+  private readonly i18n = inject(I18nService);
+  protected readonly resolvedLocale = computed(() => this.locale() || this.i18n.locale());
   protected readonly viewW = HERO_VIEW_W;
   protected readonly viewH = HERO_VIEW_H;
   protected readonly viewBox = `0 0 ${HERO_VIEW_W} ${HERO_VIEW_H}`;

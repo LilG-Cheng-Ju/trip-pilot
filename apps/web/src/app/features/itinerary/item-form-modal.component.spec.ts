@@ -147,4 +147,61 @@ describe('ItemFormModalComponent', () => {
     expect(timeInputs[0]?.value).toBe('13:30');
     expect(timeInputs[1]?.value ?? '').toBe('');
   });
+
+  it('guards unsaved edits with discard confirmation and clears dirty state on submit or resetForNext', () => {
+    const fixture = TestBed.createComponent(ItemFormModalComponent);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('initialType', 'SPOT');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    let closedCount = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closedCount += 1;
+    });
+
+    // Closing cleanly never prompts discard.
+    (host.querySelector('.actions .pill-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+    expect(closedCount).toBe(1);
+
+    // Editing title marks dirty and prompts discard on Cancel / close attempt.
+    const titleInput = host.querySelector<HTMLInputElement>('input[name="itemTitle"]')!;
+    titleInput.value = 'Meiji Shrine';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('.actions .pill-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeTruthy();
+    expect(closedCount).toBe(1);
+
+    // Clicking Keep Editing dismisses prompt; Save & Add Another + resetForNext clears dirty state.
+    (host.querySelector('.dirty-keep-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+
+    (host.querySelector('.add-another-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    fixture.componentInstance.resetForNext('Meiji Shrine', '10:00');
+    fixture.detectChanges();
+
+    (host.querySelector('.close-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+    expect(closedCount).toBe(2);
+
+    // Editing and submitting normally also clears dirty state so closing right after submit does not prompt.
+    titleInput.value = 'Harajuku';
+    titleInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (host.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    (host.querySelector('.close-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+    expect(closedCount).toBe(3);
+  });
 });

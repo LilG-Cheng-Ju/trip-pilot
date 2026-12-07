@@ -504,4 +504,80 @@ describe('ItineraryMapComponent', () => {
     expect(spotEl.style.boxShadow).toContain('var(--color-map-pin-selected)');
     expect(stayEl.style.boxShadow).toBe('var(--shadow-thumb)');
   });
+
+  it('preserves zoom when pins update within the same viewportKey, and re-frames only on viewportKey change or first pins', async () => {
+    const fake = createFakeMaplibreLoader();
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ItineraryMapComponent],
+      providers: [{ provide: MAPLIBRE_LOADER, useValue: fake.loader }],
+    }).compileComponents();
+    TestBed.inject(I18nService).setLocale('en');
+
+    const fixture = TestBed.createComponent(ItineraryMapComponent);
+    fixture.componentRef.setInput('viewportKey', 'day-1:opt-1');
+    fixture.componentRef.setInput('pins', []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await (fixture.componentInstance as unknown as { mapInitPromise: Promise<void> | null })
+      .mapInitPromise;
+
+    const map = fake.state.lastMap!;
+    let inBounds = true;
+    map.getBounds = vi.fn(() => ({ contains: () => inBounds }));
+
+    // Initial load with 0 pins jumps to fallback center.
+    map.trigger('load');
+    expect(map.jumpTo).toHaveBeenCalledTimes(1);
+    map.fitBounds.mockClear();
+    map.flyTo.mockClear();
+    map.easeTo.mockClear();
+
+    // Going from 0 pins to >=1 pins with the same viewportKey frames the camera once.
+    fixture.componentRef.setInput('pins', [
+      { id: 'spot-1a', order: 1, title: 'Spot 1A', lat: 35.7148, lng: 139.7967, type: 'SPOT' },
+      { id: 'spot-2', order: 2, title: 'Spot 2', lat: 35.6812, lng: 139.7671, type: 'SPOT' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+    map.fitBounds.mockClear();
+    map.flyTo.mockClear();
+    map.easeTo.mockClear();
+
+    // Switching a slot alternative within the same day/option must NOT call fitBounds.
+    inBounds = true;
+    fixture.componentRef.setInput('selectedPinId', 'spot-1b');
+    fixture.componentRef.setInput('pins', [
+      { id: 'spot-1b', order: 1, title: 'Spot 1B', lat: 35.7152, lng: 139.797, type: 'SPOT' },
+      { id: 'spot-2', order: 2, title: 'Spot 2', lat: 35.6812, lng: 139.7671, type: 'SPOT' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.flyTo).not.toHaveBeenCalled();
+    expect(map.easeTo).not.toHaveBeenCalled();
+
+    // Switching to an out-of-bounds choice within the same day/option pans via easeTo without resetting zoom.
+    inBounds = false;
+    fixture.componentRef.setInput('selectedPinId', 'spot-1c');
+    fixture.componentRef.setInput('pins', [
+      { id: 'spot-1c', order: 1, title: 'Spot 1C', lat: 35.2324, lng: 139.1069, type: 'SPOT' },
+      { id: 'spot-2', order: 2, title: 'Spot 2', lat: 35.6812, lng: 139.7671, type: 'SPOT' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+    expect(map.easeTo).toHaveBeenCalledWith({ center: [139.1069, 35.2324], duration: 450 });
+
+    // Switching to another day or day-option (viewportKey changes) re-frames bounds.
+    map.fitBounds.mockClear();
+    fixture.componentRef.setInput('viewportKey', 'day-2:opt-2');
+    fixture.componentRef.setInput('selectedPinId', null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
 });

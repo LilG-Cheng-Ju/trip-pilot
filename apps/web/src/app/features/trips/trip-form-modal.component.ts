@@ -35,6 +35,37 @@ import { AppSelectComponent, SelectOption } from '../../shared/select-input.comp
 
 type DateEndMode = 'end' | 'duration' | 'open';
 
+interface TripFormSnapshot {
+  scope: 'domestic' | 'international';
+  title: string;
+  destination: string;
+  countries: string[];
+  currency: string;
+  startDate: string;
+  dateEndMode: DateEndMode | null;
+  endDate: string | null;
+  durationDays: number | null;
+  status: TripStatus | null;
+  notes: string;
+}
+
+function tripSnapshotsEqual(a: TripFormSnapshot, b: TripFormSnapshot): boolean {
+  return (
+    a.scope === b.scope &&
+    a.title === b.title &&
+    a.destination === b.destination &&
+    a.currency === b.currency &&
+    a.startDate === b.startDate &&
+    a.dateEndMode === b.dateEndMode &&
+    a.endDate === b.endDate &&
+    a.durationDays === b.durationDays &&
+    a.status === b.status &&
+    a.notes === b.notes &&
+    a.countries.length === b.countries.length &&
+    a.countries.every((code, idx) => code === b.countries[idx])
+  );
+}
+
 export type TripFormSubmitEvent =
   | {
       mode: 'create';
@@ -67,8 +98,10 @@ export type TripFormSubmitEvent =
   ],
   template: `
     <app-modal
+      #modal
       [open]="open()"
       [title]="(editingTrip() ? 'trips.edit' : 'trips.new') | t"
+      [dirty]="isDirty()"
       (closed)="closed.emit()"
     >
       <form class="modal-form" (submit)="$event.preventDefault(); submit()" novalidate>
@@ -266,7 +299,7 @@ export type TripFormSubmitEvent =
         </label>
 
         <div class="form-actions">
-          <button type="button" class="btn-ghost" (click)="closed.emit()">
+          <button type="button" class="btn-ghost" (click)="modal.requestClose()">
             {{ 'common.cancel' | t }}
           </button>
           <button type="submit" class="btn-primary" [disabled]="submitting()">
@@ -388,6 +421,18 @@ export class TripFormModalComponent {
     return addDaysToIsoDate(start, Math.max(0, this.durationDays() - 1));
   });
 
+  private readonly baseline = signal<TripFormSnapshot | null>(null);
+  protected readonly isDirty = computed(() => {
+    if (!this.open()) {
+      return false;
+    }
+    const base = this.baseline();
+    if (!base) {
+      return false;
+    }
+    return !tripSnapshotsEqual(this.currentSnapshot(), base);
+  });
+
   private wasOpen = false;
   private lastEditingId: string | null = null;
 
@@ -423,6 +468,7 @@ export class TripFormModalComponent {
       }
       if (!untracked(() => this.notesDirty())) {
         this.notes.set(asyncNotes);
+        this.baseline.update((prev) => (prev ? { ...prev, notes: asyncNotes } : prev));
       }
     });
   }
@@ -456,6 +502,7 @@ export class TripFormModalComponent {
       this.dateEndMode.set('duration');
       this.status.set('PLANNING');
       this.notes.set('');
+      this.baseline.set(this.currentSnapshot());
       return;
     }
 
@@ -473,6 +520,26 @@ export class TripFormModalComponent {
     this.startDate.set(editing.start_date);
     this.status.set(editing.status);
     this.notes.set(this.initialNotes());
+    this.baseline.set(this.currentSnapshot());
+  }
+
+  private currentSnapshot(): TripFormSnapshot {
+    const editing = this.editingTrip();
+    const scope = this.scope();
+    const endMode = editing ? null : this.dateEndMode();
+    return {
+      scope,
+      title: this.title(),
+      destination: this.destination(),
+      countries: scope === 'international' ? [...this.selectedCountries()] : [],
+      currency: this.defaultCurrency(),
+      startDate: this.startDate(),
+      dateEndMode: endMode,
+      endDate: endMode === 'end' ? this.endDate() : null,
+      durationDays: endMode === 'duration' ? this.durationDays() : null,
+      status: editing ? this.status() : null,
+      notes: this.notes(),
+    };
   }
 
   protected statusKey(
@@ -574,7 +641,7 @@ export class TripFormModalComponent {
       }
     }
 
-    if (hasError) {
+    if (hasError || this.submitting()) {
       return;
     }
 
@@ -584,6 +651,8 @@ export class TripFormModalComponent {
       this.scope() === 'domestic' ? [homeCountry] : this.selectedCountries();
     const currencyCode =
       this.scope() === 'domestic' && !editing ? homeCurrency : this.defaultCurrency();
+
+    this.baseline.set(this.currentSnapshot());
 
     if (editing) {
       this.submitted.emit({

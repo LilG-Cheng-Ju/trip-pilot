@@ -825,31 +825,45 @@ export function buildMapRoutePath(
 }
 
 const ZERO_DECIMAL_CURRENCIES = new Set(['TWD', 'JPY', 'KRW', 'VND', 'IDR']);
+const DEFAULT_NUMBER_LOCALE = 'en';
+
+function resolveNumberLocale(locale?: string): string {
+  return locale?.trim() || DEFAULT_NUMBER_LOCALE;
+}
 
 /** Format a numeric or string amount cleanly with locale thousand separators. */
-export function formatMoney(amount: number | string, maxFractionDigits = 0): string {
+export function formatMoney(
+  amount: number | string,
+  maxFractionDigits = 0,
+  locale?: string,
+): string {
   const num = Number(amount);
   if (!Number.isFinite(num)) {
     return String(amount);
   }
-  return num.toLocaleString(undefined, {
+  return num.toLocaleString(resolveNumberLocale(locale), {
     maximumFractionDigits: maxFractionDigits,
   });
 }
 
 /** Format an amount with thousand separators and currency-appropriate decimal places. */
-export function formatCurrencyAmount(amount: number | string, currency: string): string {
+export function formatCurrencyAmount(
+  amount: number | string,
+  currency: string,
+  locale?: string,
+): string {
   const num = Number(amount);
   if (!Number.isFinite(num)) {
     return String(amount);
   }
+  const resolvedLocale = resolveNumberLocale(locale);
   if (ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase())) {
-    return Math.round(num).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    return Math.round(num).toLocaleString(resolvedLocale, { maximumFractionDigits: 0 });
   }
   if (Math.abs(num - Math.round(num)) < 1e-9) {
-    return Math.round(num).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    return Math.round(num).toLocaleString(resolvedLocale, { maximumFractionDigits: 0 });
   }
-  return num.toLocaleString(undefined, {
+  return num.toLocaleString(resolvedLocale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItemAttachment, ItineraryItem } from '../../core/models/tripilot.models';
 import {
   extractItemAttachments,
+  formatMoney,
   getItemDetailString,
 } from '../../core/utils/travel-format.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
@@ -259,6 +261,9 @@ export class ItineraryCardFooterComponent {
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
   readonly dark = input(false);
   readonly showTransitMeta = input(true);
+  readonly locale = input<string>();
+
+  private readonly i18n = inject(I18nService);
 
   readonly moveUp = output<ItineraryItem>();
   readonly moveDown = output<ItineraryItem>();
@@ -294,7 +299,7 @@ export class ItineraryCardFooterComponent {
   }
 
   protected formatAmount(value: number): string {
-    return Math.round(value).toLocaleString();
+    return formatMoney(Math.round(value), 0, this.locale() || this.i18n.locale());
   }
 
   protected onFooterWheel(event: WheelEvent): void {

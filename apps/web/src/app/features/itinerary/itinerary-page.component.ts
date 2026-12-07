@@ -295,6 +295,12 @@ export class ItineraryPageComponent implements OnInit {
     buildPinOrderMap(this.mapPins()),
   );
 
+  protected readonly mapViewportKey = computed<string | null>(() => {
+    const day = this.store.selectedDay();
+    const option = this.store.selectedOption();
+    return day && option ? `${day.id}:${option.id}` : null;
+  });
+
   protected readonly selectedDayLabel = computed(() => {
     const d = this.store.selectedDay();
     return d ? `Day ${d.day_index} · ${d.date.slice(5)}` : '';

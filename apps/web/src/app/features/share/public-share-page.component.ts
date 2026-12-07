@@ -208,6 +208,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
                 [departureStayPin]="departureStayMapPin()"
                 [stayPin]="stayMapPin()"
                 [selectedPinId]="selectedItemId()"
+                [viewportKey]="mapViewportKey()"
                 [fallbackCenter]="tripMapCenter()"
                 (pinSelected)="onMapPinSelected($event)"
               />
@@ -255,6 +256,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
             [departureStayPin]="departureStayMapPin()"
             [stayPin]="stayMapPin()"
             [selectedPinId]="selectedItemId()"
+            [viewportKey]="mapViewportKey()"
             [selectedItem]="selectedMapItem()"
             [selectedPinOrder]="selectedMapItem() ? (pinOrderById().get(selectedMapItem()!.id) ?? null) : null"
             (pinSelected)="onMapPinSelected($event)"
@@ -717,6 +719,12 @@ export class PublicSharePageComponent implements OnInit {
     return t.days.find((d) => d.day_index === this.selectedDayIndex()) ?? t.days[0];
   });
 
+  protected readonly mapViewportKey = computed<string | null>(() => {
+    const day = this.selectedDay();
+    const opt = this.selectedOption();
+    return day && opt ? `${day.id}:${opt.id}` : null;
+  });
+
   protected readonly selectedDayLabel = computed(() => {
     const d = this.selectedDay();
     return d ? `Day ${d.day_index} · ${d.date.slice(5)}` : '';
@@ -877,7 +885,7 @@ export class PublicSharePageComponent implements OnInit {
 
   protected selectChoicePreview(slotKey: string, choiceId: string): void {
     this.previewChoiceByGroup.update((curr) => ({ ...curr, [slotKey]: choiceId }));
-    this.selectedItemId.set(null);
+    this.selectedItemId.set(choiceId);
   }
 
   protected onMapPinSelected(itemId: string): void {

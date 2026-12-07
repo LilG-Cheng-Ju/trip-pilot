@@ -99,6 +99,7 @@ export class ExpenseEditModalComponent {
   protected readonly submitting = signal(false);
   protected readonly splitDraft = new ExpenseSplitDraft();
   private readonly pendingSharedSetup = signal(false);
+  private readonly baselineSnapshot = signal('');
 
   protected readonly members = computed<readonly TripMember[]>(
     () => this.expenseStore.summary()?.members ?? [],
@@ -113,8 +114,12 @@ export class ExpenseEditModalComponent {
     const amt = this.amount();
     const rate = this.isForeign() ? this.exchangeRate() : 1;
     if (!amt || !rate) return null;
-    return formatCurrencyAmount(amt * rate, this.homeCurrency());
+    return formatCurrencyAmount(amt * rate, this.homeCurrency(), this.i18n.locale());
   });
+
+  protected readonly isDirty = computed(
+    () => this.expense() !== null && this.snapshotForm() !== this.baselineSnapshot(),
+  );
 
   protected readonly currencyOptions = computed<QuickCurrencyOption[]>(() =>
     buildQuickCurrencyOptions([this.defaultCurrency(), this.homeCurrency(), this.currency()]),
@@ -178,7 +183,31 @@ export class ExpenseEditModalComponent {
         this.paymentMethod.set(exp.payment_method ?? '');
         this.notes.set(exp.notes ?? '');
         this.splitDraft.loadFromExpense(exp, this.members());
+        this.baselineSnapshot.set(this.snapshotForm());
       });
+    });
+  }
+
+  private snapshotForm(): string {
+    const splitType = this.splitDraft.splitType();
+    const exactEntries =
+      splitType === 'EXACT'
+        ? Object.entries(this.splitDraft.exactAmounts()).sort(([a], [b]) => a.localeCompare(b))
+        : [];
+    return JSON.stringify({
+      title: this.title(),
+      amountText: this.amountText(),
+      currency: this.currency(),
+      exchangeRateText: this.exchangeRateText(),
+      category: this.category(),
+      dayId: this.dayId(),
+      paidAt: this.paidAt(),
+      paymentMethod: this.paymentMethod(),
+      notes: this.notes(),
+      splitType,
+      paidByMemberId: splitType === 'PERSONAL' ? null : this.splitDraft.paidByMemberId(),
+      selectedMemberIds: splitType === 'PERSONAL' ? [] : [...this.splitDraft.selectedMemberIds()],
+      exactAmounts: exactEntries,
     });
   }
 
@@ -308,6 +337,7 @@ export class ExpenseEditModalComponent {
       if (upperCurrency !== home) {
         this.fxResolver.cacheRate(upperCurrency, home, rate);
       }
+      this.baselineSnapshot.set(this.snapshotForm());
       this.closed.emit();
     } catch {
       // Error state is recorded on ExpenseStore and shown in the error banner.

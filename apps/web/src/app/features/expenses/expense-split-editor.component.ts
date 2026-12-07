@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExpenseSplitType, TripMember } from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
@@ -478,6 +479,9 @@ export class ExpenseSplitEditorComponent {
   readonly exactAmounts = input<Readonly<Record<string, number>>>({});
   readonly lockedMemberIds = input<ReadonlySet<string>>(new Set());
   readonly disabled = input<boolean>(false);
+  readonly locale = input<string>();
+
+  private readonly i18n = inject(I18nService);
 
   readonly splitTypeChange = output<ExpenseSplitType>();
   readonly paidByMemberIdChange = output<string>();
@@ -516,7 +520,7 @@ export class ExpenseSplitEditorComponent {
   protected readonly isBalanced = computed(() => Math.abs(this.remaining()) <= 0.005);
 
   protected formatAmt(value: number): string {
-    return formatCurrencyAmount(value, this.currency());
+    return formatCurrencyAmount(value, this.currency(), this.locale() || this.i18n.locale());
   }
 
   protected onTablistKeydown(event: KeyboardEvent): void {

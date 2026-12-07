@@ -47,6 +47,10 @@ export const AuthStore = signalStore(
       api = inject(TripilotApiService),
       announcementStore = inject(AnnouncementStore),
     ) => {
+      let sessionEpoch = 0;
+      let profileSeq = 0;
+      let tokenLoadSeq = 0;
+      let tokenMutationSeq = 0;
       let inflightProfile: Promise<UserProfile | null> | null = null;
 
       function syncAnnouncement(profile: UserProfile): void {
@@ -68,9 +72,18 @@ export const AuthStore = signalStore(
           if (inflightProfile) {
             return await inflightProfile;
           }
-          inflightProfile = (async () => {
+          const epoch = sessionEpoch;
+          const seq = profileSeq;
+          let request: Promise<UserProfile | null> | null = null;
+          request = (async () => {
             try {
               const profile = await api.getMe();
+              if (epoch !== sessionEpoch) {
+                return null;
+              }
+              if (seq !== profileSeq) {
+                return store.profile();
+              }
               syncAnnouncement(profile);
               patchState(store, {
                 profile,
@@ -78,7 +91,11 @@ export const AuthStore = signalStore(
               });
               return profile;
             } catch (err) {
+              if (epoch !== sessionEpoch) {
+                return null;
+              }
               if (
+                seq === profileSeq &&
                 err instanceof HttpErrorResponse &&
                 err.status === 403 &&
                 String((err.error as { detail?: unknown } | null)?.detail ?? '')
@@ -89,16 +106,24 @@ export const AuthStore = signalStore(
               }
               return store.profile();
             } finally {
-              inflightProfile = null;
+              if (inflightProfile === request) {
+                inflightProfile = null;
+              }
             }
           })();
-          return await inflightProfile;
+          inflightProfile = request;
+          return await request;
         },
 
         async loadProfile(): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++profileSeq;
           patchState(store, { loading: true, error: null });
           try {
             const profile = await api.getMe();
+            if (epoch !== sessionEpoch || seq !== profileSeq) {
+              return;
+            }
             syncAnnouncement(profile);
             patchState(store, {
               profile,
@@ -106,6 +131,9 @@ export const AuthStore = signalStore(
               loading: false,
             });
           } catch (err) {
+            if (epoch !== sessionEpoch || seq !== profileSeq) {
+              return;
+            }
             patchState(store, {
               loading: false,
               error: extractApiErrorMessage(err, 'Failed to load profile'),
@@ -118,75 +146,127 @@ export const AuthStore = signalStore(
             Pick<UserProfile, 'display_name' | 'home_country_code' | 'home_currency'>
           >,
         ): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++profileSeq;
           patchState(store, { error: null });
           try {
             const profile = await api.updateMe(payload);
+            if (epoch !== sessionEpoch || seq !== profileSeq) {
+              return;
+            }
             syncAnnouncement(profile);
             patchState(store, { profile });
           } catch (err) {
-            patchState(store, {
-              error: extractApiErrorMessage(err, 'Failed to save preferences'),
-            });
+            if (epoch === sessionEpoch && seq === profileSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to save preferences'),
+              });
+            }
             throw err;
           }
         },
 
         async redeemInviteCode(code: string): Promise<UserProfile> {
+          const epoch = sessionEpoch;
+          const seq = ++profileSeq;
           patchState(store, { error: null });
           try {
             const profile = await api.redeemInviteCode(code);
+            if (epoch !== sessionEpoch || seq !== profileSeq) {
+              return profile;
+            }
             syncAnnouncement(profile);
             patchState(store, { profile, suspended: false, error: null });
             return profile;
           } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to redeem invite code'),
-          });
-          throw err;
-        }
-      },
+            if (epoch === sessionEpoch && seq === profileSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to redeem invite code'),
+              });
+            }
+            throw err;
+          }
+        },
 
-      async loadTokens(): Promise<void> {
-        try {
-          const tokens = await api.listTokens();
-          patchState(store, { tokens });
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to load API tokens'),
-          });
-        }
-      },
+        async loadTokens(): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++tokenLoadSeq;
+          try {
+            const tokens = await api.listTokens();
+            if (epoch !== sessionEpoch || seq !== tokenLoadSeq) {
+              return;
+            }
+            patchState(store, { tokens });
+          } catch (err) {
+            if (epoch !== sessionEpoch || seq !== tokenLoadSeq) {
+              return;
+            }
+            patchState(store, {
+              error: extractApiErrorMessage(err, 'Failed to load API tokens'),
+            });
+          }
+        },
 
-      async createToken(name: string): Promise<ApiTokenCreated> {
-        const created = await api.createToken(name);
-        patchState(store, {
-          lastCreatedToken: created,
-          tokens: [created, ...store.tokens()],
-        });
-        return created;
-      },
+        async createToken(name: string): Promise<ApiTokenCreated> {
+          const epoch = sessionEpoch;
+          const seq = ++tokenMutationSeq;
+          patchState(store, { loading: true, error: null });
+          try {
+            const created = await api.createToken(name);
+            if (epoch !== sessionEpoch || seq !== tokenMutationSeq) {
+              return created;
+            }
+            patchState(store, {
+              lastCreatedToken: created,
+              tokens: [created, ...store.tokens()],
+            });
+            return created;
+          } catch (err) {
+            if (epoch === sessionEpoch && seq === tokenMutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to create API token'),
+              });
+            }
+            throw err;
+          } finally {
+            if (epoch === sessionEpoch && seq === tokenMutationSeq) {
+              patchState(store, { loading: false });
+            }
+          }
+        },
 
-      clearLastCreatedToken(): void {
-        patchState(store, { lastCreatedToken: null });
-      },
+        clearLastCreatedToken(): void {
+          patchState(store, { lastCreatedToken: null });
+        },
 
-      async revokeToken(tokenId: string): Promise<void> {
-        patchState(store, { error: null });
-        try {
-          await api.revokeToken(tokenId);
-          await this.loadTokens();
-        } catch (err) {
-          patchState(store, {
-            error: extractApiErrorMessage(err, 'Failed to revoke API token'),
-          });
-          throw err;
-        }
-      },
+        async revokeToken(tokenId: string): Promise<void> {
+          const epoch = sessionEpoch;
+          const seq = ++tokenMutationSeq;
+          patchState(store, { error: null });
+          try {
+            await api.revokeToken(tokenId);
+            if (epoch !== sessionEpoch || seq !== tokenMutationSeq) {
+              return;
+            }
+            await this.loadTokens();
+          } catch (err) {
+            if (epoch === sessionEpoch && seq === tokenMutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to revoke API token'),
+              });
+            }
+            throw err;
+          }
+        },
 
-      reset(): void {
-        inflightProfile = null;
-        patchState(store, initialState);
-      },
-    };
+        reset(): void {
+          sessionEpoch += 1;
+          profileSeq += 1;
+          tokenLoadSeq += 1;
+          tokenMutationSeq += 1;
+          inflightProfile = null;
+          patchState(store, initialState);
+        },
+      };
   }),
 );

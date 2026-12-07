@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   OnDestroy,
   output,
   signal,
 } from '@angular/core';
 
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TripMember, TripSettlement } from '../../core/models/tripilot.models';
 import { formatCurrencyAmount } from '../../core/utils/travel-format.utils';
@@ -426,8 +428,11 @@ export class ExpenseCompanionsCardComponent implements OnDestroy {
   readonly transfers = input<readonly SettlementTransfer[]>([]);
   readonly settlements = input<readonly TripSettlement[]>([]);
   readonly homeCurrency = input<string>('TWD');
+  readonly locale = input<string>();
   readonly selectedMemberId = input<string | null>(null);
   readonly isOffline = input<boolean>(false);
+
+  private readonly i18n = inject(I18nService);
 
   readonly memberFilterToggled = output<string>();
   readonly manageMembers = output<void>();
@@ -462,7 +467,7 @@ export class ExpenseCompanionsCardComponent implements OnDestroy {
   }
 
   protected formatAmt(value: number | string): string {
-    return formatCurrencyAmount(value, this.homeCurrency());
+    return formatCurrencyAmount(value, this.homeCurrency(), this.locale() || this.i18n.locale());
   }
 
   protected barPercent(value: number): number {

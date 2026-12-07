@@ -4,6 +4,7 @@ import { patchState, WritableStateSource } from '@ngrx/signals';
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../../core/cache/offline-cache.service';
 import { TripDetail, TripShare } from '../../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { MapRouteMode } from '../../core/utils/travel-format.utils';
 
 export interface ItineraryState {
@@ -51,6 +52,29 @@ export function createItineraryRuntime(): ItineraryRuntime {
   };
 }
 
+export interface ItineraryMutationGuard {
+  seq: number;
+  loadSeq: number;
+}
+
+/** Capture monotonic mutation & load sequence numbers before an async itinerary mutation. */
+export function beginItineraryMutation(
+  runtime: ItineraryRuntime,
+): ItineraryMutationGuard {
+  return {
+    seq: ++runtime.mutationSeq,
+    loadSeq: runtime.loadTripSeq,
+  };
+}
+
+/** Verify no newer itinerary mutation, trip load, or reset superseded this call. */
+export function isCurrentItineraryMutation(
+  runtime: ItineraryRuntime,
+  guard: ItineraryMutationGuard,
+): boolean {
+  return guard.seq === runtime.mutationSeq && guard.loadSeq === runtime.loadTripSeq;
+}
+
 export function commitTripState(
   store: WritableStateSource<ItineraryState>,
   cache: OfflineCacheService,
@@ -66,7 +90,7 @@ export function recordItineraryError(
   fallback: string,
 ): void {
   patchState(store, {
-    error: err instanceof Error ? err.message : fallback,
+    error: extractApiErrorMessage(err, fallback),
   });
 }
 

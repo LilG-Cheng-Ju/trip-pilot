@@ -159,34 +159,74 @@ describe('AppModalComponent', () => {
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
-    // Backdrop click, close button, and Escape all trigger the inline discard guard instead of closing.
+    // Backdrop click, close button, and Escape all open the confirm discard modal instead of closing.
     (host.querySelector('.modal-backdrop') as HTMLElement).click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(fixture.componentInstance.open()).toBe(true);
-    expect(host.querySelector('.dirty-guard-bar')).toBeTruthy();
+    const guardBackdrop = host.querySelector('.dirty-guard-backdrop') as HTMLElement;
+    const guardDialog = host.querySelector('.dirty-guard-dialog') as HTMLElement;
+    expect(guardDialog).toBeTruthy();
+    expect(guardBackdrop.getAttribute('role')).toBe('alertdialog');
+    expect(guardBackdrop.getAttribute('aria-modal')).toBe('true');
+    const parentBackdrop = host.querySelector('.modal-backdrop:not(.dirty-guard-backdrop)') as HTMLElement;
+    expect(Number(guardBackdrop.style.zIndex)).toBeGreaterThan(Number(parentBackdrop.style.zIndex));
 
-    // Pressing Escape while the guard is visible cancels the discard prompt and keeps editing.
+    // Pressing Escape while the guard dialog is visible closes only the guard and keeps editing.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(fixture.componentInstance.open()).toBe(true);
-    expect(host.querySelector('.dirty-guard-bar')).toBeNull();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
 
-    // Close button re-opens the guard; clicking Keep Editing dismisses it without closing.
+    // Close button re-opens the guard; clicking confirm-modal backdrop dismisses it without closing parent.
     (host.querySelector('.close-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(host.querySelector('.dirty-guard-bar')).toBeTruthy();
+    await fixture.whenStable();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeTruthy();
+    (host.querySelector('.dirty-guard-backdrop') as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
+
+    // Clicking Keep Editing dismisses it without closing.
+    (host.querySelector('.close-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
     (host.querySelector('.dirty-keep-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(fixture.componentInstance.open()).toBe(true);
-    expect(host.querySelector('.dirty-guard-bar')).toBeNull();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
 
     // Pressing Escape opens the guard again; clicking Discard closes the modal.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
+    await fixture.whenStable();
     (host.querySelector('.dirty-discard-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(fixture.componentInstance.open()).toBe(false);
     expect(host.querySelector('.modal-backdrop')).toBeNull();
+  });
+
+  it('clears the discard confirmation dialog when dirty becomes false', async () => {
+    const fixture = TestBed.createComponent(ModalHostComponent);
+    fixture.componentInstance.open.set(true);
+    fixture.componentInstance.dirty.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    (host.querySelector('.close-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeTruthy();
+
+    fixture.componentInstance.dirty.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
   });
 
   it('ignores Escape while IME composition is active (isComposing or legacy keyCode 229)', async () => {

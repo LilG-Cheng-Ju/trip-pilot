@@ -6,7 +6,12 @@ import { OfflineCacheService } from '../../core/cache/offline-cache.service';
 import { TripDetail } from '../../core/models/tripilot.models';
 import { addDaysToIsoDate } from '../../core/utils/travel-format.utils';
 import { ItineraryBaseFeature } from './itinerary-base.feature';
-import { commitTripState, recordItineraryError } from './itinerary.state';
+import {
+  beginItineraryMutation,
+  commitTripState,
+  isCurrentItineraryMutation,
+  recordItineraryError,
+} from './itinerary.state';
 
 /** Day and Plan A/B option management methods for ItineraryStore. */
 export function withItineraryOptions() {
@@ -24,11 +29,19 @@ export function withItineraryOptions() {
           if (!day || !trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const created = await api.addDayOption(day.id, label);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) =>
+              ...latest,
+              days: latest.days.map((d) =>
                 d.id === day.id ? { ...d, options: [...d.options, created] } : d,
               ),
             };
@@ -41,7 +54,9 @@ export function withItineraryOptions() {
               selectedItemId: null,
             });
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to create plan option');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to create plan option');
+            }
           }
         },
 
@@ -52,11 +67,19 @@ export function withItineraryOptions() {
           if (!day || !option || !trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const cloned = await api.cloneDayOption(option.id, label);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) =>
+              ...latest,
+              days: latest.days.map((d) =>
                 d.id === day.id ? { ...d, options: [...d.options, cloned] } : d,
               ),
             };
@@ -69,7 +92,9 @@ export function withItineraryOptions() {
               selectedItemId: null,
             });
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to clone plan option');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to clone plan option');
+            }
           }
         },
 
@@ -78,18 +103,28 @@ export function withItineraryOptions() {
           if (!trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const updated = await api.updateDayOption(optionId, label);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) => ({
+              ...latest,
+              days: latest.days.map((d) => ({
                 ...d,
                 options: d.options.map((opt) => (opt.id === updated.id ? updated : opt)),
               })),
             };
             commitTripState(store, cache, nextTrip);
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to rename plan option');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to rename plan option');
+            }
           }
         },
 
@@ -98,11 +133,19 @@ export function withItineraryOptions() {
           if (!trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const updatedDay = await api.deleteDayOption(optionId);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) => (d.id === updatedDay.id ? updatedDay : d)),
+              ...latest,
+              days: latest.days.map((d) => (d.id === updatedDay.id ? updatedDay : d)),
             };
             commitTripState(store, cache, nextTrip);
             if (updatedDay.active_option_id) {
@@ -115,7 +158,9 @@ export function withItineraryOptions() {
               });
             }
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to delete plan option');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to delete plan option');
+            }
           }
         },
 
@@ -124,19 +169,29 @@ export function withItineraryOptions() {
           if (!trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const newDay = await api.appendDay(trip.id);
-            const nextEndDate = newDay.date > trip.end_date ? newDay.date : trip.end_date;
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
+            const nextEndDate = newDay.date > latest.end_date ? newDay.date : latest.end_date;
             const nextTrip: TripDetail = {
-              ...trip,
+              ...latest,
               end_date: nextEndDate,
-              days: [...trip.days, newDay],
+              days: [...latest.days, newDay],
             };
             store._runtime.dayTouchedDuringLoad = true;
             commitTripState(store, cache, nextTrip);
             patchState(store, { selectedDayIndex: newDay.day_index, selectedItemId: null });
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to append day');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to append day');
+            }
           }
         },
 
@@ -145,20 +200,28 @@ export function withItineraryOptions() {
           if (!trip || trip.days.length <= 1) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             await api.deleteDay(dayId);
-            const remaining = trip.days.filter((d) => d.id !== dayId);
-            if (remaining.length === trip.days.length) {
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
+            const remaining = latest.days.filter((d) => d.id !== dayId);
+            if (remaining.length === latest.days.length) {
               return;
             }
             // Reindex remaining days contiguously so dates stay aligned with trip.start_date.
             const reindexedDays = remaining.map((d, idx) => ({
               ...d,
               day_index: idx + 1,
-              date: addDaysToIsoDate(trip.start_date, idx),
+              date: addDaysToIsoDate(latest.start_date, idx),
             }));
             const nextEndDate =
-              reindexedDays[reindexedDays.length - 1]?.date ?? trip.start_date;
+              reindexedDays[reindexedDays.length - 1]?.date ?? latest.start_date;
             const nextSelectedDayIndex = Math.max(
               1,
               Math.min(store.selectedDayIndex(), reindexedDays.length),
@@ -166,7 +229,7 @@ export function withItineraryOptions() {
             const { [dayId]: _removedPreview, ...nextPreviewByDay } =
               store.previewOptionByDay();
             const nextTrip: TripDetail = {
-              ...trip,
+              ...latest,
               end_date: nextEndDate,
               days: reindexedDays,
             };
@@ -180,7 +243,9 @@ export function withItineraryOptions() {
               error: null,
             });
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to delete day');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to delete day');
+            }
             throw err;
           }
         },
@@ -190,17 +255,27 @@ export function withItineraryOptions() {
           if (!trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           try {
             const updatedDay = await api.updateDay(dayId, { title: title?.trim() || null });
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) =>
+              ...latest,
+              days: latest.days.map((d) =>
                 d.id === updatedDay.id ? { ...d, title: updatedDay.title } : d,
               ),
             };
             commitTripState(store, cache, nextTrip);
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to update day theme');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to update day theme');
+            }
           }
         },
 
@@ -209,12 +284,20 @@ export function withItineraryOptions() {
           if (!trip) {
             return;
           }
+          const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
           try {
             const updatedDay = await api.setActiveOption(dayId, optionId);
+            if (!isCurrentItineraryMutation(store._runtime, guard)) {
+              return;
+            }
+            const latest = store.trip();
+            if (!latest || latest.id !== trip.id) {
+              return;
+            }
             const nextTrip: TripDetail = {
-              ...trip,
-              days: trip.days.map((d) =>
+              ...latest,
+              days: latest.days.map((d) =>
                 d.id === updatedDay.id
                   ? { ...d, active_option_id: updatedDay.active_option_id }
                   : d,
@@ -222,7 +305,9 @@ export function withItineraryOptions() {
             };
             commitTripState(store, cache, nextTrip);
           } catch (err) {
-            recordItineraryError(store, err, 'Failed to switch active plan');
+            if (isCurrentItineraryMutation(store._runtime, guard)) {
+              recordItineraryError(store, err, 'Failed to switch active plan');
+            }
           }
         },
       }),

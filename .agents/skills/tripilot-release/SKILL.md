@@ -35,6 +35,8 @@ Update all version files to the new target version (`X.Y.Z-beta` for app/web, `X
 - Run `node scripts/sync-releases.mjs` to regenerate:
   - Root `CHANGELOG.md` (for Git / GitHub)
   - `apps/web/src/app/core/config/release-notes.generated.ts` (for the in-app release notes dialog)
+  - `apps/web/src/app/core/config/latest-release.generated.ts` (lean newest release entry for initial bundle)
+  - `apps/web/ngsw-config.json` (`appData` payload for PWA update prompts)
 - Verify sync and monorepo version alignment:
   ```bash
   node scripts/sync-releases.mjs --check
@@ -44,7 +46,7 @@ Update all version files to the new target version (`X.Y.Z-beta` for app/web, `X
 
 If the release adds or modifies REST endpoints, itinerary/expense schemas, or MCP tools:
 
-1. Update the Remote MCP tools and public `/llms.txt` guide inside `apps/api/app/api/v1/mcp.py`.
+1. Update the Remote MCP tools and public `/llms.txt` guide inside `apps/api/app/api/v1/mcp/` (`discovery.py`, `runtime.py`, `tools_checklists.py`, `tools_itinerary.py`, `tools_trips.py`, `tools_utilities.py`).
 2. Update `.agents/skills/tripilot/SKILL.md` so AI assistants know the new workflows or parameters.
 3. **Ask the user** before mirroring `.agents/skills/tripilot/SKILL.md` into their personal `~/.gemini/config/skills/tripilot/SKILL.md` (and never auto-commit `~/.gemini/config/` without explicit confirmation).
 

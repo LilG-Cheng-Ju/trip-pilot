@@ -3,6 +3,7 @@ import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 
 import { TripilotApiService } from '../core/api/tripilot-api.service';
 import { StatsScope, TravelStats } from '../core/models/tripilot.models';
+import { extractApiErrorMessage } from '../core/utils/http-error.utils';
 
 interface StatsState {
   selectedYear: number | null;
@@ -51,7 +52,7 @@ export const StatsStore = signalStore(
           if (seq !== loadStatsSeq) return;
           patchState(store, {
             loading: false,
-            error: err instanceof Error ? err.message : 'Failed to load stats',
+            error: extractApiErrorMessage(err, 'Failed to load stats'),
           });
         }
       },

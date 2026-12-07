@@ -288,6 +288,8 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
   readonly departureStayPin = input<StayMapPin | null>(null);
   readonly stayPin = input<StayMapPin | null>(null);
   readonly selectedPinId = input<string | null>(null);
+  /** Identifies the day/plan context; camera only re-frames when this key changes or first pins arrive. */
+  readonly viewportKey = input<string | null>(null);
   readonly fallbackCenter = input<readonly [number, number]>([121.5654, 25.033]);
   readonly emptyText = input('');
   readonly active = input(true);
@@ -325,6 +327,9 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
   private needsSyncOnActivate = false;
   private needsRouteSyncOnActivate = false;
   private needsSelectionSyncOnActivate = false;
+  private lastFittedViewportKey: string | null | undefined = undefined;
+  private hadMapPoints = false;
+  private pannedPinInCurrentTick: string | null = null;
 
   constructor() {
     // Switch MapLibre base style on theme toggles without resetting camera bounds.
@@ -342,11 +347,12 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       this.map.setStyle(nextStyleUrl);
     });
 
-    // Rebuild markers and fit bounds only when structural pins or stay geometry change.
+    // Rebuild markers and fit bounds only when day/plan viewport context changes or first pins arrive.
     effect(() => {
       const currentPins = this.pins();
       const depStay = this.departureStayPin();
       const stay = this.stayPin();
+      this.viewportKey();
       this.fallbackCenter();
       this.schematicRoutes();
       if (!this.map || !this.styleLoaded) {
@@ -393,7 +399,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       if (this.styleLoaded) {
         this.updateMarkerSelection(selected);
       }
-      if (selected) {
+      if (selected && this.pannedPinInCurrentTick !== selected) {
         this.panToSelectedIfOutOfBounds(selected);
       }
     });
@@ -874,6 +880,27 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       ...(departureStay ? [[departureStay.lng, departureStay.lat] as [number, number]] : []),
       ...(stay ? [[stay.lng, stay.lat] as [number, number]] : []),
     ];
+
+    const currentViewportKey = untracked(() => this.viewportKey());
+    const shouldFitCamera =
+      currentViewportKey === null ||
+      this.lastFittedViewportKey !== currentViewportKey ||
+      (!this.hadMapPoints && allPoints.length > 0);
+    this.lastFittedViewportKey = currentViewportKey;
+    this.hadMapPoints = allPoints.length > 0;
+
+    if (!shouldFitCamera) {
+      if (activeSelectedId) {
+        this.pannedPinInCurrentTick = activeSelectedId;
+        queueMicrotask(() => {
+          if (this.pannedPinInCurrentTick === activeSelectedId) {
+            this.pannedPinInCurrentTick = null;
+          }
+        });
+        this.panToSelectedIfOutOfBounds(activeSelectedId);
+      }
+      return;
+    }
 
     const reduced = this.prefersReducedMotion();
     if (allPoints.length === 1) {

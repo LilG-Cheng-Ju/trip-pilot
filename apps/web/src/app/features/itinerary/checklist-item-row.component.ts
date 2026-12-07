@@ -2,14 +2,14 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  effect,
   ElementRef,
   inject,
   Injector,
   input,
-  OnChanges,
   output,
   signal,
-  SimpleChanges,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -306,7 +306,7 @@ export interface UpdateChecklistItemEvent {
     }
   `,
 })
-export class ChecklistItemRowComponent implements OnChanges {
+export class ChecklistItemRowComponent {
   readonly item = input.required<ChecklistItem>();
   readonly editing = input(false);
 
@@ -323,15 +323,27 @@ export class ChecklistItemRowComponent implements OnChanges {
   protected readonly editTitle = signal('');
   protected readonly editDueDate = signal('');
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['editing'] && this.editing()) {
+  private wasEditing = false;
+
+  constructor() {
+    effect(() => {
+      const isEditing = this.editing();
       const row = this.item();
-      this.editTitle.set(row.title);
-      this.editDueDate.set(row.due_date ?? '');
-      afterNextRender(() => this.editInput()?.nativeElement.focus(), {
-        injector: this.injector,
+      untracked(() => {
+        if (!isEditing) {
+          this.wasEditing = false;
+          return;
+        }
+        this.editTitle.set(row.title);
+        this.editDueDate.set(row.due_date ?? '');
+        if (!this.wasEditing) {
+          this.wasEditing = true;
+          afterNextRender(() => this.editInput()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+        }
       });
-    }
+    });
   }
 
   protected onEditEnter(event: Event, itemId: string): void {

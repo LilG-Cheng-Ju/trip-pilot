@@ -165,7 +165,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     const amt = this.amount();
     const rate = this.isQuickForeign() ? this.exchangeRate() : 1;
     if (!amt || !rate) return null;
-    return formatCurrencyAmount(amt * rate, this.homeCurrency());
+    return formatCurrencyAmount(amt * rate, this.homeCurrency(), this.i18n.locale());
   });
 
   protected readonly currencyOptions = computed<QuickCurrencyOption[]>(() =>
@@ -253,7 +253,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
       .map(([currency, total]) => ({
         currency,
         total,
-        totalFormatted: formatCurrencyAmount(total, currency),
+        totalFormatted: formatCurrencyAmount(total, currency, this.i18n.locale()),
       }))
       .sort((a, b) => b.total - a.total);
   });
@@ -514,7 +514,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
         settledAll: this.i18n.t('expenses.settlement.allSettled'),
         arrowText: this.i18n.t('expenses.settlement.copyArrow'),
       },
-      (amt, cur) => formatCurrencyAmount(amt, cur),
+      (amt, cur) => formatCurrencyAmount(amt, cur, this.i18n.locale()),
     );
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(text);

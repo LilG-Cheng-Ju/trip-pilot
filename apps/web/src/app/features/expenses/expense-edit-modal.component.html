@@ -1,6 +1,8 @@
 <app-modal
+  #modal
   [open]="expense() !== null"
   [title]="'expenses.editModalTitle' | t"
+  [dirty]="isDirty()"
   (closed)="closed.emit()"
 >
   <form class="modal-form" (submit)="$event.preventDefault(); submit()" novalidate>
@@ -193,7 +195,7 @@
     />
 
     <div class="modal-actions">
-      <button type="button" class="btn-ghost" (click)="closed.emit()">
+      <button type="button" class="btn-ghost" (click)="modal.requestClose()">
         {{ 'common.cancel' | t }}
       </button>
       <button

@@ -37,7 +37,7 @@
           <span class="hero-label">{{ 'expenses.total' | t }}</span>
           <div class="hero-amount tabular-nums">
             <span class="currency">{{ summary.home_currency }}</span>
-            <span>{{ formatCurrencyAmount(summary.total_home_amount, summary.home_currency) }}</span>
+            <span>{{ formatCurrencyAmount(summary.total_home_amount, summary.home_currency, i18n.locale()) }}</span>
           </div>
           @if (hasCompanions() && summary.my_home_amount !== undefined) {
             <div class="hero-my-share tabular-nums">
@@ -46,7 +46,7 @@
                   | t
                     : {
                         currency: summary.home_currency,
-                        amount: formatCurrencyAmount(summary.my_home_amount, summary.home_currency),
+                        amount: formatCurrencyAmount(summary.my_home_amount, summary.home_currency, i18n.locale()),
                       }
               }}
             </div>
@@ -321,6 +321,7 @@
           [transfers]="settlementTransfers()"
           [settlements]="expenseStore.summary()?.settlements ?? []"
           [homeCurrency]="homeCurrency()"
+          [locale]="i18n.locale()"
           [selectedMemberId]="expenseStore.selectedMemberId()"
           [isOffline]="isOfflineReadOnly()"
           (memberFilterToggled)="toggleMemberFilter($event)"
@@ -348,7 +349,7 @@
                   <span class="bar-dot" [style.background]="entry.color" aria-hidden="true"></span>
                   <span>{{ categoryKey(entry.category) | t }}</span>
                 </span>
-                <span class="tabular-nums">{{ formatCurrencyAmount(entry.amount, homeCurrency()) }}</span>
+                <span class="tabular-nums">{{ formatCurrencyAmount(entry.amount, homeCurrency(), i18n.locale()) }}</span>
               </div>
               <div class="bar-track">
                 <div
@@ -481,10 +482,10 @@
                   }
                 </div>
                 <div class="exp-amounts tabular-nums">
-                  <span class="exp-home">{{ exp.currency_home }} {{ formatCurrencyAmount(exp.amount_home, exp.currency_home) }}</span>
+                  <span class="exp-home">{{ exp.currency_home }} {{ formatCurrencyAmount(exp.amount_home, exp.currency_home, i18n.locale()) }}</span>
                   @if (exp.currency_original !== exp.currency_home) {
                     <span class="exp-orig">
-                      {{ exp.currency_original }} {{ formatCurrencyAmount(exp.amount_original, exp.currency_original) }}
+                      {{ exp.currency_original }} {{ formatCurrencyAmount(exp.amount_original, exp.currency_original, i18n.locale()) }}
                     </span>
                   }
                 </div>

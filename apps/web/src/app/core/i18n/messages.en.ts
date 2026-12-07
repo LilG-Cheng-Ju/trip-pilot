@@ -562,6 +562,7 @@ export const MESSAGES_EN = {
   'theme.dark': 'Dark',
   'theme.system': 'System',
   'theme.groupAria': 'Color theme',
+  'modal.unsavedChangesTitle': 'Unsaved Changes',
   'modal.unsavedChangesPrompt': 'You have unsaved changes. Discard them?',
   'modal.keepEditing': 'Keep Editing',
   'modal.discardChanges': 'Discard',
