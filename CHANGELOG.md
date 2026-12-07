@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.12.3-beta (2026-12-08) — 匯率防呆與帳號連線安全強化
+*Live FX Accuracy & Security Hardening*
+
+- 查無即時匯率時改為提醒手動輸入，避免誤用過期或預設匯率記帳
+- 修改外幣金額或實付本幣時自動同步換算，確保帳目數字前後一致
+- 強化登入憑證傳送驗證與安全防護標頭，日常使用與跨裝置更安心
+
 ## v0.12.2-beta (2026-12-07) — 視覺對比、暗色地圖與輸入體驗優化
 *Contrast, Dark Map & Dialog Polish*
 

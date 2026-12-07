@@ -70,22 +70,22 @@
     }
   ],
   "appData": {
-    "version": "0.12.2-beta",
-    "date": "2026-12-07",
+    "version": "0.12.3-beta",
+    "date": "2026-12-08",
     "title": {
-      "zh-TW": "視覺對比、暗色地圖與輸入體驗優化",
-      "en": "Contrast, Dark Map & Dialog Polish"
+      "zh-TW": "匯率防呆與帳號連線安全強化",
+      "en": "Live FX Accuracy & Security Hardening"
     },
     "changes": {
       "zh-TW": [
-        "深色模式重整不再閃白，夜間路線與住宿標記更好辨識",
-        "調深淺色次要文字並強化鍵盤焦點外框，閱讀與操作更清晰",
-        "修正中文輸入按 Esc 誤關視窗的問題，多層彈窗關閉更準確"
+        "查無即時匯率時改為提醒手動輸入，避免誤用過期或預設匯率記帳",
+        "修改外幣金額或實付本幣時自動同步換算，確保帳目數字前後一致",
+        "強化登入憑證傳送驗證與安全防護標頭，日常使用與跨裝置更安心"
       ],
       "en": [
-        "Eliminated white flash on dark reload and separated night map routes from stays",
-        "Improved light-mode text contrast and keyboard focus rings across light and dark surfaces",
-        "Fixed Escape closing dialogs while typing Chinese and improved stacked dialog dismissal"
+        "Prompts for manual exchange rates when live lookup fails instead of using stale defaults",
+        "Automatically keeps foreign amounts, home currency totals, and exchange rates in sync on edits",
+        "Tightened authentication request checks and browser security policies across web and assistant endpoints"
       ]
     }
   }
