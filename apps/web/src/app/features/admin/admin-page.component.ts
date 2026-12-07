@@ -267,9 +267,13 @@ interface PendingAdminAction {
       transition: background-color 140ms ease, border-color 140ms ease;
     }
 
-    .hero-refresh-btn:focus-visible,
+    .hero-refresh-btn:focus-visible {
+      outline: 2px solid var(--color-focus-ring-on-dark);
+      outline-offset: 2px;
+    }
+
     .seg-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
 

@@ -374,7 +374,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     }
     .settle-btn:hover:not(:disabled) {
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
     }
     .settled-history {
       display: flex;
@@ -415,7 +415,7 @@ import { MemberLedgerStat, SettlementTransfer } from './expense-split.utils';
     .member-bar-row:focus-visible,
     .settle-btn:focus-visible,
     .undo-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
   `,

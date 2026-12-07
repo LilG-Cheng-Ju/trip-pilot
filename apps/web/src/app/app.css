@@ -13,7 +13,7 @@
   padding: 8px 14px;
   border-radius: var(--radius-sm);
   background: var(--color-primary);
-  color: var(--color-text-on-primary);
+  color: var(--color-on-primary);
   border: 2px solid var(--color-accent);
   font-size: 0.85rem;
   font-weight: 600;
@@ -23,7 +23,7 @@
 .skip-link:focus,
 .skip-link:focus-visible {
   top: var(--space-2);
-  outline: 2px solid var(--color-accent-light);
+  outline: 2px solid var(--color-focus-ring-on-dark);
   outline-offset: 2px;
 }
 
@@ -58,7 +58,7 @@
 }
 
 .brand:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring-on-dark);
   outline-offset: 2px;
 }
 
@@ -134,7 +134,7 @@
 }
 
 .avatar-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring-on-dark);
   outline-offset: 2px;
 }
 
@@ -248,7 +248,7 @@
 
 .menu-item:focus-visible {
   background: var(--color-hover-wash);
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
 
@@ -336,7 +336,7 @@
 }
 
 .theme-seg-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
 
@@ -372,7 +372,7 @@
 
 .version-pill-btn:focus-visible {
   background: var(--color-hover-wash);
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -453,7 +453,7 @@
   }
 
   .nav-tab:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-focus-ring-on-dark);
     outline-offset: 2px;
   }
 

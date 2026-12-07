@@ -53,7 +53,7 @@
 }
 .add-item-btn {
   background: var(--color-primary);
-  color: var(--color-text-on-primary);
+  color: var(--color-on-primary);
 }
 .timeline-pane {
   min-width: 0;
@@ -144,7 +144,7 @@
   box-shadow: var(--shadow-float);
 }
 .mobile-map-fab:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .fab-ico {
@@ -226,7 +226,7 @@
   font-size: 0.76rem;
 }
 .day-add-btn:focus-visible:not(:disabled) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
   border-color: var(--color-primary);
   color: var(--color-primary);
@@ -301,7 +301,7 @@
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 .theme-add-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
   border-color: var(--color-border-strong);
   background: var(--color-hover-wash);
@@ -329,7 +329,7 @@
   cursor: default;
 }
 .day-chapter-title:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -339,7 +339,7 @@
   outline: none;
 }
 .day-chapter-input:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -395,7 +395,7 @@
   transition: color 140ms ease, border-color 140ms ease;
 }
 .plan-pill:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
   color: var(--color-heading);
 }
@@ -425,7 +425,7 @@
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 .choice-add-btn:focus-visible:not(:disabled) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .day-add-btn,
@@ -443,7 +443,7 @@
   font-size: 0.74rem;
 }
 .set-active-pill:focus-visible:not(:disabled) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .summary-bar {
@@ -491,7 +491,7 @@
 }
 .add-plan-btn:focus-visible:not(:disabled),
 .add-item-btn:focus-visible:not(:disabled) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -3px;
 }
 .add-item-btn {
@@ -533,7 +533,7 @@
   font-size: 0.75rem;
 }
 .choice-pill:focus-visible:not(:disabled) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .choice-pill.active {
@@ -565,13 +565,13 @@
   .set-active-pill:hover:not(:disabled) {
     border-color: var(--color-accent);
     background: var(--color-accent);
-    color: var(--color-text-on-primary);
+    color: var(--color-on-primary);
   }
   .add-plan-btn:hover:not(:disabled) {
     background: var(--color-hover-wash);
   }
   .add-item-btn:hover:not(:disabled) {
-    background: var(--color-primary-soft);
+    background: var(--color-primary-hover);
   }
   .choice-pill:hover:not(:disabled):not(.active) {
     background: var(--color-surface-muted);

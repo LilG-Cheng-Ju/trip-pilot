@@ -144,7 +144,7 @@ import {
       transition: border-color 140ms ease, box-shadow 140ms ease;
     }
     .selected-row:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);
@@ -172,7 +172,7 @@ import {
       padding: 3px 9px;
       border-radius: var(--radius-xs);
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       font-size: 0.78rem;
       font-weight: 600;
       line-height: 1.25;
@@ -184,13 +184,13 @@ import {
       border: none;
       border-radius: var(--radius-xs);
       background: transparent;
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       opacity: 0.85;
       padding: 0;
       cursor: pointer;
     }
     .chip-x:focus-visible {
-      outline: 2px solid var(--color-accent-light);
+      outline: 2px solid var(--color-on-primary);
       outline-offset: 2px;
     }
     .chevron {
@@ -255,7 +255,7 @@ import {
       background: var(--color-bg);
     }
     .option-item:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: -2px;
       background: var(--color-bg);
     }

@@ -190,7 +190,7 @@ export interface MoveItemConfirmEvent {
     }
     .day-card.single:focus-visible,
     .plan-chip:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .day-card.single.selected {
@@ -273,7 +273,7 @@ export interface MoveItemConfirmEvent {
     .plan-chip.selected {
       border-color: var(--color-primary);
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
     }
     .plan-chip.current {
       opacity: 0.55;

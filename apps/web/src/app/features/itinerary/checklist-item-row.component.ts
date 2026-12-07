@@ -167,7 +167,7 @@ export interface UpdateChecklistItemEvent {
     }
 
     .row-toggle:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
 
@@ -178,7 +178,7 @@ export interface UpdateChecklistItemEvent {
       border-radius: var(--radius-xs);
       border: 1.5px solid var(--color-border-strong);
       background: var(--color-surface);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -267,7 +267,7 @@ export interface UpdateChecklistItemEvent {
     }
 
     .edit-input:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 1px;
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }

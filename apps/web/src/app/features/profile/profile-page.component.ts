@@ -429,7 +429,7 @@ import { AuthStore } from '../../state/auth.store';
       box-shadow: var(--shadow-thumb);
     }
     .theme-seg-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .token-form input.has-error {
@@ -462,22 +462,11 @@ import { AuthStore } from '../../state/auth.store';
       /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
       font-size: 1rem;
     }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
     .pill-btn:focus-visible,
     .ai-tab:focus-visible,
     .copy-inline-btn:focus-visible,
     .ai-action-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .token-form .btn-primary {
@@ -707,7 +696,7 @@ import { AuthStore } from '../../state/auth.store';
     .ai-action-btn.primary:hover {
       border-color: var(--color-accent);
       background: var(--color-accent);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
     }
     .ai-footnote {
       margin: 2px 0 0;

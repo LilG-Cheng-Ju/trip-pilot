@@ -29,6 +29,12 @@
         ]
       },
       {
+        "source": "/theme-init.js",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" }
+        ]
+      },
+      {
         "source": "/ngsw.json",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache" }

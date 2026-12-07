@@ -7,7 +7,7 @@
 
   /* Primary: Refined Deep Ink-Navy */
   --color-primary: #162136;
-  --color-primary-soft: #253552;
+  --color-primary-hover: #253552;
   --color-primary-tint: #eef3fa;
   --color-heading: #162136;
 
@@ -19,13 +19,15 @@
   --color-hero-border: #253552;
   --color-on-hero: #f8fafc;
 
-  /* Accent (Champagne Gold) & Canonical Suite Danger Tokens */
+  /* Accent (Champagne Gold), Focus Rings & Canonical Suite Danger Tokens */
   --color-accent: #c4924c;
   --color-accent-ink: #8b652d;
   --color-accent-light: #f3d7a4;
   --color-accent-soft: #faf3e8;
   --color-accent-tint: rgba(196, 146, 76, 0.12);
   --color-accent-border: rgba(196, 146, 76, 0.34);
+  --color-focus-ring: #8b652d;
+  --color-focus-ring-on-dark: #f3d7a4;
   --color-danger: #c84b3b;
   --color-danger-light: #fecaca;
   --color-danger-soft: #fdf2f0;
@@ -44,19 +46,25 @@
   --color-border-strong: rgba(20, 24, 31, 0.18);
   --color-input-border-hover: rgba(20, 24, 31, 0.24);
 
-  /* Interactive Washes, Scrim & Map Pins */
+  /* Interactive Washes, Scrim & Map Tokens */
   --color-hover-wash: rgba(20, 24, 31, 0.055);
   --color-chip-idle: rgba(20, 24, 31, 0.04);
   --color-chip-hover: rgba(20, 24, 31, 0.08);
   --color-scrim: rgba(20, 29, 46, 0.5);
   --color-pin-fg: #ffffff;
   --color-pin-border: #ffffff;
+  --color-map-route: #162136;
+  --color-map-stay-leg: #8b652d;
+  --color-map-pin-selected: #8b652d;
+  --color-map-stay-selected: #162136;
+  --color-map-flight-border: #c4924c;
+  --color-map-departure-border: #162136;
 
   /* Typography Hierarchy */
   --color-text-primary: #14181f;
-  --color-text-secondary: #525b6b;
-  --color-text-muted: #8b93a1;
-  --color-text-on-primary: #ffffff;
+  --color-text-secondary: #454e5d;
+  --color-text-muted: #5e6673;
+  --color-on-primary: #ffffff;
 
   /* Semantic Item & Category Accents */
   --item-flight: #162136;
@@ -90,15 +98,15 @@
   --shadow-card: 0 1px 2px rgba(20, 24, 31, 0.04);
   --shadow-float: 0 12px 32px rgba(20, 24, 31, 0.12);
   --shadow-thumb: 0 1px 3px rgba(15, 23, 42, 0.08);
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23525b6b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23454e5d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   /* Spacing & Layout */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
+  --space-5: 24px;
+  --space-6: 32px;
   --control-height: 40px;
   --topbar-height: 48px;
   --nav-bottom-height: 54px;
@@ -107,7 +115,7 @@
   --font-display: 'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif;
   --font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-icon: 'Material Symbols Outlined';
+  --font-icon: 'Material Symbols Rounded';
 
   /* Centralized Card Type Scale */
   --text-card-hero: 1.3rem;
@@ -122,7 +130,7 @@
 
   /* Primary & Accent: Burnished Champagne Gold on Midnight Ink */
   --color-primary: #d9ac67;
-  --color-primary-soft: #e6be7e;
+  --color-primary-hover: #e6be7e;
   --color-primary-tint: rgba(217, 172, 103, 0.15);
   --color-heading: #f2efe9;
 
@@ -134,13 +142,15 @@
   --color-hero-border: rgba(217, 172, 103, 0.24);
   --color-on-hero: #f2efe9;
 
-  /* Accent & Desaturated Coral Danger Tokens */
+  /* Accent, Focus Rings & Desaturated Coral Danger Tokens */
   --color-accent: #d9ac67;
   --color-accent-ink: #e8c78e;
   --color-accent-light: #f3d7a4;
   --color-accent-soft: rgba(217, 172, 103, 0.16);
   --color-accent-tint: rgba(217, 172, 103, 0.14);
   --color-accent-border: rgba(217, 172, 103, 0.36);
+  --color-focus-ring: #d9ac67;
+  --color-focus-ring-on-dark: #f3d7a4;
   --color-danger: #f07163;
   --color-danger-light: #fecaca;
   --color-danger-soft: rgba(240, 113, 99, 0.16);
@@ -159,19 +169,25 @@
   --color-border-strong: rgba(248, 247, 244, 0.3);
   --color-input-border-hover: rgba(248, 247, 244, 0.38);
 
-  /* Interactive Washes, Scrim & Map Pins */
+  /* Interactive Washes, Scrim & Map Tokens */
   --color-hover-wash: rgba(248, 247, 244, 0.07);
   --color-chip-idle: rgba(248, 247, 244, 0.05);
   --color-chip-hover: rgba(248, 247, 244, 0.1);
   --color-scrim: rgba(8, 12, 20, 0.68);
   --color-pin-fg: #121721;
   --color-pin-border: #121721;
+  --color-map-route: #8cbaf9;
+  --color-map-stay-leg: #d9ac67;
+  --color-map-pin-selected: #f2efe9;
+  --color-map-stay-selected: #e0f2fe;
+  --color-map-flight-border: #f2efe9;
+  --color-map-departure-border: #8cbaf9;
 
   /* Typography Hierarchy */
   --color-text-primary: rgba(248, 247, 244, 0.92);
   --color-text-secondary: #a9b4c6;
   --color-text-muted: #8896ac;
-  --color-text-on-primary: #121721;
+  --color-on-primary: #121721;
 
   /* 7 Dark-Tuned Semantic Item & Map Colors (1:1 Card Dot <-> Map Pin Sync) */
   --item-flight: #7aa7f7;

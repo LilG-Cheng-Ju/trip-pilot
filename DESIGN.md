@@ -12,11 +12,11 @@ All visual tokens live in [`apps/web/src/styles/tokens.css`](apps/web/src/styles
 
 ### Suite Spine (Shared Across Product Family)
 - **Canonical Semantic Tokens**: `--color-danger`, `--color-danger-light`, `--color-danger-soft`, `--color-danger-ink`, `--color-on-danger`, `--color-scrim`, `--radius-xs`..`--radius-pill`, `--space-1`..`--space-6`, `--control-height` (`40px`).
-- **Shared Typography & Single Icon Font Core**: `--font-sans` (`Inter` + CJK system fallback), `--font-mono` (`JetBrains Mono`), and `--font-icon` (`Material Symbols Outlined` via `.ms-icon` only).
+- **Shared Typography & Single Icon Font Core**: `--font-sans` (`Inter` + CJK system fallback), `--font-mono` (`JetBrains Mono`), and `--font-icon` (`Material Symbols Rounded` via `.ms-icon` only).
 - **Mandatory 3-Way Theme Switcher (`light | dark | system`)**:
-  - Pre-render initialization via `provideAppInitializer(() => inject(ThemeService).init())` in [`app.config.ts`](apps/web/src/app/app.config.ts) (`localStorage` key `tripilot.theme`, default `'system'`).
+  - Two-layer zero-FOUC bootstrap: synchronous `<script src="theme-init.js"></script>` in `<head>` sets `document.documentElement.dataset.theme` and `<meta name="theme-color">` before first paint, paired with `provideAppInitializer(() => inject(ThemeService).init())` in [`app.config.ts`](apps/web/src/app/app.config.ts) (`localStorage` key `tripilot.theme`, default `'system'`).
   - Live OS `(prefers-color-scheme: dark)` tracking when `'system'` is active.
-  - Synchronized `<meta name="theme-color">` (`#F8F7F4` Light / `#121721` Dark) and `document.documentElement.dataset['theme']`.
+  - Synchronized `<meta name="theme-color">` (`#162136` Light / `#121721` Dark) and `document.documentElement.dataset['theme']`.
   - Transient `html.theme-switching` class (two `requestAnimationFrame`s / `80ms` fallback) in `styles.scss` to suppress transition flashes without `!important`.
   - Accessible `aria-pressed` 3-segment control in both the topbar account menu (`App`) and Settings (`ProfilePageComponent`).
 - **Unified Suite Chrome & Concise Release Notes**: Consistent Account, Settings, AI-Connect (MCP Setup), and Release Notes (`AppModalComponent`) entry points; release notes grouped by outcome at 1–2 concise lines per bullet.
@@ -64,32 +64,34 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 
 | Token | Light Mode (`:root`) | Dark Mode (`:root[data-theme='dark']`) | Role |
 |---|---|---|---|
-| `--color-primary` | `#162136` | `#d9ac67` | Primary CTA fill, active focus ring & accent indicator |
-| `--color-primary-soft` | `#253552` | `#e6be7e` | Primary CTA hover fill |
+| `--color-primary` | `#162136` | `#d9ac67` | Primary CTA fill & active indicator |
+| `--color-primary-hover` | `#253552` | `#e6be7e` | Primary CTA hover fill |
 | `--color-primary-tint` | `#eef3fa` | `rgba(217, 172, 103, 0.15)` | Quiet active/selected well & focus halo |
 | `--color-heading` | `#162136` | `#f2efe9` | Neutral headings, titles, KPI values & active tab ink |
 | `--color-text-primary` | `#14181f` | `rgba(248, 247, 244, 0.92)` | Primary body & card copy |
-| `--color-text-secondary` | `#525b6b` | `#a9b4c6` | Secondary copy, labels, icons |
-| `--color-text-muted` | `#8b93a1` | `#8896ac` | Muted metadata & placeholders |
-| `--color-text-on-primary` | `#ffffff` | `#121721` | High-contrast ink on `--color-primary` fills |
+| `--color-text-secondary` | `#454e5d` | `#a9b4c6` | Secondary copy, labels, icons |
+| `--color-text-muted` | `#5e6673` | `#8896ac` | Muted metadata & placeholders |
+| `--color-on-primary` | `#ffffff` | `#121721` | High-contrast ink on `--color-primary` fills |
 | `--color-topbar-bg` | `rgba(20, 29, 46, 0.94)` | `rgba(14, 19, 29, 0.92)` | Matte translucent deep-navy top navigation bar |
 | `--color-topbar-text` | `#f8fafc` | `#f2efe9` | High-contrast text/icons on topbar |
 | `--color-topbar-border` | `rgba(200, 155, 91, 0.24)` | `rgba(217, 172, 103, 0.24)` | Champagne gold hairline under topbar |
 | `--color-hero-bg` | `#162136` | `#172235` | Always-dark cockpit-navy hero (Stats, Admin, Boarding Pass, Login Showcase) |
 | `--color-hero-border` | `#253552` | `rgba(217, 172, 103, 0.24)` | Cockpit hero hairline edge |
 | `--color-on-hero` | `#f8fafc` | `#f2efe9` | High-contrast foreground on cockpit hero surfaces |
-| `--color-accent` | `#c4924c` | `#d9ac67` | Burnished champagne gold for highlights, bars & focus rings |
+| `--color-accent` | `#c4924c` | `#d9ac67` | Burnished champagne gold for highlights & bars |
 | `--color-accent-ink` | `#8b652d` | `#e8c78e` | Contrast-safe gold text on surface/soft backgrounds |
 | `--color-accent-light` | `#f3d7a4` | `#f3d7a4` | Soft gold accent on dark cockpit surfaces |
 | `--color-accent-soft` | `#faf3e8` | `rgba(217, 172, 103, 0.16)` | Subtle warm gold surface fill |
 | `--color-accent-tint` | `rgba(196, 146, 76, 0.12)` | `rgba(217, 172, 103, 0.14)` | Translucent champagne gold tint |
 | `--color-accent-border` | `rgba(196, 146, 76, 0.34)` | `rgba(217, 172, 103, 0.36)` | Gold-tinted border for badges & banners |
+| `--color-focus-ring` | `#8b652d` | `#d9ac67` | Accessible `>= 3:1` keyboard focus ring on surface/canvas |
+| `--color-focus-ring-on-dark` | `#f3d7a4` | `#f3d7a4` | Accessible keyboard focus ring on dark topbar/hero surfaces |
 | `--color-danger` | `#c84b3b` | `#f07163` | Destructive actions, required asterisks, free-cancel warnings |
 | `--color-danger-light` | `#fecaca` | `#fecaca` | Light danger border/highlight |
 | `--color-danger-soft` | `#fdf2f0` | `rgba(240, 113, 99, 0.16)` | Danger banner/button soft background |
 | `--color-danger-ink` | `#8a2c20` | `#fca5a5` | High-contrast danger ink on `--color-danger-soft` |
 | `--color-on-danger` | `#ffffff` | `#121721` | High-contrast ink on solid `--color-danger` fills |
-| `--select-chevron` | Stroke `#525b6b` SVG | Stroke `#a9b4c6` SVG | Native `<select>` dropdown chevron icon |
+| `--select-chevron` | Stroke `#454e5d` SVG | Stroke `#a9b4c6` SVG | Native `<select>` dropdown chevron icon |
 
 > **Neutral vs. Primary Rule**: Never use `--color-primary` for neutral page headings, KPI numerals, or active card titles; always use `--color-heading` (because `--color-primary` flips from ink-navy in Light Mode to champagne gold in Dark Mode for primary CTAs). Always-dark cockpit surfaces use `--color-hero-bg` + `--color-on-hero` + `--color-hero-border` (and `--color-topbar-*` for the topbar) so they never invert into light cards.
 
@@ -104,6 +106,17 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--item-spot` | `#2e7d62` | `#4ec29a` | `--category-activity-ink`: `#22634d` / `#7ee0bc`<br>`--category-activity-tint`: `rgba(46, 125, 98, 0.11)` / `rgba(78, 194, 154, 0.16)` | `SPOT` / `ACTIVITY` |
 | `--category-shopping` | `#7c5cbf` | `#a98eda` | `--category-shopping-ink`: `#5f429c` / `#cbb8f0`<br>`--category-shopping-tint`: `rgba(124, 92, 191, 0.12)` / `rgba(169, 142, 218, 0.16)` | `SHOPPING` |
 | `--category-other` | `#8b93a1` | `#9aa6ba` | `--category-other-ink`: `#525b6b` / `#c1cad8` | `OTHER` |
+
+### Dedicated Map Tokens
+
+| Token | Light Mode (`:root`) | Dark Mode (`:root[data-theme='dark']`) | Role |
+|---|---|---|---|
+| `--color-map-route` | `#162136` | `#8cbaf9` | Primary itinerary route line |
+| `--color-map-stay-leg` | `#8b652d` | `#d9ac67` | Lodging / stay transfer leg |
+| `--color-map-pin-selected` | `#8b652d` | `#f2efe9` | Selected itinerary pin ring/accent |
+| `--color-map-stay-selected` | `#162136` | `#e0f2fe` | Selected stay marker accent |
+| `--color-map-flight-border` | `#c4924c` | `#f2efe9` | Flight marker border |
+| `--color-map-departure-border` | `#162136` | `#8cbaf9` | Departure marker border |
 
 ---
 
@@ -120,11 +133,11 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 - **Display / Editorial Serif (`--font-display`)**: `'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif`
 - **UI Sans (`--font-sans`)**: `'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
 - **Monospace (`--font-mono`)**: `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace`
-- **Icon Font (`--font-icon`)**: `'Material Symbols Outlined'`
+- **Icon Font (`--font-icon`)**: `'Material Symbols Rounded'`
 - **Card Type Scale**: `--text-card-hero: 1.3rem`, `--text-card-title: 0.98rem`, `--text-card-body: 0.84rem`, `--text-card-meta: 0.78rem`, `--text-badge: 0.71rem`
 - **Weight Discipline**: Cap weights at `600` (ban `700`/`800`); apply `.tabular-nums` to dates, times, distances, counts, and currency amounts.
 - **Radii**: `--radius-xs: 5px`, `--radius-sm: 7px`, `--radius-md: 12px`, `--radius-lg: 16px`, `--radius-pill: 9999px`
-- **Spacing & Shell Chrome**: `--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`, `--space-5: 20px`, `--space-6: 24px`, `--control-height: 40px`, `--topbar-height: 48px` (`54px` at `>= 768px`), `--nav-bottom-height: 54px` (`60px` at `>= 768px`).
+- **Spacing & Shell Chrome**: `--space-1: 4px`, `--space-2: 8px`, `--space-3: 12px`, `--space-4: 16px`, `--space-5: 24px`, `--space-6: 32px`, `--control-height: 40px`, `--topbar-height: 48px` (`54px` at `>= 768px`), `--nav-bottom-height: 54px` (`60px` at `>= 768px`).
 
 ---
 

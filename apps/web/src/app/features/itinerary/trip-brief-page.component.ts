@@ -177,11 +177,11 @@ import {
             @for (card of [1, 2, 3, 4]; track card) {
               <div class="skeleton-card">
                 <div class="skeleton-head">
-                  <span class="skeleton-bar w-head"></span>
-                  <span class="skeleton-bar w-count"></span>
+                  <span class="skeleton-line w-head"></span>
+                  <span class="skeleton-line w-count"></span>
                 </div>
-                <span class="skeleton-bar w-lg"></span>
-                <span class="skeleton-bar w-md"></span>
+                <span class="skeleton-line w-lg"></span>
+                <span class="skeleton-line w-md"></span>
               </div>
             }
           </div>
@@ -285,23 +285,17 @@ import {
       padding-bottom: 10px;
       border-bottom: 1px solid var(--color-border);
     }
-    .skeleton-bar {
-      display: block;
-      height: 12px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
-    }
-    .skeleton-bar.w-head {
+    .skeleton-line.w-head {
       width: 110px;
       height: 16px;
     }
-    .skeleton-bar.w-count {
+    .skeleton-line.w-count {
       width: 28px;
     }
-    .skeleton-bar.w-lg {
+    .skeleton-line.w-lg {
       width: 72%;
     }
-    .skeleton-bar.w-md {
+    .skeleton-line.w-md {
       width: 48%;
     }
     .brief-error {

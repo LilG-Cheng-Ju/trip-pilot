@@ -229,7 +229,7 @@ import {
       transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
     .artifact-switch-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring-on-dark);
       outline-offset: 2px;
     }
     @media (hover: hover) {

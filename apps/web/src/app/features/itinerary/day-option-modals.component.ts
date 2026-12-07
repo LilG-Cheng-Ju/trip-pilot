@@ -148,7 +148,7 @@ import { ItineraryStore } from '../../state/itinerary.store';
       border: none;
       border-radius: var(--radius-sm);
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       font: inherit;
       font-size: 0.8125rem;
       font-weight: 600;

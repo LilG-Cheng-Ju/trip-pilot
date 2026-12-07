@@ -137,7 +137,7 @@ export interface CreateChecklistItemEvent {
     }
 
     .toggle-chip:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: -2px;
     }
 
@@ -170,7 +170,7 @@ export interface CreateChecklistItemEvent {
     }
 
     .quick-input:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 1px;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);

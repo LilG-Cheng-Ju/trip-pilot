@@ -144,7 +144,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       outline-offset: 1px;
     }
     .card:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .standard-card {

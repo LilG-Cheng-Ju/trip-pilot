@@ -152,6 +152,9 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       color: var(--color-on-hero);
       opacity: 1;
     }
+    .icon-btn--dark:focus-visible:not(:disabled) {
+      outline-color: var(--color-focus-ring-on-dark);
+    }
     .action-menu {
       min-width: 158px;
       max-width: calc(100vw - 24px);
@@ -183,7 +186,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       cursor: pointer;
     }
     .action-menu-item:focus-visible:not(:disabled) {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: -2px;
       background: var(--color-hover-wash);
     }

@@ -40,28 +40,28 @@
       <div class="logbook-ledger" aria-hidden="true">
         <div class="logbook-hero skeleton-hero">
           <div class="hero-top">
-            <span class="skeleton-bar hero-tone w-sm"></span>
-            <span class="skeleton-bar hero-tone w-xs"></span>
+            <span class="skeleton-line hero-tone w-sm"></span>
+            <span class="skeleton-line hero-tone w-xs"></span>
           </div>
-          <span class="skeleton-bar hero-tone w-lg h-hero"></span>
-          <div class="skeleton-map hero-tone"></div>
+          <span class="skeleton-line hero-tone w-lg h-hero"></span>
+          <div class="skeleton-block skeleton-map hero-tone"></div>
           <div class="mode-split">
             <div class="mode-col">
-              <span class="skeleton-bar hero-tone w-xs"></span>
-              <span class="skeleton-bar hero-tone w-md"></span>
+              <span class="skeleton-line hero-tone w-xs"></span>
+              <span class="skeleton-line hero-tone w-md"></span>
             </div>
             <div class="mode-col">
-              <span class="skeleton-bar hero-tone w-xs"></span>
-              <span class="skeleton-bar hero-tone w-md"></span>
+              <span class="skeleton-line hero-tone w-xs"></span>
+              <span class="skeleton-line hero-tone w-md"></span>
             </div>
           </div>
         </div>
         <div class="logbook-metrics">
           @for (slot of [1, 2, 3, 4]; track slot) {
             <div class="logbook-metric-row">
-              <span class="skeleton-bar w-xs"></span>
-              <span class="skeleton-bar w-md h-kpi"></span>
-              <span class="skeleton-bar w-sm"></span>
+              <span class="skeleton-line w-xs"></span>
+              <span class="skeleton-line w-md h-kpi"></span>
+              <span class="skeleton-line w-sm"></span>
             </div>
           }
         </div>
@@ -70,29 +70,29 @@
       <div class="insights-grid" aria-hidden="true">
         <section class="panel">
           <div class="panel-head">
-            <span class="skeleton-bar w-sm h-head"></span>
-            <span class="skeleton-bar w-xs"></span>
+            <span class="skeleton-line w-sm h-head"></span>
+            <span class="skeleton-line w-xs"></span>
           </div>
-          <span class="skeleton-bar w-full h-bar"></span>
+          <span class="skeleton-line w-full h-bar"></span>
           <div class="skeleton-list">
             @for (row of [1, 2, 3]; track row) {
               <div class="skeleton-list-row">
-                <span class="skeleton-bar w-sm"></span>
-                <span class="skeleton-bar w-xs"></span>
+                <span class="skeleton-line w-sm"></span>
+                <span class="skeleton-line w-xs"></span>
               </div>
             }
           </div>
         </section>
         <section class="panel">
           <div class="panel-head">
-            <span class="skeleton-bar w-sm h-head"></span>
-            <span class="skeleton-bar w-xs"></span>
+            <span class="skeleton-line w-sm h-head"></span>
+            <span class="skeleton-line w-xs"></span>
           </div>
           <div class="skeleton-list">
             @for (row of [1, 2, 3]; track row) {
               <div class="skeleton-list-row">
-                <span class="skeleton-bar w-md"></span>
-                <span class="skeleton-bar w-xs"></span>
+                <span class="skeleton-line w-md"></span>
+                <span class="skeleton-line w-xs"></span>
               </div>
             }
           </div>

@@ -245,6 +245,9 @@ import { ItemExpenseSummary } from '../../state/expense.store';
       color: var(--color-on-hero);
       opacity: 1;
     }
+    .icon-btn--dark:focus-visible:not(:disabled) {
+      outline-color: var(--color-focus-ring-on-dark);
+    }
   `,
 })
 export class ItineraryCardFooterComponent {

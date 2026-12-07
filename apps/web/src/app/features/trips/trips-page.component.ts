@@ -90,17 +90,17 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
             @for (slot of skeletonCards; track slot) {
               <div class="trip-card skeleton-card">
                 <div class="card-top">
-                  <span class="skeleton-bar w-meta"></span>
-                  <span class="skeleton-bar w-badge"></span>
+                  <span class="skeleton-line w-meta"></span>
+                  <span class="skeleton-block w-badge"></span>
                 </div>
                 <div class="skeleton-body">
-                  <span class="skeleton-bar w-title"></span>
-                  <span class="skeleton-bar w-dest"></span>
-                  <span class="skeleton-bar w-date"></span>
+                  <span class="skeleton-line w-title"></span>
+                  <span class="skeleton-line w-dest"></span>
+                  <span class="skeleton-line w-date"></span>
                 </div>
                 <div class="card-actions skeleton-actions">
-                  <span class="skeleton-bar w-act"></span>
-                  <span class="skeleton-bar w-act"></span>
+                  <span class="skeleton-block w-act"></span>
+                  <span class="skeleton-block w-act"></span>
                 </div>
               </div>
             }
@@ -294,7 +294,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       box-shadow: var(--shadow-thumb);
     }
     .tab-pill:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .offline-notice {
@@ -310,17 +310,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       font-size: 0.78rem;
       font-weight: 600;
     }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
     .skeleton-card {
       pointer-events: none;
       cursor: default;
@@ -334,53 +323,26 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     .skeleton-actions {
       gap: 12px;
     }
-    .skeleton-bar {
-      display: block;
-      height: 12px;
-      border-radius: var(--radius-xs);
-      background: linear-gradient(
-        90deg,
-        var(--color-surface-alt) 25%,
-        var(--color-surface-muted) 50%,
-        var(--color-surface-alt) 75%
-      );
-      background-size: 200% 100%;
-      animation: trips-skeleton-shimmer 1.4s ease-in-out infinite;
-    }
-    .skeleton-bar.w-meta {
+    .skeleton-line.w-meta {
       width: 42%;
     }
-    .skeleton-bar.w-badge {
+    .skeleton-block.w-badge {
       width: 22%;
       height: 18px;
     }
-    .skeleton-bar.w-title {
+    .skeleton-line.w-title {
       width: 72%;
       height: 20px;
     }
-    .skeleton-bar.w-dest {
+    .skeleton-line.w-dest {
       width: 55%;
     }
-    .skeleton-bar.w-date {
+    .skeleton-line.w-date {
       width: 48%;
     }
-    .skeleton-bar.w-act {
+    .skeleton-block.w-act {
       width: 64px;
       height: 20px;
-    }
-    @keyframes trips-skeleton-shimmer {
-      0% {
-        background-position: 200% 0;
-      }
-      100% {
-        background-position: -200% 0;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .skeleton-bar {
-        animation: none;
-        background: var(--color-surface-muted);
-      }
     }
     .onboarding-card {
       max-width: 620px;
@@ -429,7 +391,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       border-color: var(--color-border-strong);
     }
     .trip-card:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .card-top {

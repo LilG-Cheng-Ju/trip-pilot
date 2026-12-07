@@ -33,6 +33,7 @@ function createFakeMaplibreLoader() {
   const state = {
     lastMap: null as MockMapInstance | null,
     mapOptions: [] as Array<{ style: string }>,
+    markerElements: [] as HTMLButtonElement[],
   };
 
   class MockMap implements MockMapInstance {
@@ -82,6 +83,11 @@ function createFakeMaplibreLoader() {
   }
 
   class MockMarker {
+    constructor(opts?: { element?: HTMLButtonElement }) {
+      if (opts?.element) {
+        state.markerElements.push(opts.element);
+      }
+    }
     setLngLat(): this {
       return this;
     }
@@ -424,5 +430,78 @@ describe('ItineraryMapComponent', () => {
     expect(map.jumpTo).not.toHaveBeenCalled();
     expect(map.fitBounds).not.toHaveBeenCalled();
     expect(map.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('uses distinct dark-mode route and stay-leg colors and semantic map tokens for pins and borders', async () => {
+    const fake = createFakeMaplibreLoader();
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ItineraryMapComponent],
+      providers: [{ provide: MAPLIBRE_LOADER, useValue: fake.loader }],
+    }).compileComponents();
+    TestBed.inject(I18nService).setLocale('en');
+
+    const theme = TestBed.inject(ThemeService);
+    theme.setPreference('dark');
+
+    const fixture = TestBed.createComponent(ItineraryMapComponent);
+    fixture.componentRef.setInput('pins', [
+      { id: 'flight-1', order: 1, title: 'NRT', lat: 35.772, lng: 140.3929, type: 'FLIGHT' },
+      { id: 'spot-1', order: 2, title: 'Senso-ji', lat: 35.7148, lng: 139.7967, type: 'SPOT' },
+    ]);
+    fixture.componentRef.setInput('departureStayPin', {
+      id: 'dep-stay',
+      title: 'Morning Hotel',
+      lat: 35.6812,
+      lng: 139.7671,
+    });
+    fixture.componentRef.setInput('stayPin', {
+      id: 'stay-1',
+      title: 'Evening Hotel',
+      lat: 35.6909,
+      lng: 139.7003,
+    });
+    fixture.componentRef.setInput('selectedPinId', 'stay-1');
+    fixture.componentRef.setInput('schematicRoutes', ROUTES_WITH_STAY_LEGS);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await (fixture.componentInstance as unknown as { mapInitPromise: Promise<void> | null })
+      .mapInitPromise;
+
+    const map = fake.state.lastMap!;
+    map.trigger('load');
+
+    const routeLayerCall = map.addLayer.mock.calls.find(
+      (call) => (call[0] as { id: string }).id === 'day-route-layer',
+    )?.[0] as { paint: Record<string, unknown> };
+    const stayLegLayerCall = map.addLayer.mock.calls.find(
+      (call) => (call[0] as { id: string }).id === 'stay-leg-layer',
+    )?.[0] as { paint: Record<string, unknown> };
+
+    expect(routeLayerCall.paint['line-color']).toBe('#8cbaf9');
+    expect(routeLayerCall.paint['line-opacity']).toBe(0.85);
+    expect(stayLegLayerCall.paint['line-color']).toBe('#d9ac67');
+    expect(stayLegLayerCall.paint['line-opacity']).toBe(0.9);
+    expect(routeLayerCall.paint['line-color']).not.toBe(stayLegLayerCall.paint['line-color']);
+
+    const findMarker = (title: string) =>
+      fake.state.markerElements.find((el) => el.title === title)!;
+
+    const depStayEl = findMarker('Morning Hotel');
+    const stayEl = findMarker('Evening Hotel');
+    const flightEl = findMarker('NRT');
+    const spotEl = findMarker('Senso-ji');
+
+    expect(depStayEl.style.border).toContain('var(--color-map-departure-border)');
+    expect(stayEl.style.boxShadow).toContain('var(--color-map-stay-selected)');
+    expect(flightEl.style.border).toContain('var(--color-map-flight-border)');
+    expect(spotEl.style.boxShadow).toBe('var(--shadow-thumb)');
+
+    fixture.componentRef.setInput('selectedPinId', 'spot-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(spotEl.style.boxShadow).toContain('var(--color-map-pin-selected)');
+    expect(stayEl.style.boxShadow).toBe('var(--shadow-thumb)');
   });
 });

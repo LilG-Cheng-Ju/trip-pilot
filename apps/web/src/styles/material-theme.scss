@@ -19,15 +19,15 @@ html {
 // Align M3 system tokens with Tripilot's design tokens so Material controls share the exact surface and ink language.
 :root {
   --mat-sys-primary: var(--color-primary);
-  --mat-sys-on-primary: var(--color-text-on-primary);
+  --mat-sys-on-primary: var(--color-on-primary);
   --mat-sys-primary-container: var(--color-primary-tint);
   --mat-sys-on-primary-container: var(--color-heading);
-  --mat-sys-secondary: var(--color-primary-soft);
-  --mat-sys-on-secondary: var(--color-text-on-primary);
+  --mat-sys-secondary: var(--color-primary-hover);
+  --mat-sys-on-secondary: var(--color-on-primary);
   --mat-sys-secondary-container: var(--color-primary-tint);
   --mat-sys-on-secondary-container: var(--color-heading);
   --mat-sys-tertiary: var(--color-accent);
-  --mat-sys-on-tertiary: var(--color-text-on-primary);
+  --mat-sys-on-tertiary: var(--color-on-primary);
   --mat-sys-tertiary-container: var(--color-accent-soft);
   --mat-sys-on-tertiary-container: var(--color-accent-ink);
 
@@ -89,7 +89,7 @@ html {
     calendar-date-hover-state-background-color: var(--color-hover-wash),
     calendar-date-focus-state-background-color: var(--color-hover-wash),
     calendar-date-selected-state-background-color: var(--color-primary),
-    calendar-date-selected-state-text-color: var(--color-text-on-primary),
+    calendar-date-selected-state-text-color: var(--color-on-primary),
     calendar-date-today-outline-color: var(--color-primary),
     calendar-date-in-range-state-background-color: var(--color-primary-tint),
     calendar-date-preview-state-outline-color: var(--color-primary),

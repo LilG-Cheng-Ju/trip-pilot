@@ -265,7 +265,7 @@ import { AppModalComponent } from '../../shared/modal.component';
       justify-content: center;
     }
     .icon-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     @media (min-width: 640px) {

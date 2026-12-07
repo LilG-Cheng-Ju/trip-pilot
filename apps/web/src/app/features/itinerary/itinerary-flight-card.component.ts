@@ -95,7 +95,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       outline-offset: 1px;
     }
     .card:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .flight-card {
@@ -147,6 +147,10 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .icon-btn--dark.accent-dark:focus-visible:not(:disabled) {
       background: var(--color-accent-tint);
       color: var(--color-accent-light);
+    }
+    .icon-btn--dark:focus-visible:not(:disabled),
+    .icon-btn--dark.accent-dark:focus-visible:not(:disabled) {
+      outline-color: var(--color-focus-ring-on-dark);
     }
     .flight-route {
       display: grid;

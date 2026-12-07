@@ -184,12 +184,12 @@ const STAY_LEG_LAYER_ID = 'stay-leg-layer';
     }
     .route-mode-btn:focus-visible,
     .map-attrib-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .route-mode-btn.active {
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
     }
     .map-empty {
       position: absolute;
@@ -572,14 +572,14 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       el.style.width = isSelected ? '38px' : '34px';
       el.style.height = isSelected ? '38px' : '34px';
       el.style.boxShadow = isSelected
-        ? '0 0 0 3px var(--color-primary), var(--shadow-float)'
+        ? '0 0 0 3px var(--color-map-stay-selected), var(--shadow-float)'
         : 'var(--shadow-thumb)';
       el.style.zIndex = isSelected ? '5' : '2';
       return;
     }
 
     el.style.boxShadow = isSelected
-      ? '0 0 0 3px var(--color-accent), var(--shadow-float)'
+      ? '0 0 0 3px var(--color-map-pin-selected), var(--shadow-float)'
       : 'var(--shadow-thumb)';
     el.style.zIndex = isSelected ? '5' : '1';
 
@@ -686,15 +686,21 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       },
     };
 
+    const isDark = untracked(() => this.theme.resolvedTheme()) === 'dark';
+
     const existingSource = this.map.getSource(ROUTE_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
-    const routeColor = this.resolveCssToken('--color-primary', '#162136');
+    const routeColor = this.resolveCssToken(
+      '--color-map-route',
+      isDark ? '#8cbaf9' : '#162136',
+    );
     if (existingSource) {
       existingSource.setData(routeGeoJson);
       if (this.map.getLayer(ROUTE_LAYER_ID)) {
         this.map.setPaintProperty(ROUTE_LAYER_ID, 'line-color', routeColor);
         this.map.setPaintProperty(ROUTE_LAYER_ID, 'line-width', lineWidth);
+        this.map.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', 0.85);
       }
     } else {
       this.map.addSource(ROUTE_SOURCE_ID, {
@@ -709,7 +715,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
         paint: {
           'line-color': routeColor,
           'line-width': lineWidth,
-          'line-opacity': 0.78,
+          'line-opacity': 0.85,
         },
       });
     }
@@ -727,12 +733,16 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
     const existingStaySource = this.map.getSource(STAY_LEG_SOURCE_ID) as
       | maplibregl.GeoJSONSource
       | undefined;
-    const stayColor = this.resolveCssToken('--color-accent', '#c4924c');
+    const stayColor = this.resolveCssToken(
+      '--color-map-stay-leg',
+      isDark ? '#d9ac67' : '#8b652d',
+    );
     if (existingStaySource) {
       existingStaySource.setData(stayLegsGeoJson);
       if (this.map.getLayer(STAY_LEG_LAYER_ID)) {
         this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-color', stayColor);
         this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-width', stayWidth);
+        this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-opacity', 0.9);
         this.map.setPaintProperty(STAY_LEG_LAYER_ID, 'line-dasharray', stayDash);
       }
     } else {
@@ -748,7 +758,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
         paint: {
           'line-color': stayColor,
           'line-width': stayWidth,
-          'line-opacity': 0.85,
+          'line-opacity': 0.9,
           'line-dasharray': stayDash,
         },
       });
@@ -780,7 +790,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       stayEl.style.placeItems = 'center';
       stayEl.style.borderRadius = '9999px';
       stayEl.style.border = isDepartureOnly
-        ? '2.5px solid var(--color-primary)'
+        ? '2.5px solid var(--color-map-departure-border)'
         : '2.5px solid var(--color-pin-border)';
       stayEl.style.background = isDepartureOnly
         ? 'var(--color-surface-muted)'
@@ -823,7 +833,7 @@ export class ItineraryMapComponent implements AfterViewInit, OnDestroy {
       el.style.gap = '2px';
       el.style.border =
         pinType === 'FLIGHT'
-          ? '2px solid var(--color-accent)'
+          ? '2px solid var(--color-map-flight-border)'
           : '2px solid var(--color-pin-border)';
       el.style.background = this.pinColorForType(pinType);
       el.style.color = 'var(--color-pin-fg)';

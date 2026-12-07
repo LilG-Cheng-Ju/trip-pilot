@@ -145,7 +145,7 @@ select option {
 }
 
 :root .maplibregl-ctrl.maplibregl-ctrl-group button:focus:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
 }
 
 :root[data-theme='dark'] .maplibregl-ctrl.maplibregl-ctrl-group .maplibregl-ctrl-icon {

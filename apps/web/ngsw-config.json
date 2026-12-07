@@ -13,7 +13,8 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
-          "!/runtime-config.js"
+          "!/runtime-config.js",
+          "!/theme-init.js"
         ]
       }
     },
@@ -34,6 +35,18 @@
       "name": "runtime-config",
       "urls": [
         "/runtime-config.js"
+      ],
+      "cacheConfig": {
+        "maxSize": 1,
+        "maxAge": "30d",
+        "timeout": "2s",
+        "strategy": "freshness"
+      }
+    },
+    {
+      "name": "theme-init",
+      "urls": [
+        "/theme-init.js"
       ],
       "cacheConfig": {
         "maxSize": 1,

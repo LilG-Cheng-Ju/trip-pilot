@@ -115,10 +115,10 @@ export interface GenerateInvitesEvent {
           @for (slot of [1, 2, 3]; track slot) {
             <div class="skeleton-row" aria-hidden="true">
               <div class="skeleton-lines">
-                <span class="skeleton-bar w-md"></span>
-                <span class="skeleton-bar w-sm"></span>
+                <span class="skeleton-line w-md"></span>
+                <span class="skeleton-line w-sm"></span>
               </div>
-              <span class="skeleton-bar w-act"></span>
+              <span class="skeleton-block w-act"></span>
             </div>
           }
         </div>
@@ -305,22 +305,15 @@ export interface GenerateInvitesEvent {
       gap: 6px;
     }
 
-    .skeleton-bar {
-      display: block;
-      height: 12px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
-    }
-
-    .skeleton-bar.w-md {
+    .skeleton-line.w-md {
       width: 44%;
     }
 
-    .skeleton-bar.w-sm {
+    .skeleton-line.w-sm {
       width: 28%;
     }
 
-    .skeleton-bar.w-act {
+    .skeleton-block.w-act {
       width: 96px;
       height: 28px;
       flex-shrink: 0;

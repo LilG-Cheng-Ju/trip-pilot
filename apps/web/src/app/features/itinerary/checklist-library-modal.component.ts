@@ -502,7 +502,7 @@ const MAX_LIST_ENTRIES = 100;
       top: 2px;
       width: 5px;
       height: 9px;
-      border: solid var(--color-text-on-primary);
+      border: solid var(--color-on-primary);
       border-width: 0 2px 2px 0;
       transform: rotate(45deg);
     }
@@ -514,7 +514,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .option-select input:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
 
@@ -594,7 +594,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .inline-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
 
@@ -668,7 +668,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .type-chip:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: -2px;
     }
 
@@ -698,7 +698,7 @@ const MAX_LIST_ENTRIES = 100;
     }
 
     .editor-entry-input:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 1px;
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);

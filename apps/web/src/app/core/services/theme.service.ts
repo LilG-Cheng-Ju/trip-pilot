@@ -12,7 +12,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'tripilot.theme';
-export const LIGHT_THEME_COLOR = '#F8F7F4';
+export const LIGHT_THEME_COLOR = '#162136';
 export const DARK_THEME_COLOR = '#121721';
 
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)';

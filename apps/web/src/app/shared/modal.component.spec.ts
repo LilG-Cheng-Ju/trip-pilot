@@ -1,3 +1,4 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -64,7 +65,7 @@ describe('AppModalComponent', () => {
     expect(panel.hasAttribute('cdktrapfocus')).toBe(true);
   });
 
-  it('closes on Escape unless closeOnEscape is false or a CDK overlay pane is open', async () => {
+  it('closes on Escape unless closeOnEscape is false or a CDK overlay is open', async () => {
     const fixture = TestBed.createComponent(AppModalComponent);
     fixture.componentRef.setInput('open', true);
     fixture.componentRef.setInput('title', 'Confirm');
@@ -76,14 +77,14 @@ describe('AppModalComponent', () => {
       closedCount += 1;
     });
 
-    const overlayPane = document.createElement('div');
-    overlayPane.className = 'cdk-overlay-pane';
-    document.body.appendChild(overlayPane);
+    const overlayContainer = TestBed.inject(OverlayContainer);
+    const activeOverlayChild = document.createElement('div');
+    overlayContainer.getContainerElement().appendChild(activeOverlayChild);
     try {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       expect(closedCount).toBe(0);
     } finally {
-      overlayPane.remove();
+      activeOverlayChild.remove();
     }
 
     fixture.componentRef.setInput('closeOnEscape', false);
@@ -186,5 +187,70 @@ describe('AppModalComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.open()).toBe(false);
     expect(host.querySelector('.modal-backdrop')).toBeNull();
+  });
+
+  it('ignores Escape while IME composition is active (isComposing or legacy keyCode 229)', async () => {
+    const fixture = TestBed.createComponent(AppModalComponent);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('title', 'Confirm');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    let closedCount = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closedCount += 1;
+    });
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }));
+    expect(closedCount).toBe(0);
+
+    const legacyImeEvent = new KeyboardEvent('keydown', { key: 'Escape' });
+    Object.defineProperty(legacyImeEvent, 'keyCode', { value: 229 });
+    document.dispatchEvent(legacyImeEvent);
+    expect(closedCount).toBe(0);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closedCount).toBe(1);
+  });
+
+  it('orders stacked modals by z-index and closes only the top-most modal per Escape press', async () => {
+    const bottomFixture = TestBed.createComponent(ModalHostComponent);
+    bottomFixture.componentInstance.title.set('Bottom Modal');
+    bottomFixture.componentInstance.open.set(true);
+    bottomFixture.detectChanges();
+    await bottomFixture.whenStable();
+
+    const topFixture = TestBed.createComponent(ModalHostComponent);
+    topFixture.componentInstance.title.set('Top Modal');
+    topFixture.componentInstance.open.set(true);
+    topFixture.detectChanges();
+    await topFixture.whenStable();
+
+    const bottomBackdrop = (bottomFixture.nativeElement as HTMLElement).querySelector(
+      '.modal-backdrop',
+    ) as HTMLElement;
+    const topBackdrop = (topFixture.nativeElement as HTMLElement).querySelector(
+      '.modal-backdrop',
+    ) as HTMLElement;
+
+    expect(bottomBackdrop.style.zIndex).toBe('900');
+    expect(topBackdrop.style.zIndex).toBe('902');
+
+    // First Escape closes only the top-most modal.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    topFixture.detectChanges();
+    bottomFixture.detectChanges();
+    await topFixture.whenStable();
+    await bottomFixture.whenStable();
+
+    expect(topFixture.componentInstance.open()).toBe(false);
+    expect(bottomFixture.componentInstance.open()).toBe(true);
+
+    // Second Escape now closes the bottom modal.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    bottomFixture.detectChanges();
+    await bottomFixture.whenStable();
+
+    expect(bottomFixture.componentInstance.open()).toBe(false);
   });
 });

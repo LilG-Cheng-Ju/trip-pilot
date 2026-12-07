@@ -415,7 +415,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
     .cat-chip.active {
       background: var(--color-primary);
       border-color: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
     }
     .extra-row {
       display: grid;
@@ -435,7 +435,7 @@ import { TripMembersModalComponent } from './trip-members-modal.component';
     }
     .fx-btn:focus-visible,
     .cat-chip:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     @media (min-width: 640px) {

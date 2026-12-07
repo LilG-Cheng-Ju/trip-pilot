@@ -58,12 +58,12 @@ export interface AdminUserRoleChangeEvent {
           <span class="sr-only">{{ 'common.loading' | t }}</span>
           @for (slot of [1, 2, 3]; track slot) {
             <div class="skeleton-row" aria-hidden="true">
-              <span class="skeleton-avatar"></span>
+              <span class="skeleton-block skeleton-avatar"></span>
               <div class="skeleton-lines">
-                <span class="skeleton-bar w-md"></span>
-                <span class="skeleton-bar w-sm"></span>
+                <span class="skeleton-line w-md"></span>
+                <span class="skeleton-line w-sm"></span>
               </div>
-              <span class="skeleton-bar w-act"></span>
+              <span class="skeleton-block w-act"></span>
             </div>
           }
         </div>
@@ -248,7 +248,6 @@ export interface AdminUserRoleChangeEvent {
       height: 32px;
       border-radius: 50%;
       flex-shrink: 0;
-      background: var(--color-surface-muted);
     }
 
     .skeleton-lines {
@@ -258,22 +257,15 @@ export interface AdminUserRoleChangeEvent {
       gap: 6px;
     }
 
-    .skeleton-bar {
-      display: block;
-      height: 12px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
-    }
-
-    .skeleton-bar.w-md {
+    .skeleton-line.w-md {
       width: 48%;
     }
 
-    .skeleton-bar.w-sm {
+    .skeleton-line.w-sm {
       width: 32%;
     }
 
-    .skeleton-bar.w-act {
+    .skeleton-block.w-act {
       width: 84px;
       height: 28px;
       flex-shrink: 0;

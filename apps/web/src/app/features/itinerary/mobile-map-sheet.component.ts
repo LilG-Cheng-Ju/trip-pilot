@@ -344,7 +344,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
     .mini-btn.primary {
       border-color: var(--color-primary);
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       font-weight: 600;
     }
     .mini-btn.accent {

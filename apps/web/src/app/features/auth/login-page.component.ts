@@ -382,7 +382,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       cursor: pointer;
     }
     .mode-tab:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .mode-tab.active {
@@ -430,7 +430,7 @@ import { LoginArtifactShowcaseComponent } from './login-artifact-showcase.compon
       border: none;
       border-radius: var(--radius-sm);
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       font: inherit;
       font-size: 0.9rem;
       font-weight: 600;

@@ -35,7 +35,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--color-primary);
-  color: var(--color-text-on-primary);
+  color: var(--color-on-primary);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -46,7 +46,7 @@
 
 @media (hover: hover) {
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-soft);
+    background: var(--color-primary-hover);
   }
 }
 
@@ -187,7 +187,7 @@
 }
 
 .icon-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
 
@@ -517,7 +517,7 @@
 .day-chip.active {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--color-text-on-primary);
+  color: var(--color-on-primary);
 }
 
 .day-num {
@@ -541,7 +541,7 @@
 }
 
 :root[data-theme='dark'] .day-chip.active .day-date {
-  color: var(--color-text-on-primary);
+  color: var(--color-on-primary);
   opacity: 0.85;
 }
 
@@ -734,7 +734,7 @@
 .error-dismiss:focus-visible,
 .map-defer-close:focus-visible,
 .add-type-option:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 

@@ -99,7 +99,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       }
     }
     .back-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .title-block {
@@ -156,7 +156,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
       }
     }
     .ws-tab:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .ws-tab.active {

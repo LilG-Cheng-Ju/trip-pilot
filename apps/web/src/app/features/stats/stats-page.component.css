@@ -64,7 +64,7 @@
   box-shadow: var(--shadow-thumb);
 }
 .seg-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .dashboard-body {
@@ -480,7 +480,7 @@
   background: var(--color-surface-alt);
 }
 .trip-row:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 .trip-row-title {
@@ -538,71 +538,40 @@
   color: var(--color-text-muted);
   font-size: 0.84rem;
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-.skeleton-bar {
-  display: block;
-  height: 12px;
-  border-radius: var(--radius-xs);
-  background: linear-gradient(
-    90deg,
-    var(--color-surface-alt) 25%,
-    var(--color-surface-muted) 50%,
-    var(--color-surface-alt) 75%
-  );
-  background-size: 200% 100%;
-  animation: stats-skeleton-shimmer 1.4s ease-in-out infinite;
-}
-.skeleton-bar.hero-tone,
-.skeleton-map.hero-tone {
-  background: linear-gradient(
-    90deg,
-    rgba(248, 247, 244, 0.08) 25%,
-    rgba(248, 247, 244, 0.14) 50%,
-    rgba(248, 247, 244, 0.08) 75%
-  );
-  background-size: 200% 100%;
-  animation: stats-skeleton-shimmer 1.4s ease-in-out infinite;
+.skeleton-line.hero-tone,
+.skeleton-block.hero-tone {
+  background: rgba(248, 247, 244, 0.14);
 }
 .skeleton-map {
   grid-area: map;
   height: 108px;
   border-radius: var(--radius-sm);
 }
-.skeleton-bar.w-xs {
+.skeleton-line.w-xs {
   width: 32%;
 }
-.skeleton-bar.w-sm {
+.skeleton-line.w-sm {
   width: 48%;
 }
-.skeleton-bar.w-md {
+.skeleton-line.w-md {
   width: 66%;
 }
-.skeleton-bar.w-lg {
+.skeleton-line.w-lg {
   width: 78%;
 }
-.skeleton-bar.w-full {
+.skeleton-line.w-full {
   width: 100%;
 }
-.skeleton-bar.h-hero {
+.skeleton-line.h-hero {
   height: 30px;
 }
-.skeleton-bar.h-kpi {
+.skeleton-line.h-kpi {
   height: 24px;
 }
-.skeleton-bar.h-head {
+.skeleton-line.h-head {
   height: 18px;
 }
-.skeleton-bar.h-bar {
+.skeleton-line.h-bar {
   height: 9px;
   margin-bottom: var(--space-4);
 }
@@ -616,27 +585,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-@keyframes stats-skeleton-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-bar,
-  .skeleton-map {
-    animation: none;
-  }
-  .skeleton-bar {
-    background: var(--color-surface-muted);
-  }
-  .skeleton-bar.hero-tone,
-  .skeleton-map.hero-tone {
-    background: rgba(248, 247, 244, 0.1);
-  }
 }
 
 @media (min-width: 640px) {

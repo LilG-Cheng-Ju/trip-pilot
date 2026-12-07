@@ -104,14 +104,14 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
             @for (col of [1, 2]; track col) {
               <div class="ledger-col" [class.packing-col]="col === 2">
                 <div class="section-head">
-                  <span class="skeleton-bar w-head"></span>
-                  <span class="skeleton-bar w-count"></span>
+                  <span class="skeleton-line w-head"></span>
+                  <span class="skeleton-line w-count"></span>
                 </div>
                 <div class="skeleton-rows">
                   @for (row of [1, 2, 3]; track row) {
                     <div class="skeleton-row">
-                      <span class="skeleton-box"></span>
-                      <span class="skeleton-bar w-row"></span>
+                      <span class="skeleton-block skeleton-box"></span>
+                      <span class="skeleton-line w-row"></span>
                     </div>
                   }
                 </div>
@@ -311,7 +311,7 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
     }
 
     .hero-btn:focus-visible {
-      outline: 2px solid var(--color-accent-light);
+      outline: 2px solid var(--color-focus-ring-on-dark);
       outline-offset: 2px;
     }
 
@@ -406,7 +406,7 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
     }
 
     .text-link:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
 
@@ -522,28 +522,19 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
     .skeleton-box {
       width: 20px;
       height: 20px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
       flex-shrink: 0;
     }
 
-    .skeleton-bar {
-      display: block;
-      height: 12px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
-    }
-
-    .skeleton-bar.w-head {
+    .skeleton-line.w-head {
       width: 88px;
       height: 16px;
     }
 
-    .skeleton-bar.w-count {
+    .skeleton-line.w-count {
       width: 34px;
     }
 
-    .skeleton-bar.w-row {
+    .skeleton-line.w-row {
       width: 65%;
     }
 

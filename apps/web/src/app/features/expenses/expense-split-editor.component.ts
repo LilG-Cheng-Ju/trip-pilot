@@ -318,7 +318,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
     }
     .member-chip.active {
       background: var(--color-primary);
-      color: var(--color-text-on-primary);
+      color: var(--color-on-primary);
       font-weight: 600;
     }
     .member-chip.active .dot {
@@ -463,7 +463,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
     .lock-btn:focus-visible,
     .quick-fill-btn:focus-visible,
     .update-total-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
   `,

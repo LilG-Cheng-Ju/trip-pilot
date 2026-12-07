@@ -2,6 +2,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DOCUMENT,
   inject,
   input,
@@ -13,6 +14,8 @@ import {
 } from '@angular/core';
 
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { isImeComposing } from '../core/utils/form-events.utils';
+import { ModalStackService } from './modal-stack.service';
 
 let nextModalTitleId = 0;
 
@@ -22,12 +25,13 @@ let nextModalTitleId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkTrapFocus, TranslatePipe],
   host: {
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   template: `
     @if (open()) {
       <div
         class="modal-backdrop"
+        [style.z-index]="modalZIndex()"
         role="dialog"
         aria-modal="true"
         [attr.aria-labelledby]="titleId"
@@ -76,7 +80,6 @@ let nextModalTitleId = 0;
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 900;
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -123,7 +126,7 @@ let nextModalTitleId = 0;
       cursor: pointer;
     }
     .close-btn:focus-visible {
-      outline: 2px solid var(--color-accent);
+      outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
     .close-btn::after {
@@ -195,6 +198,9 @@ export class AppModalComponent implements OnChanges, OnDestroy {
   protected readonly confirmingDiscard = signal(false);
 
   private readonly document = inject(DOCUMENT);
+  private readonly modalStack = inject(ModalStackService);
+  private readonly stackToken = Symbol('app-modal');
+  protected readonly modalZIndex = computed(() => this.modalStack.zIndexFor(this.stackToken));
   private openerElement: HTMLElement | null = null;
   private wasOpen = false;
 
@@ -212,14 +218,17 @@ export class AppModalComponent implements OnChanges, OnDestroy {
       this.openerElement = active instanceof HTMLElement ? active : null;
       this.confirmingDiscard.set(false);
       this.wasOpen = true;
+      this.modalStack.register(this.stackToken);
     } else if (!isOpen && this.wasOpen) {
       this.confirmingDiscard.set(false);
       this.wasOpen = false;
+      this.modalStack.unregister(this.stackToken);
       this.restoreOpenerFocus();
     }
   }
 
   ngOnDestroy(): void {
+    this.modalStack.unregister(this.stackToken);
     if (this.wasOpen) {
       this.wasOpen = false;
       this.restoreOpenerFocus();
@@ -247,21 +256,22 @@ export class AppModalComponent implements OnChanges, OnDestroy {
     this.confirmingDiscard.set(false);
   }
 
-  protected onEscape(): void {
-    if (!this.open()) {
+  protected onEscape(event: Event): void {
+    if (!this.open() || event.defaultPrevented || isImeComposing(event)) {
+      return;
+    }
+    if (!this.modalStack.isTopMost(this.stackToken) || this.modalStack.wasEscapeHandled(event)) {
       return;
     }
     if (this.confirmingDiscard()) {
+      this.modalStack.markEscapeHandled(event);
       this.confirmingDiscard.set(false);
       return;
     }
-    if (!this.closeOnEscape()) {
+    if (!this.closeOnEscape() || this.modalStack.hasActiveCdkOverlay()) {
       return;
     }
-    // Let open Material overlays (datepickers, selects, timepickers) consume Escape first.
-    if (this.document.querySelector('.cdk-overlay-pane')) {
-      return;
-    }
+    this.modalStack.markEscapeHandled(event);
     this.requestClose();
   }
 
