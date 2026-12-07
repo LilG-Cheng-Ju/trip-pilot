@@ -100,3 +100,5 @@ jobs:
           docker build --target prod -t tripilot-web:ci-prod apps/web
           uid=$(docker run --rm --entrypoint id tripilot-web:ci-prod -u)
           test "$uid" != "0"
+          hc=$(docker image inspect --format '{{json .Config.Healthcheck.Test}}' tripilot-web:ci-prod)
+          echo "$hc" | grep -q '127.0.0.1:8080'

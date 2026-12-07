@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,7 +29,7 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:4200"
     osrm_base_url: str = "https://router.project-osrm.org"
-    google_places_api_key: str | None = None
+    google_places_api_key: SecretStr | None = None
     firebase_credentials_path: str | None = None
 
     # Comma-separated developer/admin emails (always exempt from rate limits).
@@ -40,6 +40,26 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool | None = None
     rate_limit_places_per_min: int = 30
     rate_limit_public_per_min: int = 60
+
+    @field_validator("app_env", mode="before")
+    @classmethod
+    def _normalize_app_env(cls, value: Any) -> Any:
+        if value is None:
+            return "PROD"
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped.upper() if stripped else "PROD"
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _reject_wildcard_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip() for origin in value.split(",") if origin.strip()]
+        if "*" in origins:
+            raise ValueError(
+                "CORS_ORIGINS cannot contain wildcard '*' when credentials are enabled"
+            )
+        return value
 
     @field_validator(
         "db_schema",

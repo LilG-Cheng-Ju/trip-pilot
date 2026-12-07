@@ -20,6 +20,7 @@ from starlette.types import Message
 from app.core.auth import AuthContext
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import enforce_user_rate_limit
+from app.services.fx_service import FxRateUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,9 @@ async def tool_session(
     except HTTPException as exc:
         await ctx.db.rollback()
         raise ToolError(str(exc.detail)) from exc
+    except FxRateUnavailableError as exc:
+        await ctx.db.rollback()
+        raise ToolError(str(exc)) from exc
     except ValueError as exc:
         await ctx.db.rollback()
         raise ToolError(str(exc)) from exc

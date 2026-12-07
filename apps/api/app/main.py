@@ -31,6 +31,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.http_client import close_shared_http_client
 from app.core.logging import configure_logging, request_id_ctx
+from app.services.fx_service import FxRateUnavailableError
 
 logger = logging.getLogger(__name__)
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -78,9 +79,11 @@ def _apply_security_headers(
             "default-src 'none'; frame-ancestors 'none'",
         )
 
-    if path.startswith("/api/v1/") and not path.startswith(
+    is_private_api = path.startswith("/api/v1/") and not path.startswith(
         ("/api/v1/public/", "/api/v1/airports/")
-    ):
+    )
+    is_mcp = path == "/mcp" or path.startswith("/mcp/")
+    if is_private_api or is_mcp:
         response.headers.setdefault("Cache-Control", "no-store")
 
 
@@ -97,6 +100,15 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         redoc_url="/api/v1/redoc" if settings.is_dev else None,
         lifespan=_lifespan,
     )
+
+    @application.exception_handler(FxRateUnavailableError)
+    async def handle_fx_unavailable(
+        _request: Request, exc: FxRateUnavailableError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": str(exc)},
+        )
 
     @application.middleware("http")
     async def attach_request_id(

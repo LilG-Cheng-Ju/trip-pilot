@@ -515,22 +515,31 @@ class ExpenseService:
         await self._validate_expense_links(
             trip_id, payload.trip_day_id, payload.itinerary_item_id
         )
-        # Resolve live FX outside the write transaction when exchange_rate is omitted.
-        if payload.exchange_rate is not None:
-            resolved_rate = payload.exchange_rate
-        elif payload.currency_original.upper() == user.home_currency.upper():
-            resolved_rate = Decimal("1.000000")
-        else:
-            raw_rate, _, _ = await get_fx_provider().get_rate(
-                payload.currency_original, user.home_currency
+        # Resolve live FX outside the write tx when amount_home and rate are omitted.
+        if payload.amount_home is not None:
+            amount_home = payload.amount_home.quantize(Decimal("0.01"))
+            resolved_rate = (amount_home / payload.amount_original).quantize(
+                Decimal("0.000001")
             )
-            resolved_rate = Decimal(str(raw_rate))
+            if resolved_rate <= Decimal("0"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="amount_home produces a non-positive exchange_rate",
+                )
+        else:
+            if payload.exchange_rate is not None:
+                resolved_rate = payload.exchange_rate
+            elif payload.currency_original.upper() == user.home_currency.upper():
+                resolved_rate = Decimal("1.000000")
+            else:
+                raw_rate, _, _ = await get_fx_provider().get_rate(
+                    payload.currency_original, user.home_currency
+                )
+                resolved_rate = Decimal(str(raw_rate))
 
-        amount_home = (
-            payload.amount_home
-            if payload.amount_home is not None
-            else (payload.amount_original * resolved_rate).quantize(Decimal("0.01"))
-        )
+            amount_home = (payload.amount_original * resolved_rate).quantize(
+                Decimal("0.01")
+            )
         expense = Expense(
             trip_id=trip_id,
             trip_day_id=payload.trip_day_id,
@@ -599,14 +608,24 @@ class ExpenseService:
                 effective_day_id,
                 effective_item_id,
             )
-        if "category" in updates and updates["category"] is not None:
+        for non_nullable_field in (
+            "amount_home",
+            "exchange_rate",
+            "amount_original",
+            "currency_original",
+            "title",
+            "category",
+            "paid_at",
+        ):
+            if non_nullable_field in updates and updates[non_nullable_field] is None:
+                updates.pop(non_nullable_field, None)
+
+        if "category" in updates:
             updates["category"] = updates["category"].value
-        if updates.get("exchange_rate") is None:
-            updates.pop("exchange_rate", None)
         if (
             "currency_original" in updates
-            and updates["currency_original"] is not None
             and "exchange_rate" not in updates
+            and "amount_home" not in updates
             and (
                 updates["currency_original"].upper()
                 != expense.currency_original.upper()
@@ -633,7 +652,18 @@ class ExpenseService:
         for field, value in updates.items():
             setattr(expense, field, value)
 
-        if "amount_home" not in updates and (
+        if "amount_home" in updates:
+            expense.amount_home = expense.amount_home.quantize(Decimal("0.01"))
+            derived_rate = (
+                expense.amount_home / expense.amount_original
+            ).quantize(Decimal("0.000001"))
+            if derived_rate <= Decimal("0"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="amount_home produces a non-positive exchange_rate",
+                )
+            expense.exchange_rate = derived_rate
+        elif (
             "amount_original" in updates
             or "exchange_rate" in updates
             or "currency_original" in updates

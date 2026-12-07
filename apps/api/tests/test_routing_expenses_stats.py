@@ -1,7 +1,9 @@
 """Tests for IATA flight distance, routing cache, expenses, and annual stats."""
 
+from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from httpx import AsyncClient
 
@@ -829,3 +831,89 @@ async def test_osrm_routing_runs_outside_active_db_transaction() -> None:
         assert observed_in_tx == [False]
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_expense_fx_fail_closed_and_patch_amount_home_integrity(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "FX Integrity Trip",
+                "country_codes": ["JP"],
+                "start_date": "2026-12-10",
+                "end_date": "2026-12-11",
+                "default_currency": "JPY",
+            },
+        )
+    ).json()
+
+    # Cross-currency expense without manual exchange_rate fails closed with HTTP 503.
+    with patch(
+        "app.services.fx_service.request_with_resilience",
+        new=AsyncMock(side_effect=httpx.ConnectError("upstream down")),
+    ):
+        failed_create = await api_client.post(
+            f"/api/v1/trips/{trip['id']}/expenses",
+            headers=dev_headers,
+            json={
+                "title": "Shinkansen",
+                "category": "TRANSIT",
+                "amount_original": "10000",
+                "currency_original": "JPY",
+            },
+        )
+    assert failed_create.status_code == 503
+    assert "JPY->TWD" in failed_create.json()["detail"]
+
+    # Providing manual exchange_rate succeeds offline.
+    created = await api_client.post(
+        f"/api/v1/trips/{trip['id']}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Shinkansen",
+            "category": "TRANSIT",
+            "amount_original": "1000",
+            "currency_original": "JPY",
+            "exchange_rate": "0.21",
+        },
+    )
+    assert created.status_code == 201
+    exp = created.json()
+    assert exp["amount_home"] == "210.00"
+
+    # PATCH with amount_home=null + new amount_original recalculates amount_home.
+    recalc = await api_client.patch(
+        f"/api/v1/expenses/{exp['id']}",
+        headers=dev_headers,
+        json={
+            "amount_home": None,
+            "amount_original": 2000,
+            "title": None,
+        },
+    )
+    assert recalc.status_code == 200
+    assert recalc.json()["title"] == "Shinkansen"
+    assert Decimal(recalc.json()["amount_original"]) == Decimal("2000.00")
+    assert recalc.json()["amount_home"] == "420.00"
+
+    # Explicit amount_home override quantizes to 0.01 and updates exchange_rate.
+    override = await api_client.patch(
+        f"/api/v1/expenses/{exp['id']}",
+        headers=dev_headers,
+        json={"amount_home": "433.336"},
+    )
+    assert override.status_code == 200
+    assert override.json()["amount_home"] == "433.34"
+    assert override.json()["exchange_rate"] == "0.216670"
+
+    # Non-positive derived exchange_rate is rejected cleanly with 400.
+    tiny_override = await api_client.patch(
+        f"/api/v1/expenses/{exp['id']}",
+        headers=dev_headers,
+        json={"amount_home": "0.001"},
+    )
+    assert tiny_override.status_code == 400

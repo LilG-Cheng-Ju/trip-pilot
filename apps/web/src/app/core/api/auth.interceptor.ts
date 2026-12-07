@@ -5,15 +5,78 @@ import { from, switchMap } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { getApiBaseUrl } from '../config/runtime-config';
 
+const FALLBACK_SSR_ORIGIN = 'https://tripilot.local';
+
+function getBaseOrigin(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null'
+  ) {
+    return window.location.origin;
+  }
+  return FALLBACK_SSR_ORIGIN;
+}
+
+function hasUnsafeRawPath(url: string): boolean {
+  const pathPart = url.split(/[?#]/, 1)[0];
+  if (!pathPart || pathPart.includes('\\')) {
+    return true;
+  }
+  // Reject unnormalized dot-segments and percent-encoded dots before URL() collapses them.
+  return /(?:^|\/)\.\.?(?:\/|$)/.test(pathPart) || /%2e/i.test(pathPart);
+}
+
 function isProtectedApiRequest(url: string): boolean {
-  const apiBase = getApiBaseUrl();
-  const isRelativeApi = url.startsWith('/api/v1/');
-  const isConfiguredApi = Boolean(apiBase) && url.startsWith(`${apiBase}/api/v1/`);
-  if (!isRelativeApi && !isConfiguredApi) {
+  if (hasUnsafeRawPath(url)) {
     return false;
   }
-  const publicPrefix = isRelativeApi ? '/api/v1/public/' : `${apiBase}/api/v1/public/`;
-  return !url.startsWith(publicPrefix);
+
+  const baseOrigin = getBaseOrigin();
+  let parsed: URL;
+  try {
+    parsed = new URL(url, baseOrigin);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+
+  const isSameOriginProtected =
+    parsed.origin === baseOrigin &&
+    parsed.pathname.startsWith('/api/v1/') &&
+    !parsed.pathname.startsWith('/api/v1/public/');
+  if (isSameOriginProtected) {
+    return true;
+  }
+
+  const apiBase = getApiBaseUrl();
+  if (!apiBase) {
+    return false;
+  }
+
+  let base: URL;
+  try {
+    base = new URL(apiBase, baseOrigin);
+  } catch {
+    return false;
+  }
+
+  if (base.protocol !== 'http:' && base.protocol !== 'https:') {
+    return false;
+  }
+
+  const basePath = base.pathname.replace(/\/+$/, '');
+  return (
+    parsed.origin === base.origin &&
+    parsed.pathname.startsWith(`${basePath}/api/v1/`) &&
+    !parsed.pathname.startsWith(`${basePath}/api/v1/public/`)
+  );
 }
 
 /** Attaches Bearer authentication (Firebase ID Token or local DEV token) to configured /api/v1 calls. */

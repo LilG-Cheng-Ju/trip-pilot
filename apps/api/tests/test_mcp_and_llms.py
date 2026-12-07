@@ -2,8 +2,9 @@
 
 import json
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -94,6 +95,7 @@ async def test_remote_mcp_lifecycle_and_tool_calls(
         },
     )
     assert init.status_code == 200
+    assert init.headers["Cache-Control"] == "no-store"
     assert init.json()["result"]["serverInfo"]["name"] == "tripilot"
 
     tools = await api_client.post(
@@ -868,6 +870,29 @@ async def test_remote_mcp_full_parity_tools(
     )
     assert no_source.json()["result"]["isError"] is True
     assert "at least one" in no_source.json()["result"]["content"][0]["text"]
+
+    # FX upstream failure surfaces cleanly as an MCP ToolError without crashing.
+    with patch(
+        "app.services.fx_service.request_with_resilience",
+        new=AsyncMock(side_effect=httpx.ConnectError("offline")),
+    ):
+        fx_fail = await api_client.post(
+            "/mcp",
+            headers=dev_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 101,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_fx_rate",
+                    "arguments": {"from_currency": "THB", "to_currency": "TWD"},
+                },
+            },
+        )
+    assert fx_fail.status_code == 200
+    assert fx_fail.headers["Cache-Control"] == "no-store"
+    assert fx_fail.json()["result"]["isError"] is True
+    assert "THB->TWD" in fx_fail.json()["result"]["content"][0]["text"]
 
     deleted_trip = await _call("delete_trip", {"trip_id": trip_id})
     assert deleted_trip == {"deleted": True, "trip_id": trip_id}

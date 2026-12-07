@@ -171,8 +171,8 @@ class PhotonOsmProvider:
 def get_place_search_provider() -> PlaceSearchProvider:
     """Select Google Places API (New) when configured, else free Photon OSM."""
     api_key = get_settings().google_places_api_key
-    if api_key:
-        return GooglePlacesProvider(api_key=api_key)
+    if api_key is not None and api_key.get_secret_value():
+        return GooglePlacesProvider(api_key=api_key.get_secret_value())
     return PhotonOsmProvider()
 
 

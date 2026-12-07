@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -19,7 +20,11 @@ from app.core.database import Base, configure_sqlite_foreign_keys, get_db
 from app.core.net_safety import ensure_public_url_target
 from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
-from app.services.places import PlaceCandidate
+from app.services.places import (
+    GooglePlacesProvider,
+    PlaceCandidate,
+    get_place_search_provider,
+)
 
 
 async def _build_prod_test_client(
@@ -413,6 +418,28 @@ def test_blank_rate_limit_enabled_env_defaults_cleanly(
     assert Settings().rate_limit_enabled is None
 
 
+def test_settings_fail_closed_cors_app_env_and_secret_masking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for bad_cors in ("*", "https://a.test, *"):
+        with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+            Settings(cors_origins=bad_cors)
+
+    monkeypatch.setenv("APP_ENV", "")
+    assert Settings().app_env == "PROD"
+    assert Settings(app_env="  ").app_env == "PROD"
+    assert Settings(app_env="dev").app_env == "DEV"
+
+    secret_val = "AIzaSuperSecretPlacesKey123"
+    sec_settings = Settings(google_places_api_key=SecretStr(secret_val))
+    assert isinstance(sec_settings.google_places_api_key, SecretStr)
+    assert secret_val not in repr(sec_settings)
+    with patch("app.services.places.get_settings", return_value=sec_settings):
+        provider = get_place_search_provider()
+    assert isinstance(provider, GooglePlacesProvider)
+    assert provider.api_key == secret_val
+
+
 @pytest.mark.asyncio
 async def test_api_edge_security_headers_and_cors_allowlist() -> None:
     prod_settings = Settings(
@@ -439,6 +466,17 @@ async def test_api_edge_security_headers_and_cors_allowlist() -> None:
                 )
                 csp = resp.headers["Content-Security-Policy"]
                 assert "frame-ancestors 'none'" in csp
+
+            mcp_resp = await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+            assert mcp_resp.status_code == 401
+            assert mcp_resp.headers["Cache-Control"] == "no-store"
+
+            public_resp = await client.get("/api/v1/airports/search?q=TPE")
+            assert public_resp.status_code == 200
+            assert "Cache-Control" not in public_resp.headers
 
             # Allowed CORS preflight succeeds with explicit allowlists (no wildcards).
             ok_preflight = await client.options(

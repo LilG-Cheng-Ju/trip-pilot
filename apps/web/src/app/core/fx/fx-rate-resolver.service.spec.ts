@@ -106,4 +106,78 @@ describe('FxRateResolverService', () => {
       manualRequired: true,
     });
   });
+
+  it('rejects non-1 fallback and error/stale/unknown sources without caching them when uncached', async () => {
+    for (const source of ['fallback', 'error', 'stale', 'unknown', '']) {
+      getExchangeRateImpl = async () => ({
+        from_currency: 'JPY',
+        to_currency: 'TWD',
+        rate: 0.211,
+        source,
+        cached: false,
+      });
+
+      const result = await service.resolve('JPY', 'TWD');
+      expect(result).toEqual({
+        status: 'manual_required',
+        rate: null,
+        manualRequired: true,
+      });
+      expect(service.getCachedRate('JPY', 'TWD')).toBeNull();
+      expect(localStorage.getItem('tripilot.fxRate.pairs')).toBeNull();
+    }
+  });
+
+  it('returns prior cached entry without overwriting it when upstream returns fallback rate', async () => {
+    service.cacheRate('JPY', 'TWD', 0.215);
+    getExchangeRateImpl = async () => ({
+      from_currency: 'JPY',
+      to_currency: 'TWD',
+      rate: 0.211,
+      source: 'fallback',
+      cached: false,
+    });
+
+    const result = await service.resolve('JPY', 'TWD');
+    expect(result.status).toBe('cached');
+    expect(result.rate).toBe(0.215);
+    expect(result.manualRequired).toBe(false);
+    expect(typeof result.cachedAt).toBe('number');
+    expect(service.getCachedRate('JPY', 'TWD')).toBe(0.215);
+  });
+
+  it('handles HTTP 503 failures by returning cached rate if present or manual_required if uncached', async () => {
+    getExchangeRateImpl = async () => {
+      throw new Error('Http failure response for /api/v1/fx: 503 Service Unavailable');
+    };
+
+    const uncachedResult = await service.resolve('USD', 'TWD');
+    expect(uncachedResult).toEqual({
+      status: 'manual_required',
+      rate: null,
+      manualRequired: true,
+    });
+    expect(service.getCachedRate('USD', 'TWD')).toBeNull();
+
+    service.cacheRate('USD', 'TWD', 32.15);
+    const cachedResult = await service.resolve('USD', 'TWD');
+    expect(cachedResult.status).toBe('cached');
+    expect(cachedResult.rate).toBe(32.15);
+    expect(cachedResult.manualRequired).toBe(false);
+    expect(typeof cachedResult.cachedAt).toBe('number');
+  });
+
+  it('accepts identity source as live when rate is valid', async () => {
+    getExchangeRateImpl = async () => ({
+      from_currency: 'USD',
+      to_currency: 'PAB',
+      rate: 1,
+      source: 'identity',
+      cached: false,
+    });
+
+    const result = await service.resolve('USD', 'PAB');
+    expect(result).toEqual({ status: 'live', rate: 1, manualRequired: false });
+    expect(service.getCachedRate('USD', 'PAB')).toBe(1);
+  });
 });

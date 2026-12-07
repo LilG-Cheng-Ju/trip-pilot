@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import time
 from typing import Protocol
 
@@ -13,15 +14,16 @@ DEFAULT_TTL_SECONDS = FX_CACHE_TTL_SECONDS
 MAX_FX_CACHE_CURRENCIES = 64
 logger = logging.getLogger(__name__)
 
-# Conservative offline fallback rates relative to USD when network is unavailable.
-_FALLBACK_USD_RATES: dict[str, float] = {
-    "USD": 1.0,
-    "TWD": 32.5,
-    "JPY": 154.0,
-    "KRW": 1390.0,
-    "EUR": 0.94,
-    "CNY": 7.24,
-}
+class FxRateUnavailableError(RuntimeError):
+    """Raised when a live exchange rate cannot be obtained and no cache hit exists."""
+
+    def __init__(self, from_currency: str, to_currency: str) -> None:
+        self.from_currency = from_currency
+        self.to_currency = to_currency
+        super().__init__(
+            f"Live exchange rate unavailable for {from_currency}->{to_currency}. "
+            "Please provide exchange_rate manually."
+        )
 
 
 class ExchangeRateProvider(Protocol):
@@ -120,17 +122,6 @@ class OpenErApiProvider:
                     OPEN_ER_API_URL.format(base=src),
                     timeout=self.timeout_sec,
                 )
-                if response.status_code == 200:
-                    data = response.json()
-                    rates = data.get("rates")
-                    if isinstance(rates, dict) and dst in rates:
-                        numeric_rates = {
-                            str(k).upper(): float(v)
-                            for k, v in rates.items()
-                            if isinstance(v, (int, float))
-                        }
-                        self._store_cache(src, time.monotonic(), numeric_rates)
-                        return _round_rate(numeric_rates[dst]), "open_er_api", False
             except Exception as exc:
                 logger.warning(
                     "FX upstream lookup failed for %s->%s: %s",
@@ -138,13 +129,51 @@ class OpenErApiProvider:
                     dst,
                     type(exc).__name__,
                 )
+                raise FxRateUnavailableError(src, dst) from exc
 
-        # Fallback via USD cross-rate so offline expense logging never breaks.
-        if src in _FALLBACK_USD_RATES and dst in _FALLBACK_USD_RATES:
-            cross = _FALLBACK_USD_RATES[dst] / _FALLBACK_USD_RATES[src]
-            return _round_rate(cross), "fallback", False
+            if response.status_code != 200:
+                logger.warning(
+                    "FX upstream returned HTTP %s for %s->%s",
+                    response.status_code,
+                    src,
+                    dst,
+                )
+                raise FxRateUnavailableError(src, dst)
 
-        return 1.0, "fallback", False
+            try:
+                data = response.json()
+            except Exception as exc:
+                logger.warning(
+                    "FX upstream returned invalid JSON for %s->%s: %s",
+                    src,
+                    dst,
+                    type(exc).__name__,
+                )
+                raise FxRateUnavailableError(src, dst) from exc
+
+            rates = data.get("rates") if isinstance(data, dict) else None
+            if not isinstance(rates, dict):
+                logger.warning(
+                    "FX upstream payload missing rates map for %s->%s", src, dst
+                )
+                raise FxRateUnavailableError(src, dst)
+
+            numeric_rates = {
+                str(k).upper(): float(val)
+                for k, val in rates.items()
+                if isinstance(val, (int, float))
+                and not isinstance(val, bool)
+                and math.isfinite(val)
+                and val > 0
+            }
+            if dst not in numeric_rates:
+                logger.warning(
+                    "FX upstream missing valid rate for %s->%s", src, dst
+                )
+                raise FxRateUnavailableError(src, dst)
+
+            self._store_cache(src, time.monotonic(), numeric_rates)
+            return _round_rate(numeric_rates[dst]), "open_er_api", False
 
 
 _fx_provider = OpenErApiProvider()

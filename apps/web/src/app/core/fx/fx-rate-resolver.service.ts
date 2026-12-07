@@ -44,13 +44,14 @@ export class FxRateResolverService {
     if (this.networkStatus.isOnline()) {
       try {
         const res = await this.api.getExchangeRate(src, dst);
-        const isBackendPlaceholder = res?.source === 'fallback' && res?.rate === 1;
+        // Fail closed: only trust explicit live/identity upstream sources, never fallback/error/stale.
+        const isLiveSource = res?.source === 'open_er_api' || res?.source === 'identity';
         if (
           res &&
+          isLiveSource &&
           typeof res.rate === 'number' &&
           Number.isFinite(res.rate) &&
-          res.rate > 0 &&
-          !isBackendPlaceholder
+          res.rate > 0
         ) {
           const rounded = roundFxRate(res.rate);
           this.cacheRate(src, dst, rounded);
