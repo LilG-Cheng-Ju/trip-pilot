@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.1-beta (2026-12-08) — 行程滑動切天與今日進度標示
+*Swipe Day Switching & Today Focus*
+
+- 手機檢視行程時可左右滑動切換天數，並避開邊緣與拖曳誤觸
+- 當日行程自動標示進行中或下一站，初次進入即捲動至目前進度
+- 依目的地時區判斷今日日期與時間，跨時差行程也能準確對時
+
 ## v0.13.0-beta (2026-12-08) — 韓國導航地圖與當地名稱大字卡
 *Korea Naver Map & Local Name Card*
 

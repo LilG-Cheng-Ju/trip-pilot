@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.0-beta",
+  "version": "0.13.1-beta",
   "date": "2026-12-08",
   "title": {
-    "zh-TW": "韓國導航地圖與當地名稱大字卡",
-    "en": "Korea Naver Map & Local Name Card"
+    "zh-TW": "行程滑動切天與今日進度標示",
+    "en": "Swipe Day Switching & Today Focus"
   },
   "changes": {
     "zh-TW": [
-      "韓國行程可一鍵改用 Naver Map 導航，也能在設定頁自由切換",
-      "點擊當地名稱可展開高對比大字卡，方便搭車或報到時直接出示",
-      "手機記帳輸入金額與匯率時直接跳出數字鍵盤，填寫花費更省時"
+      "手機檢視行程時可左右滑動切換天數，並避開邊緣與拖曳誤觸",
+      "當日行程自動標示進行中或下一站，初次進入即捲動至目前進度",
+      "依目的地時區判斷今日日期與時間，跨時差行程也能準確對時"
     ],
     "en": [
-      "Korea stops now open directly in Naver Map, with a toggle in profile settings",
-      "Tap any local place name to open a high-contrast card for drivers or staff",
-      "Mobile expense amount and exchange rate fields now open the numeric keypad directly"
+      "Swipe left or right on mobile itineraries to switch days without accidental triggers",
+      "Highlights your current or upcoming stop on today's schedule and scrolls there once on open",
+      "Uses the destination timezone to detect today's date and active stop across time zones"
     ]
   }
 };
