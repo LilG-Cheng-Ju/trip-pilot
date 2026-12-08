@@ -6,7 +6,11 @@ import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail } from '../core/models/tripilot.models';
 import { extractApiErrorMessage } from '../core/utils/http-error.utils';
 import { MapRouteMode } from '../core/utils/travel-format.utils';
-import { resolveInitialDayIndex } from '../core/utils/trip-context.utils';
+import {
+  getDestinationNow,
+  resolveInitialDayIndex,
+  resolveTripTimezone,
+} from '../core/utils/trip-context.utils';
 import { withItineraryBase } from './itinerary/itinerary-base.feature';
 import { withItineraryItems } from './itinerary/itinerary-items.feature';
 import { withItineraryOptions } from './itinerary/itinerary-options.feature';
@@ -130,9 +134,10 @@ export const ItineraryStore = signalStore(
         const cached = cache.get<TripDetail>(`trip.${tripId}`);
 
         if (!isSameTrip && cached) {
+          const cachedTodayIso = getDestinationNow(resolveTripTimezone(cached)).isoDate;
           patchState(store, {
             trip: cached,
-            selectedDayIndex: resolveInitialDayIndex(cached.days),
+            selectedDayIndex: resolveInitialDayIndex(cached.days, cachedTodayIso),
             loading: false,
             syncing: true,
             usingOfflineCache: false,
@@ -155,9 +160,10 @@ export const ItineraryStore = signalStore(
           const preserveSelection =
             (isSameTrip || store._runtime.dayTouchedDuringLoad) &&
             trip.days.some((d) => d.day_index === currentDayIdx);
+          const freshTodayIso = getDestinationNow(resolveTripTimezone(trip)).isoDate;
           const validDayIdx = preserveSelection
             ? currentDayIdx
-            : resolveInitialDayIndex(trip.days);
+            : resolveInitialDayIndex(trip.days, freshTodayIso);
           patchState(store, {
             trip,
             selectedDayIndex: validDayIdx,

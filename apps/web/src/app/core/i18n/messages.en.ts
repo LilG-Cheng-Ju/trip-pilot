@@ -586,6 +586,8 @@ export const MESSAGES_EN = {
   'localCard.copyLocalName': 'Copy Local Name',
   'localCard.copyAddress': 'Copy Address',
   'localCard.openMap': 'Open Map',
+  'itinerary.today.current': 'Now',
+  'itinerary.today.next': 'Up Next',
 } as const;
 
 export type TranslationKey = keyof typeof MESSAGES_EN;

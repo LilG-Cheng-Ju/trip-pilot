@@ -429,4 +429,46 @@ describe('ItineraryCardComponent', () => {
       document.querySelector('.action-menu a.action-menu-item[role="menuitem"]'),
     ).toBeNull();
   });
+
+  it('renders restrained Today status badges across venue, flight, and transit cards', async () => {
+    const venue = makeItem({ id: 'v-1', type: 'SPOT', title: 'Bukchon' });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', venue);
+    fixture.componentRef.setInput('todayStatus', 'current');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.standard-card')?.classList.contains('today-current')).toBe(true);
+    expect(host.querySelector('.today-status-badge--current')?.textContent?.trim()).toBe('Now');
+
+    const flight = makeItem({
+      id: 'f-1',
+      type: 'FLIGHT',
+      title: 'BR160',
+      details: { flight_number: 'BR160', origin_iata: 'TPE', dest_iata: 'ICN' },
+    });
+    fixture.componentRef.setInput('item', flight);
+    fixture.componentRef.setInput('todayStatus', 'next');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.flight-card')?.classList.contains('today-next')).toBe(true);
+    expect(
+      host.querySelector('.today-status-badge--on-dark.today-status-badge--next')?.textContent?.trim(),
+    ).toBe('Up Next');
+
+    const transit = makeItem({
+      id: 't-1',
+      type: 'LOCAL_TRANSIT',
+      title: 'AREX Express',
+    });
+    fixture.componentRef.setInput('item', transit);
+    fixture.componentRef.setInput('todayStatus', 'current');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.connector-pill')?.classList.contains('today-current')).toBe(true);
+    expect(host.querySelector('.today-status-badge--current')?.textContent?.trim()).toBe('Now');
+  });
 });

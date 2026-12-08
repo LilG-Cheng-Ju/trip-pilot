@@ -1,5 +1,5 @@
 import { OverlayContainer, OverlayKeyboardDispatcher } from '@angular/cdk/overlay';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 
 const MODAL_BASE_Z_INDEX = 900;
 const MODAL_Z_INDEX_STEP = 2;
@@ -12,6 +12,8 @@ export class ModalStackService {
 
   private readonly stack = signal<readonly symbol[]>([]);
   private readonly handledEscapeEvents = new WeakSet<Event>();
+
+  readonly hasOpenModal = computed(() => this.stack().length > 0);
 
   register(token: symbol): void {
     this.stack.update((current) => (current.includes(token) ? current : [...current, token]));

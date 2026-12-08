@@ -15,8 +15,11 @@ import {
 } from '../core/models/tripilot.models';
 import {
   addDaysToIsoDate,
-  formatLocalIsoDate,
 } from '../core/utils/travel-format.utils';
+import {
+  getDestinationNow,
+  resolveTripTimezone,
+} from '../core/utils/trip-context.utils';
 import { AdminStore } from './admin.store';
 import { ChecklistStore } from './checklist.store';
 import { ExpenseStore } from './expense.store';
@@ -325,12 +328,13 @@ describe('CRUD SignalStores', () => {
   });
 
   it('ItineraryStore auto-selects today when loading an in-progress trip and resets when switching trips', async () => {
-    const today = formatLocalIsoDate();
+    const today = getDestinationNow(resolveTripTimezone({ country_codes: ['JP'] })).isoDate;
     const yesterday = addDaysToIsoDate(today, -1);
     const tomorrow = addDaysToIsoDate(today, 1);
 
     const activeTrip = makeTripDetail({
       id: 'trip-active',
+      country_codes: ['JP'],
       status: 'ACTIVE',
       start_date: yesterday,
       end_date: tomorrow,

@@ -20,6 +20,7 @@ import {
   isKoreaNavigationTarget,
   NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
+import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryCardFooterComponent } from './itinerary-card-footer.component';
 import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
@@ -34,6 +35,8 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
       class="card standard-card"
       tabindex="0"
       [class.selected]="selected()"
+      [class.today-current]="todayStatus() === 'current'"
+      [class.today-next]="todayStatus() === 'next'"
       [attr.data-type]="item().type"
       (click)="cardClicked.emit(item().id)"
       (keydown)="onCardKeydown($event)"
@@ -50,11 +53,22 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
             </span>
           }
           <div class="meta-text">
-            <span class="type-label">
-              @if (pinOrder() === null) {
-                <span class="type-dot" [attr.data-type]="item().type" aria-hidden="true"></span>
+            <span class="meta-type-group">
+              <span class="type-label">
+                @if (pinOrder() === null) {
+                  <span class="type-dot" [attr.data-type]="item().type" aria-hidden="true"></span>
+                }
+                <span>{{ typeLabel() | t }}</span>
+              </span>
+              @if (todayStatus(); as status) {
+                <span
+                  class="today-status-badge"
+                  [class.today-status-badge--current]="status === 'current'"
+                  [class.today-status-badge--next]="status === 'next'"
+                >
+                  {{ (status === 'current' ? 'itinerary.today.current' : 'itinerary.today.next') | t }}
+                </span>
               }
-              <span>{{ typeLabel() | t }}</span>
             </span>
             @if (item().start_time) {
               <span class="meta-sep" aria-hidden="true">·</span>
@@ -189,6 +203,10 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
     .standard-card:hover {
       border-color: var(--color-border-strong);
     }
+    .standard-card.today-current .time-text {
+      color: var(--color-accent-ink);
+      font-weight: 600;
+    }
     .type-dot {
       width: 7px;
       height: 7px;
@@ -225,6 +243,12 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
       align-items: center;
       flex-wrap: wrap;
       gap: 2px 6px;
+      min-width: 0;
+    }
+    .meta-type-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       min-width: 0;
     }
     .pin-badge {
@@ -275,6 +299,7 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
       font-size: 0.74rem;
       font-weight: 500;
       color: var(--color-text-muted);
+      white-space: nowrap;
     }
     .head-actions {
       display: inline-flex;
@@ -329,6 +354,19 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
       color: var(--color-text-secondary);
       white-space: pre-line;
     }
+    @media (max-width: 440px) {
+      .standard-card.today-current .meta-text,
+      .standard-card.today-next .meta-text {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        line-height: 1.2;
+      }
+      .standard-card.today-current .meta-sep,
+      .standard-card.today-next .meta-sep {
+        display: none;
+      }
+    }
     @media (max-width: 380px) {
       .card {
         padding: var(--space-3);
@@ -366,6 +404,7 @@ export class ItineraryVenueCardComponent {
   readonly showMoveToDay = input(false);
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
   readonly tripCountryCodes = input<readonly string[]>([]);
+  readonly todayStatus = input<TodaySlotStatus | null>(null);
 
   readonly cardClicked = output<string>();
   readonly moveUp = output<ItineraryItem>();

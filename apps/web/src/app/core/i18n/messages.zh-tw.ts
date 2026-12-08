@@ -588,4 +588,6 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'localCard.copyLocalName': '複製當地名稱',
   'localCard.copyAddress': '複製地址',
   'localCard.openMap': '開啟地圖',
+  'itinerary.today.current': '進行中',
+  'itinerary.today.next': '下一站',
 };

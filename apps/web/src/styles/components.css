@@ -802,6 +802,44 @@
   outline-offset: 1px;
 }
 
+/* Today Slot Highlight Badges (Current / Up Next) */
+.today-status-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: var(--radius-xs);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.today-status-badge--current {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  border: 1px solid var(--color-accent-border);
+}
+
+.today-status-badge--next {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-strong);
+}
+
+.today-status-badge--on-dark.today-status-badge--current {
+  background: var(--color-accent);
+  color: var(--color-hero-bg);
+  border-color: var(--color-accent);
+}
+
+.today-status-badge--on-dark.today-status-badge--next {
+  background: transparent;
+  color: var(--color-accent-light);
+  border-color: var(--color-accent-border);
+}
+
 .btn-primary:focus-visible,
 .btn-ghost:focus-visible,
 .btn-danger:focus-visible,

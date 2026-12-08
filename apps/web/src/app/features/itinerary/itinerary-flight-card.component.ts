@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
 import { getItemDetailString } from '../../core/utils/travel-format.utils';
+import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryCardFooterComponent } from './itinerary-card-footer.component';
 import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
@@ -17,6 +18,8 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       class="card flight-card"
       tabindex="0"
       [class.selected]="selected()"
+      [class.today-current]="todayStatus() === 'current'"
+      [class.today-next]="todayStatus() === 'next'"
       (click)="cardClicked.emit(item().id)"
       (keydown)="onCardKeydown($event)"
     >
@@ -26,6 +29,15 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
             <span class="ms-icon sm" aria-hidden="true">flight</span>
             <span>{{ detail('flight_number') || item().title }}</span>
           </span>
+          @if (todayStatus(); as status) {
+            <span
+              class="today-status-badge today-status-badge--on-dark"
+              [class.today-status-badge--current]="status === 'current'"
+              [class.today-status-badge--next]="status === 'next'"
+            >
+              {{ (status === 'current' ? 'itinerary.today.current' : 'itinerary.today.next') | t }}
+            </span>
+          }
         </div>
 
         @if (!readOnly()) {
@@ -102,6 +114,10 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       background: var(--color-hero-bg);
       color: var(--color-on-hero);
       border: 1px solid var(--color-hero-border);
+    }
+    .flight-card.today-current .time {
+      color: var(--color-accent-light);
+      opacity: 1;
     }
     .flight-top {
       display: flex;
@@ -201,6 +217,7 @@ export class ItineraryFlightCardComponent {
   readonly canMoveDown = input(true);
   readonly showMoveToDay = input(false);
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
+  readonly todayStatus = input<TodaySlotStatus | null>(null);
 
   readonly cardClicked = output<string>();
   readonly moveUp = output<ItineraryItem>();

@@ -86,7 +86,15 @@
         </div>
       </div>
 
-      <div #timelineScroll class="timeline-scroll" cdkScrollable>
+      <div
+        #timelineScroll
+        class="timeline-scroll"
+        cdkScrollable
+        (touchstart)="onTimelineTouchStart($event)"
+        (touchmove)="onTimelineTouchMove($event)"
+        (touchend)="onTimelineTouchEnd($event)"
+        (touchcancel)="onTimelineTouchCancel()"
+      >
         @if (store.error(); as err) {
           <div class="error-banner" role="alert">
             <span>{{ err }}</span>
@@ -101,6 +109,12 @@
           </div>
         }
         @if (store.selectedDay(); as day) {
+          @for (activeDay of [day]; track activeDay.id) {
+            <div
+              class="day-content-stage"
+              [class.day-enter-next]="dayTransitionDirection() === 'next'"
+              [class.day-enter-prev]="dayTransitionDirection() === 'prev'"
+            >
           <!-- Magazine Chapter Opener (Gold italic Day N + hairline buffer + date; full-width wrapping theme) -->
           <div class="day-chapter" [class.has-theme]="isDayThemeVisible(day)">
             <div class="day-chapter-kicker">
@@ -303,6 +317,8 @@
                     [cdkDragData]="slot"
                     [cdkDragDisabled]="isOfflineReadOnly()"
                     [cdkDragStartDelay]="{ touch: 180, mouse: 0 }"
+                    (cdkDragStarted)="onSlotDragStarted()"
+                    (cdkDragEnded)="onSlotDragEnded()"
                   >
                     <div class="slot-drag-placeholder" *cdkDragPlaceholder></div>
                     @if (slot.choices.length > 1) {
@@ -346,6 +362,7 @@
                       [showMoveToDay]="canMoveToAnotherOption()"
                       [expenseSummary]="expenseStore.expensesByItemId()[slot.activeItem.id] ?? null"
                       [tripCountryCodes]="trip.country_codes"
+                      [todayStatus]="slotHighlightStatus(slot)"
                       (cardClicked)="store.selectItem($event)"
                       (moveUp)="store.moveItem($event, -1)"
                       (moveDown)="store.moveItem($event, 1)"
@@ -360,6 +377,8 @@
                 }
               </div>
             }
+          }
+            </div>
           }
         }
       </div>

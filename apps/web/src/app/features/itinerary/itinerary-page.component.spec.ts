@@ -10,6 +10,7 @@ import { provideTripilotDateAdapter } from '../../core/config/material-date-form
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ItineraryItem, TripDetail } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
+import { CURRENT_TIME_PROVIDER } from '../../core/utils/trip-context.utils';
 import { ViewportService } from '../../core/utils/viewport.service';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
@@ -98,11 +99,15 @@ describe('ItineraryPageComponent', () => {
   let updateDaySpy: ReturnType<typeof vi.fn>;
   let getTripMock: ReturnType<typeof vi.fn>;
   let onlineSignal: ReturnType<typeof signal<boolean>>;
+  let desktopSignal: ReturnType<typeof signal<boolean>>;
+  let mockNow: Date;
 
   beforeEach(async () => {
     localStorage.clear();
     const trip = makeTrip();
     onlineSignal = signal(true);
+    desktopSignal = signal(false);
+    mockNow = new Date('2026-03-15T12:00:00Z');
     getTripMock = vi.fn(async () => trip);
     setActiveOptionSpy = vi.fn(async (dayId: string, optionId: string) => ({
       ...trip.days[0],
@@ -131,7 +136,11 @@ describe('ItineraryPageComponent', () => {
         },
         {
           provide: ViewportService,
-          useValue: { isDesktop: signal(false) },
+          useValue: { isDesktop: desktopSignal },
+        },
+        {
+          provide: CURRENT_TIME_PROVIDER,
+          useValue: () => mockNow,
         },
         {
           provide: NetworkStatusService,
@@ -435,5 +444,184 @@ describe('ItineraryPageComponent', () => {
       host.querySelectorAll<HTMLButtonElement>('button[disabled]'),
     ).filter((btn) => btn.hasAttribute('title'));
     expect(disabledWithTitle).toEqual([]);
+  });
+
+  it('highlights Today active slot in destination timezone and scrolls into view only once', async () => {
+    // 2026-04-01 00:30 UTC == 09:30 Asia/Tokyo, overlapping Senso-ji (09:00-11:00).
+    mockNow = new Date('2026-04-01T00:30:00Z');
+    const twoDayTrip = makeTrip();
+    twoDayTrip.days.push({
+      id: 'day-2',
+      trip_id: 'trip-1',
+      day_index: 2,
+      date: '2026-04-02',
+      title: 'Shibuya Walk',
+      active_option_id: 'opt-d2',
+      notes: null,
+      options: [
+        {
+          id: 'opt-d2',
+          trip_day_id: 'day-2',
+          label: 'Plan A',
+          sort_order: 0,
+          summary_notes: null,
+          cached_ground_distance_km: 5,
+          cached_distance_is_approx: false,
+          items: [makeItem({ id: 'item-d2', day_option_id: 'opt-d2', title: 'Harajuku' })],
+          route_segments: [],
+        },
+      ],
+    });
+    getTripMock.mockResolvedValue(twoDayTrip);
+
+    const scrollSpy = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      const fixture = TestBed.createComponent(ItineraryPageComponent);
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('.today-status-badge--current')?.textContent?.trim()).toBe('Now');
+
+      const slotCallsAfterInit = scrollSpy.mock.calls.filter(
+        (args) => (args[0] as ScrollIntoViewOptions | undefined)?.block === 'center',
+      );
+      expect(slotCallsAfterInit.length).toBe(1);
+
+      // Selecting another item or returning to Today must not hijack scroll a second time.
+      TestBed.inject(ItineraryStore).selectDay(2);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(host.querySelector('.today-status-badge')).toBeNull();
+
+      TestBed.inject(ItineraryStore).selectDay(1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const slotCallsLater = scrollSpy.mock.calls.filter(
+        (args) => (args[0] as ScrollIntoViewOptions | undefined)?.block === 'center',
+      );
+      expect(slotCallsLater.length).toBe(1);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it('switches days via mobile horizontal swipe and respects edge, vertical, desktop, and modal guards', async () => {
+    const twoDayTrip = makeTrip();
+    twoDayTrip.days.push({
+      id: 'day-2',
+      trip_id: 'trip-1',
+      day_index: 2,
+      date: '2026-04-02',
+      title: 'Shibuya Walk',
+      active_option_id: 'opt-d2',
+      notes: null,
+      options: [
+        {
+          id: 'opt-d2',
+          trip_day_id: 'day-2',
+          label: 'Plan A',
+          sort_order: 0,
+          summary_notes: null,
+          cached_ground_distance_km: 5,
+          cached_distance_is_approx: false,
+          items: [makeItem({ id: 'item-d2', day_option_id: 'opt-d2', title: 'Harajuku' })],
+          route_segments: [],
+        },
+      ],
+    });
+    getTripMock.mockResolvedValue(twoDayTrip);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const store = TestBed.inject(ItineraryStore);
+    const host = fixture.nativeElement as HTMLElement;
+    const timelineScroll = host.querySelector('.timeline-scroll') as HTMLElement;
+    const cardTarget = host.querySelector('.card-title') as HTMLElement;
+
+    const dispatchSwipe = (
+      target: EventTarget,
+      start: { x: number; y: number },
+      end: { x: number; y: number },
+      extraTouches: { x: number; y: number }[] = [],
+    ): void => {
+      const toPoint = (pt: { x: number; y: number }) => ({
+        clientX: pt.x,
+        clientY: pt.y,
+        pageX: pt.x,
+        pageY: pt.y,
+      });
+      const startTouches = [toPoint(start), ...extraTouches.map(toPoint)];
+      const startEvent = Object.assign(new Event('touchstart', { bubbles: true }), {
+        touches: startTouches,
+        targetTouches: startTouches,
+        changedTouches: startTouches,
+      });
+      target.dispatchEvent(startEvent);
+
+      const endPoint = toPoint(end);
+      const endEvent = Object.assign(new Event('touchend', { bubbles: true }), {
+        touches: [],
+        targetTouches: [],
+        changedTouches: [endPoint],
+      });
+      target.dispatchEvent(endEvent);
+      fixture.detectChanges();
+    };
+
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Swipe right on Day 1 does not wrap.
+    dispatchSwipe(cardTarget, { x: 100, y: 240 }, { x: 220, y: 245 });
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Edge-start swipe (x < 28) is ignored.
+    dispatchSwipe(cardTarget, { x: 15, y: 240 }, { x: 180, y: 245 });
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Vertical scroll gesture is ignored.
+    dispatchSwipe(cardTarget, { x: 240, y: 200 }, { x: 170, y: 340 });
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Multi-touch is ignored.
+    dispatchSwipe(cardTarget, { x: 240, y: 240 }, { x: 140, y: 240 }, [{ x: 260, y: 260 }]);
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Valid swipe left advances Day 1 -> Day 2.
+    dispatchSwipe(cardTarget, { x: 260, y: 240 }, { x: 150, y: 245 });
+    expect(store.selectedDayIndex()).toBe(2);
+    expect(host.querySelector('.day-content-stage')?.classList.contains('day-enter-next')).toBe(true);
+
+    // Swipe left on last day does not wrap.
+    const day2Target = host.querySelector('.day-chapter-kicker') ?? timelineScroll;
+    dispatchSwipe(day2Target, { x: 260, y: 240 }, { x: 150, y: 245 });
+    expect(store.selectedDayIndex()).toBe(2);
+
+    // Blocked when mobile map sheet is open.
+    store.setMobileMapOpen(true);
+    dispatchSwipe(day2Target, { x: 120, y: 240 }, { x: 240, y: 245 });
+    expect(store.selectedDayIndex()).toBe(2);
+    store.setMobileMapOpen(false);
+
+    // Ignored on desktop viewport.
+    desktopSignal.set(true);
+    dispatchSwipe(day2Target, { x: 120, y: 240 }, { x: 240, y: 245 });
+    expect(store.selectedDayIndex()).toBe(2);
+    desktopSignal.set(false);
+
+    // Valid swipe right goes Day 2 -> Day 1.
+    dispatchSwipe(day2Target, { x: 120, y: 240 }, { x: 240, y: 245 });
+    expect(store.selectedDayIndex()).toBe(1);
+    expect(host.querySelector('.day-content-stage')?.classList.contains('day-enter-prev')).toBe(true);
   });
 });

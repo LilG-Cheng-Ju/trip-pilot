@@ -42,6 +42,12 @@ import {
   MENU_OVERLAY_POSITIONS,
 } from '../../core/utils/overlay-positions';
 import {
+  evaluateHorizontalSwipe,
+  isWithinViewportEdgeGuard,
+  resolveAdjacentDayIndex,
+  shouldIgnoreSwipeStartTarget,
+} from '../../core/utils/swipe-gesture.utils';
+import {
   buildDayMapPins,
   buildDayMapRoutes,
   buildLocalNameCardData,
@@ -53,9 +59,18 @@ import {
   LocalNameCardData,
   toStayMapPin,
 } from '../../core/utils/travel-format.utils';
+import {
+  CURRENT_TIME_PROVIDER,
+  getDestinationNow,
+  resolveTodaySlotHighlight,
+  resolveTripTimezone,
+  TodaySlotHighlight,
+  TodaySlotStatus,
+} from '../../core/utils/trip-context.utils';
 import { ViewportService } from '../../core/utils/viewport.service';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { LocalNameCardModalComponent } from '../../shared/local-name-card-modal.component';
+import { ModalStackService } from '../../shared/modal-stack.service';
 import { TripSubnavComponent } from '../../shared/trip-subnav.component';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
@@ -119,6 +134,8 @@ export class ItineraryPageComponent implements OnInit {
   private readonly network = inject(NetworkStatusService);
   private readonly tripStore = inject(TripStore);
   private readonly route = inject(ActivatedRoute);
+  private readonly modalStack = inject(ModalStackService);
+  private readonly clock = inject(CURRENT_TIME_PROVIDER);
 
   protected readonly isOfflineReadOnly = computed(
     () => !this.network.isOnline() || this.store.usingOfflineCache(),
@@ -166,7 +183,13 @@ export class ItineraryPageComponent implements OnInit {
   });
   protected readonly mobileHeaderCollapsed = signal(false);
   protected readonly editingDayThemeId = signal<string | null>(null);
+  protected readonly dayTransitionDirection = signal<'none' | 'next' | 'prev'>('none');
   protected readonly readInputValue = readInputValue;
+
+  private readonly nowTimestamp = signal<Date>(this.clock());
+  private autoScrolledTripId: string | null = null;
+  private isSlotDragging = false;
+  private swipeStart: { x: number; y: number } | null = null;
 
   private readonly addItemBtn = viewChild<ElementRef<HTMLButtonElement>>('addItemBtn');
   private readonly itemFormModal = viewChild(ItemFormModalComponent);
@@ -239,7 +262,66 @@ export class ItineraryPageComponent implements OnInit {
       };
       window.addEventListener('scroll', onWindowScroll, { passive: true });
       this.destroyRef.onDestroy(() => window.removeEventListener('scroll', onWindowScroll));
+
+      const clockTimerId = window.setInterval(() => {
+        this.nowTimestamp.set(this.clock());
+      }, 60_000);
+      const onVisibilityChange = (): void => {
+        if (!this.doc.hidden) {
+          this.nowTimestamp.set(this.clock());
+        }
+      };
+      this.doc.addEventListener('visibilitychange', onVisibilityChange);
+      this.destroyRef.onDestroy(() => {
+        window.clearInterval(clockTimerId);
+        this.doc.removeEventListener('visibilitychange', onVisibilityChange);
+      });
     }
+
+    // One-shot auto-scroll to Today's highlighted slot when first opening today's itinerary.
+    effect(() => {
+      const trip = this.store.trip();
+      const day = this.store.selectedDay();
+      if (!trip || !day || this.store.loading() || this.autoScrolledTripId === trip.id) {
+        return;
+      }
+      const todayIso = this.destinationNow().isoDate;
+      if (day.date !== todayIso) {
+        if (!this.store.syncing()) {
+          this.autoScrolledTripId = trip.id;
+        }
+        return;
+      }
+      const highlight = this.todaySlotHighlight();
+      if (!highlight) {
+        if (!this.store.syncing()) {
+          this.autoScrolledTripId = trip.id;
+        }
+        return;
+      }
+      this.autoScrolledTripId = trip.id;
+      const targetItemId = highlight.itemId;
+      afterNextRender(
+        () => {
+          const container = this.timelineScroll()?.nativeElement;
+          const target = container
+            ? Array.from(container.querySelectorAll<HTMLElement>('[data-slot-item-id]')).find(
+                (el) => el.getAttribute('data-slot-item-id') === targetItemId,
+              )
+            : undefined;
+          if (target && typeof target.scrollIntoView === 'function') {
+            const reducedMotion =
+              typeof window !== 'undefined' &&
+              window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+            target.scrollIntoView({
+              behavior: reducedMotion ? 'auto' : 'smooth',
+              block: 'center',
+            });
+          }
+        },
+        { injector: this.injector },
+      );
+    });
   }
 
   /** Groups items sharing a choice_group_id into single timeline slots. */
@@ -247,6 +329,27 @@ export class ItineraryPageComponent implements OnInit {
     const option = this.store.selectedOption();
     return option ? groupItemsIntoSlots(option.items) : [];
   });
+
+  protected readonly destinationNow = computed(() => {
+    const trip = this.store.trip();
+    const activeItems = this.timelineSlots().map((slot) => slot.activeItem);
+    const tz = resolveTripTimezone(trip, activeItems);
+    return getDestinationNow(tz, this.nowTimestamp());
+  });
+
+  protected readonly todaySlotHighlight = computed<TodaySlotHighlight | null>(() => {
+    const day = this.store.selectedDay();
+    if (!day) {
+      return null;
+    }
+    const now = this.destinationNow();
+    return resolveTodaySlotHighlight(day.date, this.timelineSlots(), now.isoDate, now.secondsOfDay);
+  });
+
+  protected slotHighlightStatus(slot: ItinerarySlot): TodaySlotStatus | null {
+    const highlight = this.todaySlotHighlight();
+    return highlight && highlight.slotKey === slot.key ? highlight.status : null;
+  }
 
   protected readonly departureStayMapPin = computed<StayMapPin | null>(() =>
     toStayMapPin(this.store.departureStay()),
@@ -382,7 +485,109 @@ export class ItineraryPageComponent implements OnInit {
     }
   }
 
-  protected selectDay(dayIndex: number, event?: Event): void {
+  protected onSlotDragStarted(): void {
+    this.isSlotDragging = true;
+    this.swipeStart = null;
+  }
+
+  protected onSlotDragEnded(): void {
+    this.isSlotDragging = false;
+  }
+
+  protected onTimelineTouchStart(event: TouchEvent): void {
+    if (this.viewport.isDesktop() || this.isSwipeBlocked()) {
+      this.swipeStart = null;
+      return;
+    }
+    if (event.touches.length !== 1) {
+      this.swipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    const viewportWidth =
+      typeof window !== 'undefined' ? window.innerWidth || this.doc.documentElement.clientWidth : 0;
+    if (isWithinViewportEdgeGuard(touch.clientX, viewportWidth)) {
+      this.swipeStart = null;
+      return;
+    }
+    const boundary = this.timelineScroll()?.nativeElement ?? null;
+    if (shouldIgnoreSwipeStartTarget(event.target, boundary)) {
+      this.swipeStart = null;
+      return;
+    }
+    this.swipeStart = { x: touch.clientX, y: touch.clientY };
+  }
+
+  protected onTimelineTouchMove(event: TouchEvent): void {
+    if (!this.swipeStart) {
+      return;
+    }
+    if (event.touches.length !== 1 || this.isSwipeBlocked()) {
+      this.swipeStart = null;
+    }
+  }
+
+  protected onTimelineTouchEnd(event: TouchEvent): void {
+    const start = this.swipeStart;
+    this.swipeStart = null;
+    if (!start || this.viewport.isDesktop() || this.isSwipeBlocked()) {
+      return;
+    }
+    if (event.touches.length > 0 || event.changedTouches.length !== 1) {
+      return;
+    }
+    const touch = event.changedTouches[0];
+    const delta = evaluateHorizontalSwipe({
+      startX: start.x,
+      startY: start.y,
+      endX: touch.clientX,
+      endY: touch.clientY,
+    });
+    if (delta === 0) {
+      return;
+    }
+    const trip = this.store.trip();
+    if (!trip) {
+      return;
+    }
+    const nextDayIndex = resolveAdjacentDayIndex(trip.days, this.store.selectedDayIndex(), delta);
+    if (nextDayIndex === null) {
+      return;
+    }
+    this.selectDay(nextDayIndex, undefined, delta === 1 ? 'next' : 'prev');
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }
+
+  protected onTimelineTouchCancel(): void {
+    this.swipeStart = null;
+  }
+
+  private isSwipeBlocked(): boolean {
+    return (
+      this.isSlotDragging ||
+      this.editingDayThemeId() !== null ||
+      this.addTypeMenuOpen() ||
+      this.store.mobileMapOpen() ||
+      this.showItemModal() ||
+      this.showQuickExpenseModal() ||
+      this.showShareModal() ||
+      this.pendingDeleteDay() !== null ||
+      this.pendingDeleteItem() !== null ||
+      this.movingItemTarget() !== null ||
+      this.localNameCardItem() !== null ||
+      this.modalStack.hasOpenModal() ||
+      this.modalStack.hasActiveCdkOverlay()
+    );
+  }
+
+  protected selectDay(
+    dayIndex: number,
+    event?: Event,
+    direction: 'none' | 'next' | 'prev' = 'none',
+  ): void {
+    this.dayTransitionDirection.set(direction);
     this.mobileHeaderCollapsed.set(false);
     this.editingDayThemeId.set(null);
     this.store.selectDay(dayIndex);

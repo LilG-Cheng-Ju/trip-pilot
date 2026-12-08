@@ -18,6 +18,7 @@ import {
   isKoreaNavigationTarget,
   NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
+import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 
 /** Compact timeline connector pill for LOCAL_TRANSIT segments. */
@@ -28,11 +29,24 @@ import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-m
   template: `
     <div class="connector-wrap">
       <div class="connector-line" aria-hidden="true"></div>
-      <div class="connector-pill">
+      <div
+        class="connector-pill"
+        [class.today-current]="todayStatus() === 'current'"
+        [class.today-next]="todayStatus() === 'next'"
+      >
         <span class="ms-icon sm" aria-hidden="true">subway</span>
         <span class="connector-title" [title]="item().title">{{ item().title }}</span>
         @if (detail('duration_minutes')) {
           <span class="tabular-nums connector-dur">· {{ detail('duration_minutes') }} min</span>
+        }
+        @if (todayStatus(); as status) {
+          <span
+            class="today-status-badge"
+            [class.today-status-badge--current]="status === 'current'"
+            [class.today-status-badge--next]="status === 'next'"
+          >
+            {{ (status === 'current' ? 'itinerary.today.current' : 'itinerary.today.next') | t }}
+          </span>
         }
         @if (naverNavigation(); as naverNav) {
           <button
@@ -161,6 +175,7 @@ export class ItineraryTransitCardComponent {
   readonly canMoveDown = input(true);
   readonly showMoveToDay = input(false);
   readonly tripCountryCodes = input<readonly string[]>([]);
+  readonly todayStatus = input<TodaySlotStatus | null>(null);
 
   readonly moveUp = output<ItineraryItem>();
   readonly moveDown = output<ItineraryItem>();

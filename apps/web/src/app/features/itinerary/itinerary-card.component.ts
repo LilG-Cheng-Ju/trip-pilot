@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryFlightCardComponent } from './itinerary-flight-card.component';
 import { ItineraryTransitCardComponent } from './itinerary-transit-card.component';
@@ -24,6 +25,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         [canMoveDown]="canMoveDown()"
         [showMoveToDay]="showMoveToDay()"
         [tripCountryCodes]="tripCountryCodes()"
+        [todayStatus]="todayStatus()"
         (moveUp)="moveUp.emit($event)"
         (moveDown)="moveDown.emit($event)"
         (moveToDay)="moveToDay.emit($event)"
@@ -41,6 +43,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         [canMoveDown]="canMoveDown()"
         [showMoveToDay]="showMoveToDay()"
         [expenseSummary]="expenseSummary()"
+        [todayStatus]="todayStatus()"
         (cardClicked)="cardClicked.emit($event)"
         (moveUp)="moveUp.emit($event)"
         (moveDown)="moveDown.emit($event)"
@@ -61,6 +64,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         [showMoveToDay]="showMoveToDay()"
         [expenseSummary]="expenseSummary()"
         [tripCountryCodes]="tripCountryCodes()"
+        [todayStatus]="todayStatus()"
         (cardClicked)="cardClicked.emit($event)"
         (moveUp)="moveUp.emit($event)"
         (moveDown)="moveDown.emit($event)"
@@ -85,6 +89,7 @@ export class ItineraryCardComponent {
   readonly showMoveToDay = input(false);
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
   readonly tripCountryCodes = input<readonly string[]>([]);
+  readonly todayStatus = input<TodaySlotStatus | null>(null);
 
   readonly cardClicked = output<string>();
   readonly moveUp = output<ItineraryItem>();
