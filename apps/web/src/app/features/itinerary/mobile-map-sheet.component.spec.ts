@@ -176,6 +176,7 @@ describe('MobileMapSheetComponent', () => {
     const mainBtn = pill.querySelector('.local-pill-main') as HTMLButtonElement;
     const copyBtn = pill.querySelector('.local-pill-copy') as HTMLButtonElement;
     expect(mainBtn.textContent?.trim()).toBe('경복궁');
+    expect(mainBtn.querySelector('.local-pill-expand-ico')).toBeNull();
     expect(mainBtn.getAttribute('aria-label')).toContain('경복궁');
     expect(copyBtn.getAttribute('aria-label')).toContain('경복궁');
 

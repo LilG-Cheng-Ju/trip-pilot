@@ -118,12 +118,37 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--color-map-flight-border` | `#c4924c` | `#f2efe9` | Flight marker border |
 | `--color-map-departure-border` | `#162136` | `#8cbaf9` | Departure marker border |
 
+### Outdoor High-Contrast Showcard (`--color-showcard-*`)
+
+`LocalNameCardModalComponent` intentionally locks to Tripilot light paper (`#ffffff` / `#f8f7f4`) and ink-navy (`#162136`) via `color-scheme: light` even when Dark Mode is active, ensuring maximum outdoor daylight legibility when handing a phone to drivers or venue staff.
+
+| Token | Value (Light & Dark Locked) | Role |
+|---|---|---|
+| `--color-showcard-bg` | `#ffffff` | Primary showcard paper surface |
+| `--color-showcard-surface` | `#f8f7f4` | Showcard footer & close button surface |
+| `--color-showcard-ink` | `#162136` | Primary local-name & code ink |
+| `--color-showcard-ink-secondary` | `#454e5d` | Original title & address ink |
+| `--color-showcard-ink-muted` | `#5e6673` | Confirmation/ref label ink |
+| `--color-showcard-border` | `rgba(20, 24, 31, 0.11)` | Subtle showcard hairlines |
+| `--color-showcard-border-strong` | `rgba(20, 24, 31, 0.22)` | Quiet action outline & drag handle |
+| `--color-showcard-hover` | `rgba(20, 24, 31, 0.055)` | Quiet action & close button hover wash |
+| `--color-showcard-btn-bg` | `#162136` | Primary showcard CTA background |
+| `--color-showcard-btn-hover` | `#253552` | Primary showcard CTA hover background |
+| `--color-showcard-btn-fg` | `#ffffff` | Primary showcard CTA ink |
+| `--color-showcard-accent-bg` | `#faf3e8` | Copied feedback soft gold wash |
+| `--color-showcard-accent-ink` | `#8b652d` | Copied feedback ink & border |
+| `--color-showcard-focus` | `#8b652d` | Keyboard focus ring inside light showcard |
+
 ---
 
 ## 4. Component & Accessibility Stack (Synchronized with Implementation)
 - **Angular Material M3 (`@angular/material`)**: Used for `MatSelect`, `MatDatepicker`, and `MatTimepicker` via `--mat-sys-*` token bridging and official `mat.form-field-overrides` / `mat.datepicker-overrides` / `mat.timepicker-overrides` / `mat.select-overrides` / `mat.option-overrides` / `mat.icon-button-overrides` in `material-theme.scss` (zero `::ng-deep`, zero `!important`).
-- **Angular CDK (`@angular/cdk`)**: Powers `CdkTrapFocus` inside `AppModalComponent`, `@angular/cdk/overlay` (`CdkOverlayOrigin` / `CdkConnectedOverlay`) for overflow menus and pickers, `@angular/cdk/a11y` keyboard navigation (`handleTablistKeydown`, `handleMenuKeydown`), and `@angular/cdk/drag-drop` for itinerary slot reordering (paired with single-pointer up/down button alternatives).
+- **Angular CDK (`@angular/cdk`)**: Powers `CdkTrapFocus` inside `AppModalComponent` and `LocalNameCardModalComponent`, `@angular/cdk/overlay` (`CdkOverlayOrigin` / `CdkConnectedOverlay`) for overflow menus and pickers, `@angular/cdk/a11y` keyboard navigation (`handleTablistKeydown`, `handleMenuKeydown`), and `@angular/cdk/drag-drop` for itinerary slot reordering (paired with single-pointer up/down button alternatives).
 - **`AppModalComponent` (`apps/web/src/app/shared/modal.component.ts`)**: Centered modal on desktop (`>= 640px`), bottom sheet on mobile (`max-height: 90dvh`, `overscroll-behavior: contain`, safe-area padding), focus capture/restoration, `Escape` dismissal, and built-in non-native inline `[dirty]` close-guard bar (`modal.unsavedChangesPrompt`).
+- **`LocalNameCardModalComponent` (`apps/web/src/app/shared/local-name-card-modal.component.ts` + `.css`)**: Editorial light-paper showcard (`2px` `--color-accent` top hairline, `--color-showcard-*` tokens) with mobile swipe-to-dismiss bottom sheet (`< 640px`), desktop centered modal (`>= 640px`), `CdkTrapFocus`, `Escape`/backdrop dismissal, compositor-only `showcard-enter` animation (`prefers-reduced-motion: reduce` safe), contextual inline address-copy button, and a balanced 2-action footer (50/50 grid on mobile, right-aligned on desktop).
+- **Itinerary Micro-Signifiers (`components.css` & Itinerary Cards)**:
+  - `.local-name-pill`: `--radius-sm` split chip pairing the local venue name (opens `LocalNameCardModalComponent`) with a one-tap copy button.
+  - Today Progress markers: `today-current` (warm champagne hairline + subtle wash on the active stop), `today-next` (calm emphasized border on the upcoming stop), and `day-chip.is-today` (gold pip indicator on today's day selector).
 - **MapLibre GL JS (`ItineraryMapComponent`)**: Paired Positron (Light) and Fiord (Dark) vector styles with camera-preserving style switch on `ThemeService.resolvedTheme()`, visible attribution, `role="region"` + `aria-label`, and `prefers-reduced-motion` instant camera fallback.
 
 ---
@@ -142,7 +167,7 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 ---
 
 ## 6. Domain Rules & Non-Goals
-- **85–90% neutral canvas + elevated surfaces + crisp ink**; zero thick colored left stripes on cards or toasts (use `7px` semantic dots + matching map pins).
+- **85–90% neutral canvas + elevated surfaces + crisp ink**; zero thick colored left stripes on cards or toasts (use `7px` semantic dots + matching map pins, plus subtle `2px` `--color-accent` top hairline on the showcard and `today-current` / `today-next` / `day-chip.is-today` Today Progress micro-signifiers).
 - **Zero native browser popups**: Ban `confirm()` / `alert()`; use Undo or `AppConfirmModalComponent` / `AppModalComponent` dirty-close guard.
 - **Zero AI-slop clichés**: No purple-cyan gradients, no neon glassmorphism, no emoji UI icons, no marketing heroes inside app workspaces, no `::ng-deep`, no `!important`, and no `transition: all`.
 - **Microcopy**: Concise, confident copy (`尚未新增住宿`, 3–8 word empty states, zero tutorial parentheses in placeholders).

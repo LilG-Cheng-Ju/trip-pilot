@@ -488,6 +488,7 @@
 }
 
 .day-chip {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -495,7 +496,7 @@
   justify-content: center;
   gap: 4px;
   min-width: 60px;
-  padding: 6px 10px;
+  padding: 6px 10px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--color-chip-idle);
@@ -529,7 +530,7 @@
 
 .day-date {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   line-height: 1.05;
   letter-spacing: 0.02em;
   opacity: 0.78;
@@ -545,6 +546,27 @@
   opacity: 0.85;
 }
 
+.day-chip.is-today::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-accent-ink);
+  pointer-events: none;
+}
+
+.day-chip.active.is-today::after {
+  background: var(--color-accent-light);
+}
+
+:root[data-theme='dark'] .day-chip.active.is-today::after {
+  background: var(--color-on-primary);
+}
+
 @media (min-width: 768px) {
   .day-scroll-btn {
     display: inline-flex;
@@ -557,7 +579,7 @@
 
   .day-chip {
     min-width: 70px;
-    padding: 7px 13px;
+    padding: 7px 13px 9px;
     border-radius: var(--radius-sm);
     gap: 4px;
   }
@@ -730,7 +752,7 @@
   align-items: stretch;
   max-width: 100%;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-alt);
   color: var(--color-text-secondary);
 }
@@ -754,8 +776,8 @@
 .local-pill-main {
   gap: 5px;
   min-width: 0;
-  padding: 5px 10px 5px 12px;
-  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  padding: 4px 10px;
+  border-radius: calc(var(--radius-sm) - 1px) 0 0 calc(var(--radius-sm) - 1px);
   color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -771,8 +793,8 @@
 .local-pill-copy {
   justify-content: center;
   flex-shrink: 0;
-  padding: 5px 10px 5px 8px;
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  padding: 4px 8px;
+  border-radius: 0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0;
   color: var(--color-text-secondary);
 }
 
@@ -806,10 +828,11 @@
 .today-status-badge {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   flex-shrink: 0;
-  padding: 2px 5px;
+  padding: 2px 6px;
   border-radius: var(--radius-xs);
-  font-size: 0.65rem;
+  font-size: var(--text-badge);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: 0.04em;
@@ -820,6 +843,15 @@
   background: var(--color-accent-soft);
   color: var(--color-accent-ink);
   border: 1px solid var(--color-accent-border);
+}
+
+.today-status-badge--current::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
 }
 
 .today-status-badge--next {

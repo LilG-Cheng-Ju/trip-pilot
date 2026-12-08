@@ -197,8 +197,20 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       background: var(--color-surface);
       border: 1px solid var(--color-border);
     }
-    .standard-card:hover {
+    .standard-card.today-current {
+      border-color: var(--color-accent-border);
+      background: color-mix(in srgb, var(--color-accent-soft) 45%, var(--color-surface));
+    }
+    .standard-card.today-next {
       border-color: var(--color-border-strong);
+    }
+    @media (hover: hover) {
+      .standard-card:hover {
+        border-color: var(--color-border-strong);
+      }
+      .standard-card.today-current:hover {
+        border-color: var(--color-accent);
+      }
     }
     .standard-card.today-current .time-text {
       color: var(--color-accent-ink);
@@ -307,7 +319,6 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .head-nav-btn {
       color: var(--color-heading);
     }
-    .head-nav-btn:hover:not(:disabled),
     .head-nav-btn:focus-visible:not(:disabled) {
       background: var(--color-hover-wash);
       color: var(--color-heading);
@@ -315,10 +326,19 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .icon-btn.expense-trigger {
       color: var(--color-accent-ink);
     }
-    .icon-btn.expense-trigger:hover:not(:disabled),
     .icon-btn.expense-trigger:focus-visible:not(:disabled) {
       background: var(--color-accent-tint);
       color: var(--color-accent-ink);
+    }
+    @media (hover: hover) {
+      .head-nav-btn:hover:not(:disabled) {
+        background: var(--color-hover-wash);
+        color: var(--color-heading);
+      }
+      .icon-btn.expense-trigger:hover:not(:disabled) {
+        background: var(--color-accent-tint);
+        color: var(--color-accent-ink);
+      }
     }
     .card-title {
       margin: 2px 0 3px;
@@ -386,6 +406,12 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       .head-actions .icon-btn {
         min-width: 28px;
         min-height: 28px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card,
+      .pin-badge {
+        transition: none;
       }
     }
   `,

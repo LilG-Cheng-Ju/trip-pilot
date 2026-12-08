@@ -208,10 +208,10 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
         transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
         opacity 180ms ease,
         visibility 180ms ease;
-      will-change: transform;
     }
     .mobile-map-sheet.dragging {
       transition: none;
+      will-change: transform;
     }
     .mobile-map-sheet.is-closed {
       transform: translateY(calc(100% + 120px));
@@ -410,6 +410,11 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
     @media (min-width: 1024px) {
       .mobile-map-sheet {
         display: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mobile-map-sheet {
+        transition: none;
       }
     }
   `,

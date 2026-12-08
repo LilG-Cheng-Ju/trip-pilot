@@ -384,6 +384,8 @@ describe('ItineraryCardComponent', () => {
 
     const mainBtn = pill.querySelector('.local-pill-main') as HTMLButtonElement;
     const copyBtn = pill.querySelector('.local-pill-copy') as HTMLButtonElement;
+    expect(mainBtn.textContent?.trim()).toBe('명동교자');
+    expect(mainBtn.querySelector('.local-pill-expand-ico')).toBeNull();
 
     mainBtn.click();
     expect(shown).toEqual([spot]);
@@ -471,5 +473,28 @@ describe('ItineraryCardComponent', () => {
 
     expect(host.querySelector('.connector-pill')?.classList.contains('today-current')).toBe(true);
     expect(host.querySelector('.today-status-badge--current')?.textContent?.trim()).toBe('Now');
+  });
+
+  it('uses near_me icon on LOCAL_TRANSIT Google Maps link for non-Korea targets', async () => {
+    const transit = makeItem({
+      id: 'lt-jp',
+      type: 'LOCAL_TRANSIT',
+      title: 'Ginza Line to Asakusa',
+      address: 'Asakusa Station',
+      latitude: 35.7107,
+      longitude: 139.7983,
+      details: { duration_minutes: 12 },
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', transit);
+    fixture.componentRef.setInput('tripCountryCodes', ['JP']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const gmapsLink = host.querySelector('a.connector-link') as HTMLAnchorElement;
+    expect(gmapsLink).toBeTruthy();
+    expect(gmapsLink.getAttribute('href')).toContain('google.com/maps');
+    expect(gmapsLink.querySelector('.ms-icon')?.textContent?.trim()).toBe('near_me');
   });
 });

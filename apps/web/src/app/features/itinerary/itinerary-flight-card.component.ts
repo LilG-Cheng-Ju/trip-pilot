@@ -115,6 +115,9 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       color: var(--color-on-hero);
       border: 1px solid var(--color-hero-border);
     }
+    .flight-card.today-current {
+      border-color: var(--color-accent);
+    }
     .flight-card.today-current .time {
       color: var(--color-accent-light);
       opacity: 1;
@@ -149,7 +152,6 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       color: var(--color-on-hero);
       opacity: 0.82;
     }
-    .icon-btn--dark:hover:not(:disabled),
     .icon-btn--dark:active:not(:disabled),
     .icon-btn--dark:focus-visible:not(:disabled) {
       background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
@@ -159,10 +161,20 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .icon-btn--dark.accent-dark {
       color: var(--color-accent-light);
     }
-    .icon-btn--dark.accent-dark:hover:not(:disabled),
     .icon-btn--dark.accent-dark:focus-visible:not(:disabled) {
       background: var(--color-accent-tint);
       color: var(--color-accent-light);
+    }
+    @media (hover: hover) {
+      .icon-btn--dark:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--color-on-hero) 14%, transparent);
+        color: var(--color-on-hero);
+        opacity: 1;
+      }
+      .icon-btn--dark.accent-dark:hover:not(:disabled) {
+        background: var(--color-accent-tint);
+        color: var(--color-accent-light);
+      }
     }
     .icon-btn--dark:focus-visible:not(:disabled),
     .icon-btn--dark.accent-dark:focus-visible:not(:disabled) {
@@ -205,6 +217,11 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       color: var(--color-accent-light);
       font-size: 0.75rem;
       font-weight: 600;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card {
+        transition: none;
+      }
     }
   `,
 })

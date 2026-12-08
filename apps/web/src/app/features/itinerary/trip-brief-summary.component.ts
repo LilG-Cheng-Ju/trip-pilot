@@ -416,10 +416,6 @@ import {
       cursor: pointer;
       transition: background-color 140ms ease, color 140ms ease;
     }
-    .dossier-action:hover {
-      background: var(--color-surface-alt);
-      color: var(--color-accent-ink);
-    }
     .dossier-action:focus-visible,
     .vault-row:focus-visible {
       outline: 2px solid var(--color-focus-ring);
@@ -495,8 +491,14 @@ import {
     .vault-row:last-child {
       border-bottom: none;
     }
-    .vault-row:hover {
-      background: var(--color-surface-alt);
+    @media (hover: hover) {
+      .dossier-action:hover {
+        background: var(--color-surface-alt);
+        color: var(--color-accent-ink);
+      }
+      .vault-row:hover {
+        background: var(--color-surface-alt);
+      }
     }
     .vault-ico {
       color: var(--color-accent);
@@ -538,6 +540,12 @@ import {
       .brief-grid {
         grid-template-columns: 1fr 1fr;
         align-items: start;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dossier-action,
+      .vault-row {
+        transition: none;
       }
     }
   `,

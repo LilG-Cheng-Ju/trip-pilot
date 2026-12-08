@@ -56,9 +56,11 @@
                 type="button"
                 role="tab"
                 [attr.aria-selected]="store.selectedDay()?.id === day.id"
+                [attr.aria-current]="day.date === destinationNow().isoDate ? 'date' : null"
                 [attr.tabindex]="store.selectedDay()?.id === day.id ? 0 : -1"
                 class="day-chip tabular-nums"
                 [class.active]="store.selectedDay()?.id === day.id"
+                [class.is-today]="day.date === destinationNow().isoDate"
                 (click)="selectDay(day.day_index, $event)"
               >
                 <span class="day-num">Day {{ day.day_index }}</span>
@@ -109,6 +111,7 @@
           </div>
         }
         @if (store.selectedDay(); as day) {
+          <!-- Re-mount day stage per day ID so directional CSS entry animations re-trigger cleanly. -->
           @for (activeDay of [day]; track activeDay.id) {
             <div
               class="day-content-stage"

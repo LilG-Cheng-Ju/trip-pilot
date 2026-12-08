@@ -751,4 +751,47 @@ describe('ItineraryPageComponent', () => {
     expect(dialog).toBeTruthy();
     expect(dialog.textContent).toContain('浅草寺');
   });
+
+  it('marks only the day matching destinationNow().isoDate with .day-chip.is-today', async () => {
+    // 2026-04-01 00:30 UTC == 09:30 Asia/Tokyo -> matches Day 1 (2026-04-01), not Day 2 (2026-04-02).
+    mockNow = new Date('2026-04-01T00:30:00Z');
+    const twoDayTrip = makeTrip();
+    twoDayTrip.days.push({
+      id: 'day-2',
+      trip_id: 'trip-1',
+      day_index: 2,
+      date: '2026-04-02',
+      title: 'Shibuya Walk',
+      active_option_id: 'opt-d2',
+      notes: null,
+      options: [
+        {
+          id: 'opt-d2',
+          trip_day_id: 'day-2',
+          label: 'Plan A',
+          sort_order: 0,
+          summary_notes: null,
+          cached_ground_distance_km: 5,
+          cached_distance_is_approx: false,
+          items: [makeItem({ id: 'item-d2', day_option_id: 'opt-d2', title: 'Harajuku' })],
+          route_segments: [],
+        },
+      ],
+    });
+    getTripMock.mockResolvedValue(twoDayTrip);
+
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const chips = Array.from(host.querySelectorAll<HTMLButtonElement>('.day-chip'));
+    expect(chips).toHaveLength(2);
+    expect(chips[0].classList.contains('is-today')).toBe(true);
+    expect(chips[0].getAttribute('aria-current')).toBe('date');
+    expect(chips[1].classList.contains('is-today')).toBe(false);
+    expect(chips[1].getAttribute('aria-current')).toBeNull();
+  });
 });

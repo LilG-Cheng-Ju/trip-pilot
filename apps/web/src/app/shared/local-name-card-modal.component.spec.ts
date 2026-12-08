@@ -182,7 +182,8 @@ describe('LocalNameCardModalComponent', () => {
 
     expect(writeTextMock).toHaveBeenCalledWith(SAMPLE_CARD.address);
     expect(copyAddressBtn.classList.contains('is-copied')).toBe(true);
-    expect(copyAddressBtn.textContent).toContain('Copied');
+    expect(copyAddressBtn.textContent).toContain('check');
+    expect(copyAddressBtn.getAttribute('aria-label')).toBe('Copied');
 
     vi.advanceTimersByTime(1700);
     fixture.detectChanges();
@@ -214,12 +215,16 @@ describe('LocalNameCardModalComponent', () => {
     (host.querySelector('.showcard-backdrop') as HTMLElement).click();
     expect(closedCount).toBe(2);
 
-    // Short swipe (< 84px) springs back without closing; full swipe (>= 84px) emits closed.
+    // Short swipe (< 84px) toggles .dragging during drag and springs back without closing; full swipe (>= 84px) emits closed.
+    const panel = host.querySelector('.showcard-panel') as HTMLElement;
     const head = host.querySelector('.showcard-head') as HTMLElement;
     head.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientY: 100, button: 0, bubbles: true }));
+    fixture.detectChanges();
+    expect(panel.classList.contains('dragging')).toBe(true);
     head.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 140, bubbles: true }));
     head.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 140, bubbles: true }));
     fixture.detectChanges();
+    expect(panel.classList.contains('dragging')).toBe(false);
     expect(closedCount).toBe(2);
 
     head.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, clientY: 100, button: 0, bubbles: true }));
@@ -304,12 +309,23 @@ describe('LocalNameCardModalComponent', () => {
     expect(getComputedStyle(panel).backgroundColor).toBe(lightBg);
     expect(getComputedStyle(panel).color).toBe(lightColor);
 
+    expect(host.querySelector('.showcard-secondary-row')).toBeNull();
+    const copyNameBtn = host.querySelector('.showcard-footer > .showcard-copy-name-btn') as HTMLButtonElement;
+    expect(copyNameBtn).toBeTruthy();
+    expect(copyNameBtn.textContent).toContain('Copy Name');
+    expect(copyNameBtn.getAttribute('aria-label')).toContain(SAMPLE_CARD.localName);
+    expect(host.querySelector('.showcard-address-row > .showcard-copy-address-btn')).toBeTruthy();
+    expect(host.querySelector('.showcard-footer > .showcard-copy-address-btn')).toBeNull();
+    expect(host.querySelector('.showcard-footer > .showcard-maps-link')).toBeTruthy();
+
     const showcardStyleText = Array.from(document.head.querySelectorAll('style'))
       .map((s) => s.textContent ?? '')
       .filter((text) => text.includes('.showcard-panel'))
       .join('\n');
     expect(showcardStyleText).toContain('var(--color-showcard-bg)');
     expect(showcardStyleText).toContain('var(--color-showcard-ink)');
+    expect(showcardStyleText).toContain('var(--color-accent)');
+    expect(showcardStyleText).toContain('showcard-enter');
     expect(showcardStyleText).not.toContain('var(--color-surface)');
     expect(showcardStyleText).not.toContain('var(--color-text-primary)');
   });

@@ -78,8 +78,24 @@ const DESKTOP_BREAKPOINT_PX = 640;
           <div class="showcard-body">
             <h2 [id]="titleId" class="showcard-local-name">{{ c.localName }}</h2>
 
-            @if (c.address) {
-              <p class="showcard-address">{{ c.address }}</p>
+            @if (c.address; as address) {
+              <div class="showcard-address-row">
+                <p class="showcard-address">{{ address }}</p>
+                <button
+                  type="button"
+                  class="showcard-inline-copy showcard-copy-address-btn"
+                  [class.is-copied]="copiedAddress()"
+                  [title]="copiedAddress() ? ('common.copied' | t) : ('localCard.copyAddress' | t)"
+                  [attr.aria-label]="
+                    copiedAddress() ? ('common.copied' | t) : ('localCard.copyAddress' | t)
+                  "
+                  (click)="copyAddress(address)"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">
+                    {{ copiedAddress() ? 'check' : 'content_copy' }}
+                  </span>
+                </button>
+              </div>
             }
 
             @if (c.confirmationCode; as code) {
@@ -102,6 +118,7 @@ const DESKTOP_BREAKPOINT_PX = 640;
               type="button"
               class="showcard-btn showcard-btn--primary showcard-copy-name-btn"
               [class.is-copied]="copiedLocalName()"
+              [attr.aria-label]="'localCard.copyAria' | t: { name: c.localName }"
               (click)="copyLocalName(c.localName)"
             >
               <span class="ms-icon sm" aria-hidden="true">
@@ -112,353 +129,36 @@ const DESKTOP_BREAKPOINT_PX = 640;
               </span>
             </button>
 
-            @if (c.address || activeNaverNavigation() || safeGoogleMapsUrl()) {
-              <div class="showcard-secondary-row">
-                @if (c.address; as address) {
-                  <button
-                    type="button"
-                    class="showcard-btn showcard-btn--quiet showcard-copy-address-btn"
-                    [class.is-copied]="copiedAddress()"
-                    (click)="copyAddress(address)"
-                  >
-                    <span class="ms-icon sm" aria-hidden="true">
-                      {{ copiedAddress() ? 'check' : 'content_copy' }}
-                    </span>
-                    <span>
-                      {{ copiedAddress() ? ('common.copied' | t) : ('localCard.copyAddress' | t) }}
-                    </span>
-                  </button>
-                }
-
-                @if (activeNaverNavigation(); as naverNav) {
-                  <button
-                    type="button"
-                    class="showcard-btn showcard-btn--quiet showcard-maps-link"
-                    [title]="'common.navigateNaver' | t"
-                    [attr.aria-label]="'common.navigateNaver' | t"
-                    (click)="openNaverMap(naverNav)"
-                  >
-                    <span class="ms-icon sm" aria-hidden="true">near_me</span>
-                    <span>{{ 'localCard.openMap' | t }}</span>
-                  </button>
-                } @else if (safeGoogleMapsUrl(); as url) {
-                  <a
-                    class="showcard-btn showcard-btn--quiet showcard-maps-link"
-                    [href]="url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    [title]="'common.openInGoogleMaps' | t"
-                    [attr.aria-label]="'common.openInGoogleMaps' | t"
-                  >
-                    <span class="ms-icon sm" aria-hidden="true">map</span>
-                    <span>{{ 'localCard.openMap' | t }}</span>
-                  </a>
-                }
-              </div>
+            @if (activeNaverNavigation(); as naverNav) {
+              <button
+                type="button"
+                class="showcard-btn showcard-btn--quiet showcard-maps-link"
+                [title]="'common.navigateNaver' | t"
+                [attr.aria-label]="'common.navigateNaver' | t"
+                (click)="openNaverMap(naverNav)"
+              >
+                <span class="ms-icon sm" aria-hidden="true">near_me</span>
+                <span>{{ 'localCard.openMap' | t }}</span>
+              </button>
+            } @else if (safeGoogleMapsUrl(); as url) {
+              <a
+                class="showcard-btn showcard-btn--quiet showcard-maps-link"
+                [href]="url"
+                target="_blank"
+                rel="noopener noreferrer"
+                [title]="'common.openInGoogleMaps' | t"
+                [attr.aria-label]="'common.openInGoogleMaps' | t"
+              >
+                <span class="ms-icon sm" aria-hidden="true">map</span>
+                <span>{{ 'localCard.openMap' | t }}</span>
+              </a>
             }
           </footer>
         </div>
       </div>
     }
   `,
-  styles: `
-    .showcard-backdrop {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 0;
-      background: var(--color-scrim);
-      backdrop-filter: blur(3px);
-    }
-
-    .showcard-panel {
-      color-scheme: light;
-      position: relative;
-      width: 100%;
-      max-width: none;
-      max-height: 88dvh;
-      height: auto;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      background-color: var(--color-showcard-bg);
-      color: var(--color-showcard-ink);
-      border: 1px solid var(--color-showcard-border);
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      box-shadow: var(--shadow-float);
-      overflow: hidden;
-      transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      will-change: transform;
-    }
-
-    .showcard-panel.dragging {
-      transition: none;
-    }
-
-    .showcard-head {
-      position: relative;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: var(--space-3);
-      padding: calc(var(--space-3) + 6px) var(--space-5) 0;
-      flex-shrink: 0;
-      touch-action: none;
-      user-select: none;
-      cursor: grab;
-    }
-
-    .showcard-head:active {
-      cursor: grabbing;
-    }
-
-    .showcard-handle {
-      position: absolute;
-      top: 7px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 36px;
-      height: 4px;
-      border-radius: var(--radius-pill);
-      background-color: var(--color-showcard-border-strong);
-    }
-
-    .showcard-orig-title {
-      margin: 5px 0 0;
-      min-width: 0;
-      flex: 1;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 1.4;
-      color: var(--color-showcard-ink-secondary);
-      overflow-wrap: break-word;
-    }
-
-    .showcard-close-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      padding: 0;
-      border: 1px solid var(--color-showcard-border);
-      border-radius: var(--radius-pill);
-      background-color: var(--color-showcard-surface);
-      color: var(--color-showcard-ink-secondary);
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background-color 140ms ease, color 140ms ease;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .showcard-close-btn::after {
-      content: '';
-      position: absolute;
-      inset: -5px;
-    }
-
-    @media (hover: hover) {
-      .showcard-close-btn:hover {
-        background-color: var(--color-showcard-hover);
-        color: var(--color-showcard-ink);
-      }
-    }
-
-    .showcard-body {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-5) var(--space-5);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
-
-    .showcard-local-name {
-      margin: 0;
-      font-size: clamp(1.9rem, 8vw, 2.75rem);
-      line-height: 1.2;
-      word-break: keep-all;
-      overflow-wrap: break-word;
-      text-wrap: balance;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--color-showcard-ink);
-    }
-
-    .showcard-address {
-      margin: 0;
-      font-size: 0.95rem;
-      line-height: 1.55;
-      color: var(--color-showcard-ink-secondary);
-      word-break: keep-all;
-      overflow-wrap: break-word;
-    }
-
-    .showcard-code-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: var(--space-1) var(--space-3);
-      margin-top: var(--space-2);
-      padding-top: var(--space-3);
-      border-top: 1px solid var(--color-showcard-border);
-    }
-
-    .showcard-code-label {
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--color-showcard-ink-muted);
-    }
-
-    .showcard-code-value {
-      font-size: 1.2rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: var(--color-showcard-ink);
-      word-break: break-all;
-      user-select: all;
-    }
-
-    .showcard-footer {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
-      border-top: 1px solid var(--color-showcard-border);
-      background-color: var(--color-showcard-surface);
-      flex-shrink: 0;
-    }
-
-    .showcard-secondary-row {
-      display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-      gap: var(--space-2);
-    }
-
-    .showcard-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-height: 44px;
-      padding: 9px 14px;
-      border-radius: var(--radius-sm);
-      font: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      line-height: 1.2;
-      text-decoration: none;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .showcard-btn--primary {
-      width: 100%;
-      border: 1px solid var(--color-showcard-btn-bg);
-      background-color: var(--color-showcard-btn-bg);
-      color: var(--color-showcard-btn-fg);
-    }
-
-    @media (hover: hover) {
-      .showcard-btn--primary:hover:not(.is-copied) {
-        border-color: var(--color-showcard-btn-hover);
-        background-color: var(--color-showcard-btn-hover);
-      }
-    }
-
-    .showcard-btn--quiet {
-      border: 1px solid var(--color-showcard-border-strong);
-      background-color: var(--color-showcard-bg);
-      color: var(--color-showcard-ink);
-    }
-
-    @media (hover: hover) {
-      .showcard-btn--quiet:hover:not(.is-copied) {
-        background-color: var(--color-showcard-hover);
-      }
-    }
-
-    .showcard-btn.is-copied {
-      border-color: var(--color-showcard-accent-ink);
-      background-color: var(--color-showcard-accent-bg);
-      color: var(--color-showcard-accent-ink);
-    }
-
-    .showcard-close-btn:focus-visible,
-    .showcard-btn:focus-visible {
-      outline: 2px solid var(--color-showcard-focus);
-      outline-offset: 2px;
-    }
-
-    @media (min-width: 640px) {
-      .showcard-backdrop {
-        align-items: center;
-        padding: var(--space-4);
-      }
-
-      .showcard-panel {
-        max-width: 520px;
-        max-height: 85dvh;
-        border-radius: var(--radius-lg);
-      }
-
-      .showcard-head {
-        padding: var(--space-4) var(--space-5) 0;
-        touch-action: auto;
-        cursor: default;
-      }
-
-      .showcard-head:active {
-        cursor: default;
-      }
-
-      .showcard-handle {
-        display: none;
-      }
-
-      .showcard-body {
-        padding: var(--space-3) var(--space-5) var(--space-5);
-      }
-
-      .showcard-local-name {
-        font-size: clamp(1.75rem, 3vw, 2.25rem);
-      }
-
-      .showcard-footer {
-        flex-direction: row;
-        align-items: center;
-        flex-wrap: wrap;
-        padding: var(--space-3) var(--space-5);
-      }
-
-      .showcard-btn--primary {
-        width: auto;
-      }
-
-      .showcard-secondary-row {
-        display: inline-flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .showcard-panel,
-      .showcard-close-btn,
-      .showcard-btn {
-        transition: none;
-      }
-    }
-  `,
+  styleUrl: './local-name-card-modal.component.css',
 })
 export class LocalNameCardModalComponent implements OnDestroy {
   readonly card = input<LocalNameCardData | null>(null);

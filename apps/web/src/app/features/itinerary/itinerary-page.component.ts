@@ -573,7 +573,7 @@ export class ItineraryPageComponent implements OnInit {
       return;
     }
     this.selectDay(nextDayIndex, undefined, delta === 1 ? 'next' : 'prev');
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    if (typeof window !== 'undefined' && window.scrollY > 0 && typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }

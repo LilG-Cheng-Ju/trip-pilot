@@ -178,43 +178,45 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
               </a>
 
               <div class="card-actions" (click)="$event.stopPropagation()">
-                <a
-                  class="card-ghost-action"
-                  [routerLink]="['/trips', trip.id, 'brief']"
-                  (click)="$event.stopPropagation(); tripStore.setLastSelectedTripId(trip.id)"
-                >
-                  <span class="ms-icon sm" aria-hidden="true">summarize</span>
-                  <span>{{ 'trip.tab.brief' | t }}</span>
-                </a>
-                <a
-                  class="card-ghost-action"
-                  [routerLink]="['/trips', trip.id, 'expenses']"
-                  (click)="$event.stopPropagation(); tripStore.setLastSelectedTripId(trip.id)"
-                >
-                  <span class="ms-icon sm" aria-hidden="true">payments</span>
-                  <span>{{ 'common.expenses' | t }}</span>
-                </a>
-                @if (trip.status === 'PLANNING' || trip.status === 'ACTIVE') {
-                  <button
-                    type="button"
+                <div class="card-quick-actions">
+                  <a
                     class="card-ghost-action"
-                    [disabled]="isOfflineReadOnly()"
-                    (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'COMPLETED')"
+                    [routerLink]="['/trips', trip.id, 'brief']"
+                    (click)="$event.stopPropagation(); tripStore.setLastSelectedTripId(trip.id)"
                   >
-                    <span class="ms-icon sm" aria-hidden="true">check_circle</span>
-                    <span>{{ 'trips.action.complete' | t }}</span>
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    class="card-ghost-action alert"
-                    [disabled]="isOfflineReadOnly()"
-                    (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'PLANNING')"
+                    <span class="ms-icon sm" aria-hidden="true">summarize</span>
+                    <span>{{ 'trip.tab.brief' | t }}</span>
+                  </a>
+                  <a
+                    class="card-ghost-action"
+                    [routerLink]="['/trips', trip.id, 'expenses']"
+                    (click)="$event.stopPropagation(); tripStore.setLastSelectedTripId(trip.id)"
                   >
-                    <span class="ms-icon sm" aria-hidden="true">undo</span>
-                    <span>{{ 'trips.action.undoComplete' | t }}</span>
-                  </button>
-                }
+                    <span class="ms-icon sm" aria-hidden="true">payments</span>
+                    <span>{{ 'common.expenses' | t }}</span>
+                  </a>
+                  @if (trip.status === 'PLANNING' || trip.status === 'ACTIVE') {
+                    <button
+                      type="button"
+                      class="card-ghost-action"
+                      [disabled]="isOfflineReadOnly()"
+                      (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'COMPLETED')"
+                    >
+                      <span class="ms-icon sm" aria-hidden="true">check_circle</span>
+                      <span>{{ 'trips.action.complete' | t }}</span>
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="card-ghost-action alert"
+                      [disabled]="isOfflineReadOnly()"
+                      (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'PLANNING')"
+                    >
+                      <span class="ms-icon sm" aria-hidden="true">undo</span>
+                      <span>{{ 'trips.action.undoComplete' | t }}</span>
+                    </button>
+                  }
+                </div>
                 <div class="card-util-actions">
                   <button
                     type="button"
@@ -387,8 +389,10 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       transition: border-color 140ms ease;
       -webkit-tap-highlight-color: transparent;
     }
-    .trip-card:hover {
-      border-color: var(--color-border-strong);
+    @media (hover: hover) {
+      .trip-card:hover {
+        border-color: var(--color-border-strong);
+      }
     }
     .trip-card:focus-visible {
       outline: 2px solid var(--color-focus-ring);
@@ -455,17 +459,36 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     }
     .card-actions {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
-      gap: 4px;
+      justify-content: space-between;
+      gap: 6px;
       padding-top: var(--space-2);
       border-top: 1px solid var(--color-border-soft);
+    }
+    .card-quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 4px;
+      min-width: 0;
+      flex: 1 1 auto;
     }
     .card-util-actions {
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      margin-left: auto;
+      flex-shrink: 0;
+      align-self: flex-start;
+    }
+    .card-icon-btn {
+      min-width: 30px;
+      min-height: 30px;
+    }
+    .card-icon-btn::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
     }
     .card-ghost-action {
       display: inline-flex;
@@ -481,6 +504,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       font: inherit;
       font-size: 0.74rem;
       font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
       transition: background-color 140ms ease, color 140ms ease;
     }
@@ -491,7 +515,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       opacity: 0.4;
       cursor: not-allowed;
     }
-    .card-ghost-action:hover:not(:disabled),
     .card-ghost-action:focus-visible:not(:disabled) {
       background: var(--color-hover-wash);
       color: var(--color-heading);
@@ -499,10 +522,19 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     .card-ghost-action.alert {
       color: var(--color-danger);
     }
-    .card-ghost-action.alert:hover,
     .card-ghost-action.alert:focus-visible {
       background: var(--color-danger-soft);
       color: var(--color-danger);
+    }
+    @media (hover: hover) {
+      .card-ghost-action:hover:not(:disabled) {
+        background: var(--color-hover-wash);
+        color: var(--color-heading);
+      }
+      .card-ghost-action.alert:hover {
+        background: var(--color-danger-soft);
+        color: var(--color-danger);
+      }
     }
     @media (min-width: 640px) {
       .trip-title {
@@ -511,11 +543,17 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
       .card-ghost-action {
         gap: 4px;
         min-height: 32px;
-        padding: 4px 7px;
-        font-size: 0.78rem;
+        padding: 4px 6px;
+        font-size: 0.76rem;
       }
       .card-ghost-action:first-child {
-        margin-left: -7px;
+        margin-left: -6px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .trip-card,
+      .card-ghost-action {
+        transition: none;
       }
     }
   `,

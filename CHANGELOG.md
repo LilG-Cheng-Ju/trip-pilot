@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.3-beta (2026-12-09) — 今日進度視覺層次與大字卡質感優化
+*Today Highlight & Showcard Visual Polish*
+
+- 強化當日進行中行程與今天天數標示，快速瀏覽更清楚
+- 調整當地名稱大字卡留白與操作列，出示時字體更醒目
+- 統一卡片與行前摘要的當地名稱標籤樣式與導航圖示
+
 ## v0.13.2-beta (2026-12-09) — 導航判定、大字卡與記帳輸入修正
 *Navigation, Showcard & Input Fixes*
 

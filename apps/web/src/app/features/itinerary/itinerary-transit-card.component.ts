@@ -64,7 +64,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
             [title]="'common.navigate' | t"
             [attr.aria-label]="'common.navigate' | t"
           >
-            <span class="ms-icon sm" aria-hidden="true">open_in_new</span>
+            <span class="ms-icon sm" aria-hidden="true">near_me</span>
           </a>
         }
         @if (!readOnly()) {
@@ -124,6 +124,14 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       font-size: 0.76rem;
       font-weight: 600;
     }
+    .connector-pill.today-current {
+      border-color: var(--color-accent-border);
+      background: color-mix(in srgb, var(--color-accent-soft) 55%, var(--color-surface));
+      color: var(--color-heading);
+    }
+    .connector-pill.today-next {
+      border-color: var(--color-border-strong);
+    }
     .connector-title {
       min-width: 0;
       overflow: hidden;
@@ -150,7 +158,6 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .connector-link {
       color: var(--color-primary);
     }
-    .connector-link:hover:not(:disabled),
     .connector-link:focus-visible:not(:disabled) {
       background: var(--color-primary-tint);
       color: var(--color-primary);
@@ -158,10 +165,19 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
     .connector-spend-btn {
       color: var(--color-accent-ink);
     }
-    .connector-spend-btn:hover:not(:disabled),
     .connector-spend-btn:focus-visible:not(:disabled) {
       background: var(--color-accent-tint);
       color: var(--color-accent-ink);
+    }
+    @media (hover: hover) {
+      .connector-link:hover:not(:disabled) {
+        background: var(--color-primary-tint);
+        color: var(--color-primary);
+      }
+      .connector-spend-btn:hover:not(:disabled) {
+        background: var(--color-accent-tint);
+        color: var(--color-accent-ink);
+      }
     }
   `,
 })

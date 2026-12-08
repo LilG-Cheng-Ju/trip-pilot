@@ -189,7 +189,12 @@ describe('TripsPageComponent', () => {
     expect(card.querySelector('.country-badge')).toBeNull();
     expect(card.querySelector('.days-badge')).toBeNull();
 
-    const ghostLinks = Array.from(card.querySelectorAll('.card-actions a.card-ghost-action')).map(
+    const quickGroup = card.querySelector('.card-actions > .card-quick-actions') as HTMLElement;
+    const utilGroup = card.querySelector('.card-actions > .card-util-actions') as HTMLElement;
+    expect(quickGroup).toBeTruthy();
+    expect(utilGroup).toBeTruthy();
+
+    const ghostLinks = Array.from(quickGroup.querySelectorAll('a.card-ghost-action')).map(
       (el) => ({
         text: el.textContent?.trim(),
         href: el.getAttribute('href'),
@@ -199,6 +204,9 @@ describe('TripsPageComponent', () => {
       { text: expect.stringContaining('Brief'), href: '/trips/trip-1/brief' },
       { text: expect.stringContaining('Expenses'), href: '/trips/trip-1/expenses' },
     ]);
+    const completeBtn = quickGroup.querySelector('button.card-ghost-action') as HTMLButtonElement;
+    expect(completeBtn.textContent).toContain('Complete');
+    expect(utilGroup.querySelectorAll('.card-icon-btn').length).toBe(2);
 
     const router = TestBed.inject(Router);
     const navCalls: unknown[] = [];

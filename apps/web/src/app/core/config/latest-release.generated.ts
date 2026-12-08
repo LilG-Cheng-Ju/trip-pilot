@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.2-beta",
+  "version": "0.13.3-beta",
   "date": "2026-12-09",
   "title": {
-    "zh-TW": "導航判定、大字卡與記帳輸入修正",
-    "en": "Navigation, Showcard & Input Fixes"
+    "zh-TW": "今日進度視覺層次與大字卡質感優化",
+    "en": "Today Highlight & Showcard Visual Polish"
   },
   "changes": {
     "zh-TW": [
-      "修正九州行程誤判韓國導航，並改善桌機與手機開啟體驗",
-      "手機地圖預覽卡新增當地名稱按鈕，可直接開啟大字卡",
-      "補齊記帳與分帳欄位數字鍵盤，並加強滑動切天防誤觸"
+      "強化當日進行中行程與今天天數標示，快速瀏覽更清楚",
+      "調整當地名稱大字卡留白與操作列，出示時字體更醒目",
+      "統一卡片與行前摘要的當地名稱標籤樣式與導航圖示"
     ],
     "en": [
-      "Fixes Japan Kyushu Naver Map false positives and improves desktop and mobile link handling",
-      "Adds local-name showcard access directly from the mobile map preview card",
-      "Brings numeric keypads to all expense fields and reduces accidental day-swipe switches"
+      "Refines today's active stop styling and marks today's day chip for faster scanning",
+      "Improves local-name showcard spacing and action bar layout so display text stands out",
+      "Unifies local-name chip geometry with consistent navigation icons across cards and brief"
     ]
   }
 };
