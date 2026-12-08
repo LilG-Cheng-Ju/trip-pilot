@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.0-beta (2026-12-08) — 韓國導航地圖與當地名稱大字卡
+*Korea Naver Map & Local Name Card*
+
+- 韓國行程可一鍵改用 Naver Map 導航，也能在設定頁自由切換
+- 點擊當地名稱可展開高對比大字卡，方便搭車或報到時直接出示
+- 手機記帳輸入金額與匯率時直接跳出數字鍵盤，填寫花費更省時
+
 ## v0.12.4-beta (2026-12-08) — 編輯防呆、地圖縮放與操作穩定優化
 *Unsaved Edit Guard & Map Zoom Polish*
 
