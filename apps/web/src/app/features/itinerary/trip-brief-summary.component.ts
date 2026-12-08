@@ -14,9 +14,7 @@ import { ItineraryItem } from '../../core/models/tripilot.models';
 import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
-  buildNaverMapNavigation,
   getItemDetailString,
-  isKoreaNavigationTarget,
   NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
 import {
@@ -24,7 +22,6 @@ import {
   StaySpan,
   TripAttachmentEntry,
 } from '../../core/utils/trip-brief.utils';
-import { NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 
 /** Pure presentational editorial dossier summary (stays, flights, reserved transit, attachments). */
 @Component({
@@ -554,20 +551,18 @@ export class TripBriefSummaryComponent {
 
   readonly showLocalNameCard = output<ItineraryItem>();
 
-  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly navPref = inject(NavigationPreferenceService);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
-  private cancelNaverFallback: (() => void) | null = null;
   protected readonly copiedId = signal<string | null>(null);
+  protected readonly openNaverMap = this.navPref.createNaverLauncher(this.destroyRef);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== null) {
         clearTimeout(this.copyTimer);
         this.copyTimer = null;
       }
-      this.cancelNaverFallback?.();
-      this.cancelNaverFallback = null;
     });
   }
 
@@ -580,14 +575,7 @@ export class TripBriefSummaryComponent {
   }
 
   protected naverNavigation(item: ItineraryItem): NaverMapNavigation | null {
-    return this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), item)
-      ? buildNaverMapNavigation(item)
-      : null;
-  }
-
-  protected openNaverMap(nav: NaverMapNavigation): void {
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = this.openNaver(nav);
+    return this.navPref.resolveNaverNavigation(this.tripCountryCodes(), item);
   }
 
   protected async copyText(id: string, text: string): Promise<void> {

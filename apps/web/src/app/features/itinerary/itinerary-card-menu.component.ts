@@ -13,7 +13,6 @@ import {
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { NAVER_MAP_OPENER, NaverMapOpener } from '../../core/services/navigation-preference.service';
 import { handleMenuKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
@@ -22,7 +21,6 @@ import {
 } from '../../core/utils/overlay-positions';
 
 export type CardMenuVariant = 'standard' | 'dark' | 'connector';
-export { NAVER_MAP_OPENER, type NaverMapOpener };
 
 /** Shared overflow action menu trigger and CDK Overlay dropdown for itinerary cards. */
 @Component({

@@ -15,15 +15,12 @@ import { ItineraryItem } from '../../core/models/tripilot.models';
 import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
-  buildNaverMapNavigation,
   getItemDetailString,
-  isKoreaNavigationTarget,
-  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
 import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryCardFooterComponent } from './itinerary-card-footer.component';
-import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
+import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
 
 /** Standard itinerary card for SPOT, FOOD, STAY, and RESERVED_TRANSIT entries. */
 @Component({
@@ -416,37 +413,28 @@ export class ItineraryVenueCardComponent {
   readonly deleted = output<string>();
   readonly showLocalNameCard = output<ItineraryItem>();
 
-  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly navPref = inject(NavigationPreferenceService);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
-  private cancelNaverFallback: (() => void) | null = null;
   protected readonly copiedLocal = signal(false);
 
   protected readonly googleMapsUrl = computed(() => buildGoogleMapsUrl(this.item()));
-  protected readonly naverNavigation = computed<NaverMapNavigation | null>(() =>
-    this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), this.item())
-      ? buildNaverMapNavigation(this.item())
-      : null,
+  protected readonly naverNavigation = computed(() =>
+    this.navPref.resolveNaverNavigation(this.tripCountryCodes(), this.item()),
   );
+  protected readonly openNaverMap = this.navPref.createNaverLauncher(this.destroyRef);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== null) {
         clearTimeout(this.copyTimer);
         this.copyTimer = null;
       }
-      this.cancelNaverFallback?.();
-      this.cancelNaverFallback = null;
     });
   }
 
   protected detail(key: string): string | null {
     return getItemDetailString(this.item().details, key);
-  }
-
-  protected openNaverMap(nav: NaverMapNavigation): void {
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = this.openNaver(nav);
   }
 
   protected typeLabel():

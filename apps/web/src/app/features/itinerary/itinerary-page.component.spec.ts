@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -623,5 +623,132 @@ describe('ItineraryPageComponent', () => {
     dispatchSwipe(day2Target, { x: 120, y: 240 }, { x: 240, y: 245 });
     expect(store.selectedDayIndex()).toBe(1);
     expect(host.querySelector('.day-content-stage')?.classList.contains('day-enter-prev')).toBe(true);
+  });
+
+  it('aborts day swipe after mid-gesture vertical scroll (> 24px) even when finger drifts horizontally near startY', async () => {
+    const twoDayTrip = makeTrip();
+    twoDayTrip.days.push({
+      id: 'day-2',
+      trip_id: 'trip-1',
+      day_index: 2,
+      date: '2026-04-02',
+      title: 'Shibuya Walk',
+      active_option_id: 'opt-d2',
+      notes: null,
+      options: [
+        {
+          id: 'opt-d2',
+          trip_day_id: 'day-2',
+          label: 'Plan A',
+          sort_order: 0,
+          summary_notes: null,
+          cached_ground_distance_km: 5,
+          cached_distance_is_approx: false,
+          items: [makeItem({ id: 'item-d2', day_option_id: 'opt-d2', title: 'Harajuku' })],
+          route_segments: [],
+        },
+      ],
+    });
+    getTripMock.mockResolvedValue(twoDayTrip);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const store = TestBed.inject(ItineraryStore);
+    const host = fixture.nativeElement as HTMLElement;
+    const cardTarget = host.querySelector('.card-title') as HTMLElement;
+
+    const toPoint = (pt: { x: number; y: number }) => ({
+      clientX: pt.x,
+      clientY: pt.y,
+      pageX: pt.x,
+      pageY: pt.y,
+    });
+    const emitTouch = (type: 'touchstart' | 'touchmove' | 'touchend', pt: { x: number; y: number }) => {
+      const point = toPoint(pt);
+      const activeTouches = type === 'touchend' ? [] : [point];
+      cardTarget.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), {
+          touches: activeTouches,
+          targetTouches: activeTouches,
+          changedTouches: [point],
+        }),
+      );
+    };
+
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Scroll 60px down, then drift 110px left back near startY: must NOT switch days.
+    emitTouch('touchstart', { x: 260, y: 200 });
+    emitTouch('touchmove', { x: 255, y: 260 });
+    emitTouch('touchmove', { x: 150, y: 205 });
+    emitTouch('touchend', { x: 150, y: 205 });
+    fixture.detectChanges();
+    expect(store.selectedDayIndex()).toBe(1);
+
+    // Crisp horizontal swipe with small 8px vertical jitter switches Day 1 -> Day 2.
+    emitTouch('touchstart', { x: 260, y: 240 });
+    emitTouch('touchmove', { x: 210, y: 248 });
+    emitTouch('touchmove', { x: 150, y: 244 });
+    emitTouch('touchend', { x: 150, y: 244 });
+    fixture.detectChanges();
+    expect(store.selectedDayIndex()).toBe(2);
+  });
+
+  it('opens local-name showcard and copies local name from MobileMapSheet Split Pill', async () => {
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextSpy },
+    });
+
+    const trip = makeTrip();
+    trip.days[0].options[0].items[0] = makeItem({
+      id: 'item-a1',
+      day_option_id: 'opt-a',
+      title: 'Senso-ji Temple',
+      details: { local_name: '浅草寺' },
+    });
+    getTripMock.mockResolvedValue(trip);
+
+    const fixture = TestBed.createComponent(ItineraryPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const store = TestBed.inject(ItineraryStore);
+    store.selectItem('item-a1');
+    store.setMobileMapOpen(true);
+    fixture.detectChanges();
+
+    for (const block of await fixture.getDeferBlocks()) {
+      await block.render(DeferBlockState.Complete);
+    }
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const sheetPill = host.querySelector('app-mobile-map-sheet .local-name-pill') as HTMLElement;
+    expect(sheetPill).toBeTruthy();
+
+    const mainBtn = sheetPill.querySelector('.local-pill-main') as HTMLButtonElement;
+    const copyBtn = sheetPill.querySelector('.local-pill-copy') as HTMLButtonElement;
+
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(writeTextSpy).toHaveBeenCalledWith('浅草寺');
+
+    mainBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const dialog = host.querySelector('app-local-name-card-modal [role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('浅草寺');
   });
 });

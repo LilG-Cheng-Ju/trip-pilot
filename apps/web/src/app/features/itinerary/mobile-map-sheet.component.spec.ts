@@ -5,9 +5,11 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { ItineraryItem } from '../../core/models/tripilot.models';
 import {
   LOCAL_NAV_MAP_STORAGE_KEY,
+  NAVER_MAP_OPENER,
   NavigationPreferenceService,
+  NaverMapOpener,
 } from '../../core/services/navigation-preference.service';
-import { NAVER_MAP_OPENER, NaverMapOpener } from './itinerary-card-menu.component';
+import { ModalStackService } from '../../shared/modal-stack.service';
 import { MobileMapSheetComponent } from './mobile-map-sheet.component';
 
 function makeSpot(overrides: Partial<ItineraryItem> = {}): ItineraryItem {
@@ -147,5 +149,70 @@ describe('MobileMapSheetComponent', () => {
     const gmapsLink = host.querySelector('.mini-actions a.mini-btn.primary') as HTMLAnchorElement;
     expect(gmapsLink).toBeTruthy();
     expect(gmapsLink.getAttribute('href')).toContain('google.com/maps');
+  });
+
+  it('renders local-name Split Pill that emits showLocalNameCard on main click and copies on copy click', async () => {
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextSpy },
+    });
+
+    const spot = makeSpot();
+    const fixture = TestBed.createComponent(MobileMapSheetComponent);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('tripCountryCodes', ['KR']);
+    fixture.componentRef.setInput('selectedItem', spot);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const emitted: ItineraryItem[] = [];
+    fixture.componentInstance.showLocalNameCard.subscribe((item) => emitted.push(item));
+
+    const host = fixture.nativeElement as HTMLElement;
+    const pill = host.querySelector('.mini-actions .local-name-pill') as HTMLElement;
+    expect(pill).toBeTruthy();
+
+    const mainBtn = pill.querySelector('.local-pill-main') as HTMLButtonElement;
+    const copyBtn = pill.querySelector('.local-pill-copy') as HTMLButtonElement;
+    expect(mainBtn.textContent?.trim()).toBe('경복궁');
+    expect(mainBtn.getAttribute('aria-label')).toContain('경복궁');
+    expect(copyBtn.getAttribute('aria-label')).toContain('경복궁');
+
+    mainBtn.click();
+    expect(emitted).toEqual([spot]);
+
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(writeTextSpy).toHaveBeenCalledWith('경복궁');
+    expect(copyBtn.classList.contains('is-copied')).toBe(true);
+  });
+
+  it('ignores Escape while a higher modal is stacked or IME is composing', async () => {
+    const fixture = TestBed.createComponent(MobileMapSheetComponent);
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    let closeCount = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closeCount += 1;
+    });
+
+    const imeEvent = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true });
+    document.dispatchEvent(imeEvent);
+    expect(closeCount).toBe(0);
+
+    const modalStack = TestBed.inject(ModalStackService);
+    const stackedModalToken = Symbol('showcard');
+    modalStack.register(stackedModalToken);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeCount).toBe(0);
+
+    modalStack.unregister(stackedModalToken);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeCount).toBe(1);
   });
 });

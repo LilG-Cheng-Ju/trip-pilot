@@ -2,6 +2,7 @@ import {
   evaluateHorizontalSwipe,
   isWithinViewportEdgeGuard,
   resolveAdjacentDayIndex,
+  shouldAbortHorizontalSwipe,
   shouldIgnoreSwipeStartTarget,
 } from './swipe-gesture.utils';
 
@@ -93,6 +94,40 @@ describe('swipe-gesture.utils', () => {
       expect(
         evaluateHorizontalSwipe({ startX: 200, startY: 300, endX: 195, endY: 150 }),
       ).toBe(0);
+    });
+
+    it('rejects horizontal end deltas when peak mid-gesture vertical excursion (maxAbsDy) violates axis ratio', () => {
+      // Finger scrolled 60px vertically then drifted 80px left returning near startY (endY === startY).
+      expect(
+        evaluateHorizontalSwipe({
+          startX: 260,
+          startY: 300,
+          endX: 180,
+          endY: 302,
+          maxAbsDy: 60,
+        }),
+      ).toBe(0);
+
+      // Crisp horizontal swipe with small 10px jitter still triggers day switch.
+      expect(
+        evaluateHorizontalSwipe({
+          startX: 260,
+          startY: 300,
+          endX: 180,
+          endY: 305,
+          maxAbsDy: 10,
+        }),
+      ).toBe(1);
+    });
+  });
+
+  describe('shouldAbortHorizontalSwipe', () => {
+    it('aborts when vertical movement reaches 24px and exceeds horizontal movement, or on non-finite coords', () => {
+      expect(shouldAbortHorizontalSwipe(200, 300, 210, 324)).toBe(true);
+      expect(shouldAbortHorizontalSwipe(200, 300, 215, 360)).toBe(true);
+      expect(shouldAbortHorizontalSwipe(200, 300, 230, 324)).toBe(false);
+      expect(shouldAbortHorizontalSwipe(200, 300, 120, 315)).toBe(false);
+      expect(shouldAbortHorizontalSwipe(Number.NaN, 300, 120, 315)).toBe(true);
     });
   });
 

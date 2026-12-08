@@ -7,10 +7,10 @@ import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { provideTripilotDateAdapter } from '../../core/config/material-date-formats';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ChecklistItem, TripDetail } from '../../core/models/tripilot.models';
+import { NAVER_MAP_OPENER, NaverMapOpener } from '../../core/services/navigation-preference.service';
 import { ChecklistStore } from '../../state/checklist.store';
 import { ItineraryStore } from '../../state/itinerary.store';
 import { TripStore } from '../../state/trip.store';
-import { NAVER_MAP_OPENER, NaverMapOpener } from './itinerary-card-menu.component';
 import { TripBriefPageComponent } from './trip-brief-page.component';
 
 function makeBriefTrip(): TripDetail {

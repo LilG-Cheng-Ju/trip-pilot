@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.1-beta",
-  "date": "2026-12-08",
+  "version": "0.13.2-beta",
+  "date": "2026-12-09",
   "title": {
-    "zh-TW": "行程滑動切天與今日進度標示",
-    "en": "Swipe Day Switching & Today Focus"
+    "zh-TW": "導航判定、大字卡與記帳輸入修正",
+    "en": "Navigation, Showcard & Input Fixes"
   },
   "changes": {
     "zh-TW": [
-      "手機檢視行程時可左右滑動切換天數，並避開邊緣與拖曳誤觸",
-      "當日行程自動標示進行中或下一站，初次進入即捲動至目前進度",
-      "依目的地時區判斷今日日期與時間，跨時差行程也能準確對時"
+      "修正九州行程誤判韓國導航，並改善桌機與手機開啟體驗",
+      "手機地圖預覽卡新增當地名稱按鈕，可直接開啟大字卡",
+      "補齊記帳與分帳欄位數字鍵盤，並加強滑動切天防誤觸"
     ],
     "en": [
-      "Swipe left or right on mobile itineraries to switch days without accidental triggers",
-      "Highlights your current or upcoming stop on today's schedule and scrolls there once on open",
-      "Uses the destination timezone to detect today's date and active stop across time zones"
+      "Fixes Japan Kyushu Naver Map false positives and improves desktop and mobile link handling",
+      "Adds local-name showcard access directly from the mobile map preview card",
+      "Brings numeric keypads to all expense fields and reduces accidental day-swipe switches"
     ]
   }
 };

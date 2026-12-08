@@ -22,6 +22,7 @@ import {
   formatMoney,
   groupItemsIntoSlots,
   isKoreaNavigationTarget,
+  isMobileNavigationContext,
   openNaverMapNavigation,
   OpenNaverMapOptions,
   removeItemWithChoicePromotion,
@@ -487,47 +488,81 @@ describe('travel-format.utils', () => {
       );
     });
 
-    it('detects South Korea coordinates including Seoul, Busan, Jeju, and inclusive bbox edges', () => {
+    it('returns false immediately when non-KR country codes are explicitly provided', () => {
+      // Fukuoka coordinates lie near Korea, so explicit ['JP'] must never fall back to bbox guessing.
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 33.59, longitude: 130.4 }))).toBe(
+        false,
+      );
       expect(
         isKoreaNavigationTarget(['JP'], makeItem({ latitude: 37.5665, longitude: 126.978 })),
-      ).toBe(true); // Seoul
-      expect(
-        isKoreaNavigationTarget(null, makeItem({ latitude: 35.1796, longitude: 129.0756 })),
-      ).toBe(true); // Busan
-      expect(
-        isKoreaNavigationTarget(undefined, makeItem({ latitude: 33.4996, longitude: 126.5312 })),
-      ).toBe(true); // Jeju
-
-      // Exact bbox corners (33.0..39.0, 124.0..132.0)
-      expect(isKoreaNavigationTarget([], makeItem({ latitude: 33.0, longitude: 124.0 }))).toBe(true);
-      expect(isKoreaNavigationTarget([], makeItem({ latitude: 39.0, longitude: 132.0 }))).toBe(true);
+      ).toBe(false);
     });
 
-    it('returns false outside Korea bbox or with missing/non-finite coords on non-KR trips', () => {
+    it('detects South Korea coordinates when tripCountryCodes is empty or absent', () => {
       expect(
-        isKoreaNavigationTarget(['JP'], makeItem({ latitude: 35.6762, longitude: 139.6503 })),
+        isKoreaNavigationTarget([], makeItem({ latitude: 37.5665, longitude: 126.978 })),
+      ).toBe(true); // Seoul
+      expect(
+        isKoreaNavigationTarget(null, makeItem({ latitude: 35.18, longitude: 129.07 })),
+      ).toBe(true); // Busan
+      expect(
+        isKoreaNavigationTarget(undefined, makeItem({ latitude: 34.88, longitude: 128.62 })),
+      ).toBe(true); // Geoje
+      expect(
+        isKoreaNavigationTarget(['  '], makeItem({ latitude: 33.49, longitude: 126.53 })),
+      ).toBe(true); // Jeju
+      expect(
+        isKoreaNavigationTarget([], makeItem({ latitude: 37.5, longitude: 130.86 })),
+      ).toBe(true); // Ulleungdo
+
+      // Inclusive refined bbox boundaries
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 33.0, longitude: 124.5 }))).toBe(true);
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 38.7, longitude: 131.0 }))).toBe(true);
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 34.999, longitude: 129.2 }))).toBe(
+        true,
+      );
+    });
+
+    it('excludes Kyushu/Tsushima and out-of-bounds coordinates when country codes are absent', () => {
+      for (const codes of [[], null] as const) {
+        expect(isKoreaNavigationTarget(codes, makeItem({ latitude: 33.59, longitude: 130.4 }))).toBe(
+          false,
+        ); // Fukuoka
+        expect(isKoreaNavigationTarget(codes, makeItem({ latitude: 33.26, longitude: 130.3 }))).toBe(
+          false,
+        ); // Saga
+        expect(
+          isKoreaNavigationTarget(codes, makeItem({ latitude: 33.95, longitude: 130.94 })),
+        ).toBe(false); // Shimonoseki
+        expect(isKoreaNavigationTarget(codes, makeItem({ latitude: 34.2, longitude: 129.3 }))).toBe(
+          false,
+        ); // Tsushima
+      }
+
+      expect(
+        isKoreaNavigationTarget([], makeItem({ latitude: 35.6762, longitude: 139.6503 })),
       ).toBe(false); // Tokyo
       expect(
-        isKoreaNavigationTarget(['TW'], makeItem({ latitude: 25.033, longitude: 121.5654 })),
+        isKoreaNavigationTarget([], makeItem({ latitude: 25.033, longitude: 121.5654 })),
       ).toBe(false); // Taipei
-      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 32.999, longitude: 126.5 }))).toBe(
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 32.999, longitude: 126.5 }))).toBe(
         false,
       );
-      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 39.001, longitude: 126.5 }))).toBe(
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 38.701, longitude: 126.5 }))).toBe(
         false,
       );
-      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 36.0, longitude: 123.999 }))).toBe(
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 36.0, longitude: 124.499 }))).toBe(
         false,
       );
-      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 36.0, longitude: 132.001 }))).toBe(
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 36.0, longitude: 131.001 }))).toBe(
         false,
       );
-      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: null, longitude: null }))).toBe(
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: null, longitude: null }))).toBe(
         false,
       );
-      expect(
-        isKoreaNavigationTarget(['JP'], makeItem({ latitude: Number.NaN, longitude: 127.0 })),
-      ).toBe(false);
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: Number.NaN, longitude: 127.0 }))).toBe(
+        false,
+      );
     });
   });
 
@@ -630,8 +665,48 @@ describe('travel-format.utils', () => {
     });
   });
 
+  describe('isMobileNavigationContext', () => {
+    it('prefers matchMedia coarse pointer check when available', () => {
+      expect(
+        isMobileNavigationContext({
+          matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+          navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+        }),
+      ).toBe(true);
+      expect(
+        isMobileNavigationContext({
+          matchMedia: () => ({ matches: false }),
+          navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        }),
+      ).toBe(false);
+    });
+
+    it('falls back to mobile userAgent detection when matchMedia is unavailable', () => {
+      expect(
+        isMobileNavigationContext({
+          navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' },
+        }),
+      ).toBe(true);
+      expect(
+        isMobileNavigationContext({
+          navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' },
+        }),
+      ).toBe(true);
+      expect(
+        isMobileNavigationContext({
+          navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        }),
+      ).toBe(false);
+      expect(isMobileNavigationContext({})).toBe(false);
+    });
+  });
+
   describe('openNaverMapNavigation', () => {
-    function createFakeDomEnv() {
+    function createFakeDomEnv(overrides?: {
+      withAssign?: boolean;
+      matchMedia?: (query: string) => { matches: boolean };
+      userAgent?: string;
+    }) {
       const winListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
       const docListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
 
@@ -661,18 +736,24 @@ describe('travel-format.utils', () => {
       );
 
       const openMock = vi.fn<Window['open']>(() => null);
+      const assignMock = vi.fn<(url: string) => void>();
       const setTimeoutMock = vi.fn((cb: TimerHandler, ms?: number) =>
         window.setTimeout(cb, ms),
       );
       const clearTimeoutMock = vi.fn((id?: number) => window.clearTimeout(id));
 
       const win: NonNullable<OpenNaverMapOptions['win']> = {
-        location: { href: '' },
+        location:
+          overrides?.withAssign === false ? { href: '' } : { href: '', assign: assignMock },
         open: openMock,
         addEventListener: addWinListener as unknown as Window['addEventListener'],
         removeEventListener: removeWinListener as unknown as Window['removeEventListener'],
         setTimeout: setTimeoutMock as unknown as Window['setTimeout'],
         clearTimeout: clearTimeoutMock as unknown as Window['clearTimeout'],
+        ...(overrides?.matchMedia ? { matchMedia: overrides.matchMedia } : {}),
+        ...(overrides?.userAgent !== undefined
+          ? { navigator: { userAgent: overrides.userAgent } }
+          : {}),
       };
 
       const doc: {
@@ -705,6 +786,7 @@ describe('travel-format.utils', () => {
         win,
         doc,
         openMock,
+        assignMock,
         setTimeoutMock,
         clearTimeoutMock,
         removeDocListener,
@@ -722,34 +804,83 @@ describe('travel-format.utils', () => {
       vi.useRealTimers();
     });
 
-    it('invokes app URL immediately and opens web fallback after 1200ms', () => {
-      const { win, doc, openMock, removeDocListener, removeWinListener } = createFakeDomEnv();
+    it('opens web URL synchronously in a new tab on desktop without calling openApp or timer', () => {
+      const { win, doc, openMock, assignMock, setTimeoutMock } = createFakeDomEnv({
+        matchMedia: () => ({ matches: false }),
+      });
       const openApp = vi.fn();
+      const openWebFallback = vi.fn();
       const nav = {
         appUrl: 'nmap://search?query=Seoul&appname=tripilot',
         webUrl: 'https://map.naver.com/p/search/Seoul',
       };
 
-      openNaverMapNavigation(nav, { win, doc, openApp });
+      const cancel = openNaverMapNavigation(nav, {
+        win,
+        doc,
+        isMobile: false,
+        openApp,
+        openWebFallback,
+      });
+      cancel();
+
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(openMock).toHaveBeenCalledWith(nav.webUrl, '_blank', 'noopener,noreferrer');
+      expect(openApp).not.toHaveBeenCalled();
+      expect(openWebFallback).not.toHaveBeenCalled();
+      expect(assignMock).not.toHaveBeenCalled();
+      expect(setTimeoutMock).not.toHaveBeenCalled();
+    });
+
+    it('invokes app URL immediately and opens same-tab web fallback after 1200ms on mobile', () => {
+      const { win, doc, openMock, assignMock, removeDocListener, removeWinListener } =
+        createFakeDomEnv();
+      const openApp = vi.fn();
+      const openWebFallback = vi.fn();
+      const nav = {
+        appUrl: 'nmap://search?query=Seoul&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Seoul',
+      };
+
+      openNaverMapNavigation(nav, { win, doc, isMobile: true, openApp, openWebFallback });
 
       expect(openApp).toHaveBeenCalledTimes(1);
       expect(openApp).toHaveBeenCalledWith(nav.appUrl);
-      expect(openMock).not.toHaveBeenCalled();
+      expect(openWebFallback).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(1199);
-      expect(openMock).not.toHaveBeenCalled();
+      expect(openWebFallback).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(1);
-      expect(openMock).toHaveBeenCalledTimes(1);
-      expect(openMock).toHaveBeenCalledWith(nav.webUrl, '_blank', 'noopener,noreferrer');
+      expect(openWebFallback).toHaveBeenCalledTimes(1);
+      expect(openWebFallback).toHaveBeenCalledWith(nav.webUrl);
+      expect(openMock).not.toHaveBeenCalled();
+      expect(assignMock).not.toHaveBeenCalled();
       expect(removeDocListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
       expect(removeWinListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
     });
 
-    it('cancels web fallback when visibilitychange fires with doc.hidden === true', () => {
+    it('uses win.location.assign by default for mobile web fallback after delayMs', () => {
+      const { win, doc, assignMock, openMock } = createFakeDomEnv();
+      const openApp = vi.fn();
+      const nav = {
+        appUrl: 'nmap://search?query=Busan&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Busan',
+      };
+
+      openNaverMapNavigation(nav, { win, doc, isMobile: true, delayMs: 500, openApp });
+
+      vi.advanceTimersByTime(500);
+      expect(assignMock).toHaveBeenCalledTimes(1);
+      expect(assignMock).toHaveBeenCalledWith(nav.webUrl);
+      expect(openMock).not.toHaveBeenCalled();
+    });
+
+    it('cancels web fallback when visibilitychange fires with doc.hidden === true on mobile', () => {
       const {
         win,
         doc,
+        assignMock,
         openMock,
         clearTimeoutMock,
         removeDocListener,
@@ -761,64 +892,67 @@ describe('travel-format.utils', () => {
         webUrl: 'https://map.naver.com/p/search/Busan',
       };
 
-      openNaverMapNavigation(nav, { win, doc });
+      openNaverMapNavigation(nav, { win, doc, isMobile: true });
       expect(win.location.href).toBe(nav.appUrl);
 
       doc.hidden = true;
       dispatchDoc('visibilitychange');
 
       vi.advanceTimersByTime(2000);
+      expect(assignMock).not.toHaveBeenCalled();
       expect(openMock).not.toHaveBeenCalled();
       expect(clearTimeoutMock).toHaveBeenCalledTimes(1);
       expect(removeDocListener).toHaveBeenCalled();
       expect(removeWinListener).toHaveBeenCalled();
     });
 
-    it('does not cancel web fallback when visibilitychange fires with doc.hidden === false', () => {
-      const { win, doc, openMock, dispatchDoc } = createFakeDomEnv();
+    it('does not cancel web fallback when visibilitychange fires with doc.hidden === false on mobile', () => {
+      const { win, doc, dispatchDoc } = createFakeDomEnv();
       const openApp = vi.fn();
+      const openWebFallback = vi.fn();
       const nav = {
         appUrl: 'nmap://search?query=Jeju&appname=tripilot',
         webUrl: 'https://map.naver.com/p/search/Jeju',
       };
 
-      openNaverMapNavigation(nav, { win, doc, openApp });
+      openNaverMapNavigation(nav, { win, doc, isMobile: true, openApp, openWebFallback });
 
       doc.hidden = false;
       dispatchDoc('visibilitychange');
 
       vi.advanceTimersByTime(1200);
-      expect(openMock).toHaveBeenCalledTimes(1);
-      expect(openMock).toHaveBeenCalledWith(nav.webUrl, '_blank', 'noopener,noreferrer');
+      expect(openWebFallback).toHaveBeenCalledTimes(1);
+      expect(openWebFallback).toHaveBeenCalledWith(nav.webUrl);
     });
 
-    it('cancels web fallback when pagehide fires', () => {
-      const { win, doc, openMock, clearTimeoutMock, dispatchWin } = createFakeDomEnv();
+    it('cancels web fallback when pagehide fires on mobile', () => {
+      const { win, doc, clearTimeoutMock, dispatchWin } = createFakeDomEnv();
       const openApp = vi.fn();
+      const openWebFallback = vi.fn();
       const nav = {
         appUrl: 'nmap://search?query=Incheon&appname=tripilot',
         webUrl: 'https://map.naver.com/p/search/Incheon',
       };
 
-      openNaverMapNavigation(nav, { win, doc, openApp });
+      openNaverMapNavigation(nav, { win, doc, isMobile: true, openApp, openWebFallback });
       dispatchWin('pagehide');
 
       vi.advanceTimersByTime(2000);
-      expect(openMock).not.toHaveBeenCalled();
+      expect(openWebFallback).not.toHaveBeenCalled();
       expect(clearTimeoutMock).toHaveBeenCalledTimes(1);
     });
 
     it('rejects invalid appUrl or webUrl schemes', () => {
-      const { win, doc, openMock, setTimeoutMock } = createFakeDomEnv();
+      const { win, doc, openMock, assignMock, setTimeoutMock } = createFakeDomEnv();
       const openApp = vi.fn();
 
       const cancelBadApp = openNaverMapNavigation(
         { appUrl: 'javascript:alert(1)', webUrl: 'https://map.naver.com/p/search/Seoul' },
-        { win, doc, openApp },
+        { win, doc, isMobile: true, openApp },
       );
       const cancelBadWeb = openNaverMapNavigation(
         { appUrl: 'nmap://search?query=Seoul', webUrl: 'javascript:alert(1)' },
-        { win, doc, openApp },
+        { win, doc, isMobile: true, openApp },
       );
 
       cancelBadApp();
@@ -828,6 +962,7 @@ describe('travel-format.utils', () => {
       expect(openApp).not.toHaveBeenCalled();
       expect(setTimeoutMock).not.toHaveBeenCalled();
       expect(openMock).not.toHaveBeenCalled();
+      expect(assignMock).not.toHaveBeenCalled();
     });
   });
 

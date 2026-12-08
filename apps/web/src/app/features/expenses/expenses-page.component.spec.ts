@@ -309,6 +309,9 @@ describe('ExpensesPageComponent', () => {
     titleInput.value = 'Sushi Lunch';
     titleInput.dispatchEvent(new Event('input'));
     const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    expect(amountInput.getAttribute('inputmode')).toBe('decimal');
+    const rateInput = host.querySelector('input[name="exchangeRate"]') as HTMLInputElement;
+    expect(rateInput.getAttribute('inputmode')).toBe('decimal');
     amountInput.value = '2000';
     amountInput.dispatchEvent(new Event('input'));
     daySelect.selectionChange.emit(new MatSelectChange(daySelect, 'day-2'));

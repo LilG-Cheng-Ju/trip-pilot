@@ -45,6 +45,7 @@ import {
   evaluateHorizontalSwipe,
   isWithinViewportEdgeGuard,
   resolveAdjacentDayIndex,
+  shouldAbortHorizontalSwipe,
   shouldIgnoreSwipeStartTarget,
 } from '../../core/utils/swipe-gesture.utils';
 import {
@@ -189,7 +190,7 @@ export class ItineraryPageComponent implements OnInit {
   private readonly nowTimestamp = signal<Date>(this.clock());
   private autoScrolledTripId: string | null = null;
   private isSlotDragging = false;
-  private swipeStart: { x: number; y: number } | null = null;
+  private swipeStart: { x: number; y: number; maxAbsDy: number } | null = null;
 
   private readonly addItemBtn = viewChild<ElementRef<HTMLButtonElement>>('addItemBtn');
   private readonly itemFormModal = viewChild(ItemFormModalComponent);
@@ -515,7 +516,7 @@ export class ItineraryPageComponent implements OnInit {
       this.swipeStart = null;
       return;
     }
-    this.swipeStart = { x: touch.clientX, y: touch.clientY };
+    this.swipeStart = { x: touch.clientX, y: touch.clientY, maxAbsDy: 0 };
   }
 
   protected onTimelineTouchMove(event: TouchEvent): void {
@@ -523,6 +524,22 @@ export class ItineraryPageComponent implements OnInit {
       return;
     }
     if (event.touches.length !== 1 || this.isSwipeBlocked()) {
+      this.swipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    this.swipeStart.maxAbsDy = Math.max(
+      this.swipeStart.maxAbsDy,
+      Math.abs(touch.clientY - this.swipeStart.y),
+    );
+    if (
+      shouldAbortHorizontalSwipe(
+        this.swipeStart.x,
+        this.swipeStart.y,
+        touch.clientX,
+        touch.clientY,
+      )
+    ) {
       this.swipeStart = null;
     }
   }
@@ -542,6 +559,7 @@ export class ItineraryPageComponent implements OnInit {
       startY: start.y,
       endX: touch.clientX,
       endY: touch.clientY,
+      maxAbsDy: start.maxAbsDy,
     });
     if (delta === 0) {
       return;

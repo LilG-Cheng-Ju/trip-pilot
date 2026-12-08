@@ -17,10 +17,7 @@ import {
 
 import { COPY_FEEDBACK_DURATION_MS } from '../core/constants/app-limits';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
-import {
-  NAVER_MAP_OPENER,
-  NavigationPreferenceService,
-} from '../core/services/navigation-preference.service';
+import { NavigationPreferenceService } from '../core/services/navigation-preference.service';
 import { isImeComposing } from '../core/utils/form-events.utils';
 import { LocalNameCardData, NaverMapNavigation } from '../core/utils/travel-format.utils';
 import { ModalStackService } from './modal-stack.service';
@@ -477,7 +474,7 @@ export class LocalNameCardModalComponent implements OnDestroy {
   private readonly modalStack = inject(ModalStackService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly navPref = inject(NavigationPreferenceService);
-  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly launchNaver = this.navPref.createNaverLauncher(this.destroyRef);
   private readonly stackToken = Symbol('local-name-card-modal');
   protected readonly modalZIndex = computed(() => this.modalStack.zIndexFor(this.stackToken));
 
@@ -496,13 +493,10 @@ export class LocalNameCardModalComponent implements OnDestroy {
   private dragStartY = 0;
   private localNameTimer: ReturnType<typeof setTimeout> | null = null;
   private addressTimer: ReturnType<typeof setTimeout> | null = null;
-  private cancelNaverFallback: (() => void) | null = null;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.clearCopyTimers();
-      this.cancelNaverFallback?.();
-      this.cancelNaverFallback = null;
     });
 
     effect(() => {
@@ -532,8 +526,6 @@ export class LocalNameCardModalComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.modalStack.unregister(this.stackToken);
     this.clearCopyTimers();
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = null;
     this.resetDragState();
     if (this.wasOpen) {
       this.wasOpen = false;
@@ -542,8 +534,7 @@ export class LocalNameCardModalComponent implements OnDestroy {
   }
 
   protected openNaverMap(nav: NaverMapNavigation): void {
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = this.openNaver(nav);
+    this.launchNaver(nav);
   }
 
   protected close(): void {

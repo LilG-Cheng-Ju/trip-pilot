@@ -6,9 +6,10 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { ItineraryItem } from '../../core/models/tripilot.models';
 import {
   LOCAL_NAV_MAP_STORAGE_KEY,
+  NAVER_MAP_OPENER,
   NavigationPreferenceService,
+  NaverMapOpener,
 } from '../../core/services/navigation-preference.service';
-import { NAVER_MAP_OPENER, NaverMapOpener } from './itinerary-card-menu.component';
 import { ItineraryCardComponent } from './itinerary-card.component';
 
 function makeItem(overrides: Partial<ItineraryItem>): ItineraryItem {

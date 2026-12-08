@@ -268,6 +268,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
             [tripCountryCodes]="publicTrip.country_codes"
             (pinSelected)="onMapPinSelected($event)"
             (clearSelection)="selectedItemId.set(null)"
+            (showLocalNameCard)="localNameCardItem.set($event)"
             (closed)="mobileMapOpen.set(false)"
           />
         } @loading (after 100ms; minimum 250ms) {

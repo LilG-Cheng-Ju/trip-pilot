@@ -139,6 +139,7 @@ import { computeEqualSplits, roundMoney } from './expense-split.utils';
                   <div class="exact-controls">
                     <input
                       type="number"
+                      inputmode="decimal"
                       step="any"
                       min="0"
                       class="exact-input tabular-nums"

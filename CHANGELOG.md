@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.2-beta (2026-12-09) — 導航判定、大字卡與記帳輸入修正
+*Navigation, Showcard & Input Fixes*
+
+- 修正九州行程誤判韓國導航，並改善桌機與手機開啟體驗
+- 手機地圖預覽卡新增當地名稱按鈕，可直接開啟大字卡
+- 補齊記帳與分帳欄位數字鍵盤，並加強滑動切天防誤觸
+
 ## v0.13.1-beta (2026-12-08) — 行程滑動切天與今日進度標示
 *Swipe Day Switching & Today Focus*
 

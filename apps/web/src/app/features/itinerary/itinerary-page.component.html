@@ -458,6 +458,7 @@
         (pinSelected)="onMapPinSelected($event)"
         (clearSelection)="store.selectItem(null)"
         (logExpense)="openQuickExpenseModal($event)"
+        (showLocalNameCard)="localNameCardItem.set($event)"
         (closed)="store.setMobileMapOpen(false)"
       />
     } @loading (after 100ms; minimum 250ms) {

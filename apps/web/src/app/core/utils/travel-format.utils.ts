@@ -158,11 +158,15 @@ export interface OpenNaverMapOptions {
     Window,
     'open' | 'addEventListener' | 'removeEventListener' | 'setTimeout' | 'clearTimeout'
   > & {
-    location: { href: string };
+    location: { href: string; assign?: (url: string) => void };
+    matchMedia?: (query: string) => { matches: boolean };
+    navigator?: { userAgent?: string };
   };
   doc?: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
   delayMs?: number;
+  isMobile?: boolean;
   openApp?: (url: string) => void;
+  openWebFallback?: (url: string) => void;
 }
 
 export interface LocalNameCardData {
@@ -177,11 +181,15 @@ export interface LocalNameCardData {
 
 const KOREA_BBOX = {
   minLat: 33.0,
-  maxLat: 39.0,
-  minLng: 124.0,
-  maxLng: 132.0,
+  maxLat: 38.7,
+  minLng: 124.5,
+  maxLng: 131.0,
+  // Exclude southeastern Japan waters/islands (Tsushima, Kyushu) inside the raw rectangle.
+  southeastCutoffLat: 35.0,
+  southeastCutoffLng: 129.2,
 } as const;
 
+const MOBILE_UA_RE = /Android|iPhone|iPad|iPod/i;
 const NAVER_APP_URL_PREFIX = 'nmap://';
 const DEFAULT_NAVER_FALLBACK_DELAY_MS = 1200;
 
@@ -190,8 +198,12 @@ export function isKoreaNavigationTarget(
   tripCountryCodes: readonly string[] | null | undefined,
   item: Pick<ItineraryItem, 'latitude' | 'longitude'> | null | undefined,
 ): boolean {
-  if (tripCountryCodes?.some((code) => code.trim().toUpperCase() === 'KR')) {
-    return true;
+  const normalized = (tripCountryCodes ?? [])
+    .map((code) => code.trim().toUpperCase())
+    .filter(Boolean);
+  // Trust explicit trip country codes so non-KR trips near Korea (e.g. Kyushu) stay on Google Maps.
+  if (normalized.length > 0) {
+    return normalized.includes('KR');
   }
   if (
     item &&
@@ -200,14 +212,30 @@ export function isKoreaNavigationTarget(
     Number.isFinite(item.latitude) &&
     Number.isFinite(item.longitude)
   ) {
+    const { latitude: lat, longitude: lng } = item;
     return (
-      item.latitude >= KOREA_BBOX.minLat &&
-      item.latitude <= KOREA_BBOX.maxLat &&
-      item.longitude >= KOREA_BBOX.minLng &&
-      item.longitude <= KOREA_BBOX.maxLng
+      lat >= KOREA_BBOX.minLat &&
+      lat <= KOREA_BBOX.maxLat &&
+      lng >= KOREA_BBOX.minLng &&
+      lng <= KOREA_BBOX.maxLng &&
+      !(lat < KOREA_BBOX.southeastCutoffLat && lng > KOREA_BBOX.southeastCutoffLng)
     );
   }
   return false;
+}
+
+/** Detect whether the runtime window is a mobile/touch context suitable for deep-link handoff. */
+export function isMobileNavigationContext(
+  win?: Pick<NonNullable<OpenNaverMapOptions['win']>, 'matchMedia' | 'navigator'> | null,
+): boolean {
+  const targetWin = win ?? (typeof window !== 'undefined' ? window : null);
+  if (!targetWin) {
+    return false;
+  }
+  if (typeof targetWin.matchMedia === 'function') {
+    return targetWin.matchMedia('(pointer: coarse)')?.matches === true;
+  }
+  return MOBILE_UA_RE.test(targetWin.navigator?.userAgent ?? '');
 }
 
 /** Build Naver Map app deep link and web search fallback URLs for an itinerary item. */
@@ -245,8 +273,8 @@ export function buildNaverMapNavigation(
 }
 
 /**
- * Attempt to open the Naver Map app via deep link and fall back to web search
- * after a delay unless the page transitions into the background.
+ * Open Naver Map synchronously in a new tab on desktop, or attempt a deep-link
+ * handoff on mobile with a same-tab web fallback unless backgrounded.
  */
 export function openNaverMapNavigation(
   nav: NaverMapNavigation,
@@ -259,6 +287,13 @@ export function openNaverMapNavigation(
   const win = options?.win ?? (typeof window !== 'undefined' ? window : null);
   const doc = options?.doc ?? (typeof document !== 'undefined' ? document : null);
   if (!win || !doc) {
+    return () => {};
+  }
+
+  const isMobile = options?.isMobile ?? isMobileNavigationContext(win);
+  if (!isMobile) {
+    // Desktop browsers lack nmap:// handlers and block delayed popups, so open web synchronously.
+    win.open(nav.webUrl, '_blank', 'noopener,noreferrer');
     return () => {};
   }
 
@@ -289,13 +324,24 @@ export function openNaverMapNavigation(
     win.removeEventListener('pagehide', onPageHide);
   };
 
+  const openWebFallback =
+    options?.openWebFallback ??
+    ((url: string): void => {
+      if (typeof win.location.assign === 'function') {
+        win.location.assign(url);
+      } else {
+        win.location.href = url;
+      }
+    });
+
   // Register backgrounding listeners before navigating so fast app switches cancel the fallback.
   doc.addEventListener('visibilitychange', onVisibilityChange);
   win.addEventListener('pagehide', onPageHide);
 
   timerId = win.setTimeout(() => {
     cleanup();
-    win.open(nav.webUrl, '_blank', 'noopener,noreferrer');
+    // Navigate in the same tab so mobile browsers do not block the delayed fallback as a popup.
+    openWebFallback(nav.webUrl);
   }, delayMs);
 
   const openApp =

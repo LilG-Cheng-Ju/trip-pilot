@@ -12,17 +12,16 @@ import { COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
 import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
+import { isImeComposing } from '../../core/utils/form-events.utils';
 import {
   buildGoogleMapsUrl,
-  buildNaverMapNavigation,
   DayMapRoutes,
   EMPTY_DAY_MAP_ROUTES,
   getItemDetailString,
-  isKoreaNavigationTarget,
   MapRouteMode,
   NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
-import { NAVER_MAP_OPENER } from './itinerary-card-menu.component';
+import { ModalStackService } from '../../shared/modal-stack.service';
 import { ItineraryMapComponent } from './itinerary-map.component';
 import { MapPin, StayMapPin } from './itinerary-map.types';
 
@@ -34,7 +33,7 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, ItineraryMapComponent],
   host: {
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   template: `
     <div
@@ -149,18 +148,30 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
                 </a>
               }
               @if (localName(spot); as loc) {
-                <button
-                  type="button"
-                  class="mini-btn"
-                  (click)="copyLocalName(loc)"
-                >
-                  <span class="ms-icon sm" aria-hidden="true">
-                    {{ copiedLocal() ? 'check' : 'content_copy' }}
-                  </span>
-                  <span class="mini-truncate">
-                    {{ copiedLocal() ? ('common.copied' | t) : loc }}
-                  </span>
-                </button>
+                <div class="local-name-pill">
+                  <button
+                    type="button"
+                    class="local-pill-main"
+                    [title]="'localCard.openHint' | t"
+                    [attr.aria-label]="'localCard.openAria' | t: { name: loc }"
+                    (click)="showLocalNameCard.emit(spot)"
+                  >
+                    <span class="mini-truncate">{{ loc }}</span>
+                  </button>
+                  <span class="local-pill-divider" aria-hidden="true"></span>
+                  <button
+                    type="button"
+                    class="local-pill-copy"
+                    [class.is-copied]="copiedLocal()"
+                    [title]="'common.copy' | t"
+                    [attr.aria-label]="'localCard.copyAria' | t: { name: loc }"
+                    (click)="copyLocalName(loc)"
+                  >
+                    <span class="ms-icon sm" aria-hidden="true">
+                      {{ copiedLocal() ? 'check' : 'content_copy' }}
+                    </span>
+                  </button>
+                </div>
               }
               @if (!readOnly()) {
                 <button
@@ -378,6 +389,18 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
       color: var(--color-accent-ink);
       font-weight: 600;
     }
+    .mini-actions .local-name-pill {
+      min-height: 36px;
+      max-width: 100%;
+      background: var(--color-surface);
+    }
+    .mini-actions .local-pill-main {
+      padding: 6px 10px 6px 12px;
+      font-size: 0.78rem;
+    }
+    .mini-actions .local-pill-copy {
+      padding: 6px 10px 6px 8px;
+    }
     .mini-truncate {
       max-width: 110px;
       white-space: nowrap;
@@ -414,34 +437,43 @@ export class MobileMapSheetComponent {
   readonly routeModeChange = output<MapRouteMode>();
   readonly clearSelection = output<void>();
   readonly logExpense = output<ItineraryItem>();
+  readonly showLocalNameCard = output<ItineraryItem>();
   readonly closed = output<void>();
 
   protected readonly copiedLocal = signal(false);
   protected readonly dragOffsetY = signal(0);
   protected readonly isDragging = signal(false);
 
-  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly modalStack = inject(ModalStackService);
   private readonly navPref = inject(NavigationPreferenceService);
+  private readonly launchNaver = this.navPref.createNaverLauncher(this.destroyRef);
   private activePointerId: number | null = null;
   private dragStartY = 0;
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
-  private cancelNaverFallback: (() => void) | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       if (this.copyTimer !== null) {
         clearTimeout(this.copyTimer);
         this.copyTimer = null;
       }
-      this.cancelNaverFallback?.();
-      this.cancelNaverFallback = null;
     });
   }
 
-  protected onEscape(): void {
-    if (this.open()) {
-      this.closed.emit();
+  protected onEscape(event: Event): void {
+    if (
+      !this.open() ||
+      event.defaultPrevented ||
+      isImeComposing(event) ||
+      this.modalStack.hasOpenModal() ||
+      this.modalStack.wasEscapeHandled(event) ||
+      this.modalStack.hasActiveCdkOverlay()
+    ) {
+      return;
     }
+    this.modalStack.markEscapeHandled(event);
+    this.closed.emit();
   }
 
   protected onBarPointerDown(event: PointerEvent): void {
@@ -485,18 +517,15 @@ export class MobileMapSheetComponent {
   }
 
   protected naverNavigation(item: ItineraryItem): NaverMapNavigation | null {
-    return this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), item)
-      ? buildNaverMapNavigation(item)
-      : null;
+    return this.navPref.resolveNaverNavigation(this.tripCountryCodes(), item);
   }
 
   protected openNaverMap(nav: NaverMapNavigation): void {
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = this.openNaver(nav);
+    this.launchNaver(nav);
   }
 
   protected localName(item: ItineraryItem): string | null {
-    return getItemDetailString(item.details, 'local_name');
+    return getItemDetailString(item.details, 'local_name')?.trim() || null;
   }
 
   protected async copyLocalName(text: string): Promise<void> {

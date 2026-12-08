@@ -13,13 +13,10 @@ import { ItineraryItem } from '../../core/models/tripilot.models';
 import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
-  buildNaverMapNavigation,
   getItemDetailString,
-  isKoreaNavigationTarget,
-  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
 import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
-import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
+import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
 
 /** Compact timeline connector pill for LOCAL_TRANSIT segments. */
 @Component({
@@ -184,30 +181,15 @@ export class ItineraryTransitCardComponent {
   readonly edited = output<ItineraryItem>();
   readonly deleted = output<string>();
 
-  private readonly openNaver = inject(NAVER_MAP_OPENER);
   private readonly navPref = inject(NavigationPreferenceService);
-  private cancelNaverFallback: (() => void) | null = null;
 
   protected readonly googleMapsUrl = computed(() => buildGoogleMapsUrl(this.item()));
-  protected readonly naverNavigation = computed<NaverMapNavigation | null>(() =>
-    this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), this.item())
-      ? buildNaverMapNavigation(this.item())
-      : null,
+  protected readonly naverNavigation = computed(() =>
+    this.navPref.resolveNaverNavigation(this.tripCountryCodes(), this.item()),
   );
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      this.cancelNaverFallback?.();
-      this.cancelNaverFallback = null;
-    });
-  }
+  protected readonly openNaverMap = this.navPref.createNaverLauncher(inject(DestroyRef));
 
   protected detail(key: string): string | null {
     return getItemDetailString(this.item().details, key);
-  }
-
-  protected openNaverMap(nav: NaverMapNavigation): void {
-    this.cancelNaverFallback?.();
-    this.cancelNaverFallback = this.openNaver(nav);
   }
 }
