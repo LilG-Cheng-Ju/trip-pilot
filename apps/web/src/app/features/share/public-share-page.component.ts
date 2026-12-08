@@ -21,13 +21,16 @@ import { ViewportService } from '../../core/utils/viewport.service';
 import {
   buildDayMapPins,
   buildDayMapRoutes,
+  buildLocalNameCardData,
   buildPinOrderMap,
   DayMapRoutes,
   formatDateWithWeekday,
   groupItemsIntoSlots,
   ItinerarySlot,
+  LocalNameCardData,
   toStayMapPin,
 } from '../../core/utils/travel-format.utils';
+import { LocalNameCardModalComponent } from '../../shared/local-name-card-modal.component';
 import { ItineraryCardComponent } from '../itinerary/itinerary-card.component';
 import { ItineraryMapComponent } from '../itinerary/itinerary-map.component';
 import { MapPin, StayMapPin } from '../itinerary/itinerary-map.types';
@@ -39,6 +42,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    LocalNameCardModalComponent,
     ItineraryCardComponent,
     ItineraryMapComponent,
     MobileMapSheetComponent,
@@ -189,7 +193,9 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
                         [pinOrder]="pinOrderById().get(slot.activeItem.id) ?? null"
                         [selected]="selectedItemId() === slot.activeItem.id"
                         [readOnly]="true"
+                        [tripCountryCodes]="publicTrip.country_codes"
                         (cardClicked)="selectedItemId.set($event)"
+                        (showLocalNameCard)="localNameCardItem.set($event)"
                       />
                     </div>
                   }
@@ -259,6 +265,7 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
             [viewportKey]="mapViewportKey()"
             [selectedItem]="selectedMapItem()"
             [selectedPinOrder]="selectedMapItem() ? (pinOrderById().get(selectedMapItem()!.id) ?? null) : null"
+            [tripCountryCodes]="publicTrip.country_codes"
             (pinSelected)="onMapPinSelected($event)"
             (clearSelection)="selectedItemId.set(null)"
             (closed)="mobileMapOpen.set(false)"
@@ -301,6 +308,11 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
           </div>
         }
       }
+
+      <app-local-name-card-modal
+        [card]="localNameCardData()"
+        (closed)="localNameCardItem.set(null)"
+      />
     } @else if (errorKey(); as errKey) {
       <div class="state-wrap">
         <div class="empty-state">
@@ -710,6 +722,11 @@ export class PublicSharePageComponent implements OnInit {
   protected readonly selectedItemId = signal<string | null>(null);
   protected readonly mobileMapOpen = signal(false);
   protected readonly errorKey = signal<'share.errInvalid' | 'share.errNotFound' | null>(null);
+  protected readonly localNameCardItem = signal<ItineraryItem | null>(null);
+  protected readonly localNameCardData = computed<LocalNameCardData | null>(() => {
+    const item = this.localNameCardItem();
+    return item ? buildLocalNameCardData(item, this.trip()?.country_codes) : null;
+  });
 
   protected readonly dayStripScrollStepPx = DAY_STRIP_SCROLL_STEP_PX;
   protected readonly formatDateWithWeekday = formatDateWithWeekday;

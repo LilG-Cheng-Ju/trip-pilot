@@ -66,6 +66,22 @@
   --color-text-muted: #5e6673;
   --color-on-primary: #ffffff;
 
+  /* Outdoor High-Contrast Card Surface (locked to Tripilot light paper + ink-navy even in Dark Mode) */
+  --color-showcard-bg: #ffffff;
+  --color-showcard-surface: #f8f7f4;
+  --color-showcard-ink: #162136;
+  --color-showcard-ink-secondary: #454e5d;
+  --color-showcard-ink-muted: #5e6673;
+  --color-showcard-border: rgba(20, 24, 31, 0.11);
+  --color-showcard-border-strong: rgba(20, 24, 31, 0.22);
+  --color-showcard-hover: rgba(20, 24, 31, 0.055);
+  --color-showcard-btn-bg: #162136;
+  --color-showcard-btn-hover: #253552;
+  --color-showcard-btn-fg: #ffffff;
+  --color-showcard-accent-bg: #faf3e8;
+  --color-showcard-accent-ink: #8b652d;
+  --color-showcard-focus: #8b652d;
+
   /* Semantic Item & Category Accents */
   --item-flight: #162136;
   --item-reserved: #2f5fb3;

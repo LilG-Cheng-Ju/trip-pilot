@@ -1,15 +1,28 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
+  buildNaverMapNavigation,
   DayMapRoutes,
   EMPTY_DAY_MAP_ROUTES,
   getItemDetailString,
+  isKoreaNavigationTarget,
   MapRouteMode,
+  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
+import { NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 import { ItineraryMapComponent } from './itinerary-map.component';
 import { MapPin, StayMapPin } from './itinerary-map.types';
 
@@ -113,7 +126,18 @@ const SWIPE_CLOSE_THRESHOLD_PX = 84;
             }
 
             <div class="mini-actions">
-              @if (mapsUrl(spot); as url) {
+              @if (naverNavigation(spot); as naverNav) {
+                <button
+                  type="button"
+                  class="mini-btn primary"
+                  [title]="'common.navigateNaver' | t"
+                  [attr.aria-label]="'common.navigateNaver' | t"
+                  (click)="openNaverMap(naverNav)"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">near_me</span>
+                  <span>{{ 'common.navigateNaverShort' | t }}</span>
+                </button>
+              } @else if (mapsUrl(spot); as url) {
                 <a
                   class="mini-btn primary"
                   [href]="url"
@@ -384,6 +408,7 @@ export class MobileMapSheetComponent {
   readonly fallbackCenter = input<readonly [number, number]>([121.5654, 25.033]);
   readonly selectedItem = input<ItineraryItem | null>(null);
   readonly selectedPinOrder = input<number | null>(null);
+  readonly tripCountryCodes = input<readonly string[]>([]);
 
   readonly pinSelected = output<string>();
   readonly routeModeChange = output<MapRouteMode>();
@@ -395,8 +420,23 @@ export class MobileMapSheetComponent {
   protected readonly dragOffsetY = signal(0);
   protected readonly isDragging = signal(false);
 
+  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly navPref = inject(NavigationPreferenceService);
   private activePointerId: number | null = null;
   private dragStartY = 0;
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelNaverFallback: (() => void) | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.copyTimer !== null) {
+        clearTimeout(this.copyTimer);
+        this.copyTimer = null;
+      }
+      this.cancelNaverFallback?.();
+      this.cancelNaverFallback = null;
+    });
+  }
 
   protected onEscape(): void {
     if (this.open()) {
@@ -444,6 +484,17 @@ export class MobileMapSheetComponent {
     return buildGoogleMapsUrl(item);
   }
 
+  protected naverNavigation(item: ItineraryItem): NaverMapNavigation | null {
+    return this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), item)
+      ? buildNaverMapNavigation(item)
+      : null;
+  }
+
+  protected openNaverMap(nav: NaverMapNavigation): void {
+    this.cancelNaverFallback?.();
+    this.cancelNaverFallback = this.openNaver(nav);
+  }
+
   protected localName(item: ItineraryItem): string | null {
     return getItemDetailString(item.details, 'local_name');
   }
@@ -452,7 +503,13 @@ export class MobileMapSheetComponent {
     try {
       await navigator.clipboard.writeText(text);
       this.copiedLocal.set(true);
-      setTimeout(() => this.copiedLocal.set(false), COPY_FEEDBACK_DURATION_MS);
+      if (this.copyTimer !== null) {
+        clearTimeout(this.copyTimer);
+      }
+      this.copyTimer = setTimeout(() => {
+        this.copiedLocal.set(false);
+        this.copyTimer = null;
+      }, COPY_FEEDBACK_DURATION_MS);
     } catch {
       // Ignore clipboard failures in restricted contexts.
     }

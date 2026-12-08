@@ -4,21 +4,27 @@ import {
   DestroyRef,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 
 import { COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
+  buildNaverMapNavigation,
   getItemDetailString,
+  isKoreaNavigationTarget,
+  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
 import {
   DayTaggedItem,
   StaySpan,
   TripAttachmentEntry,
 } from '../../core/utils/trip-brief.utils';
+import { NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 
 /** Pure presentational editorial dossier summary (stays, flights, reserved transit, attachments). */
 @Component({
@@ -72,7 +78,8 @@ import {
                   detail(stay.item, 'booking_ref') ||
                   detail(stay.item, 'free_cancellation_deadline') ||
                   detail(stay.item, 'local_name') ||
-                  mapsUrl(stay.item)
+                  mapsUrl(stay.item) ||
+                  naverNavigation(stay.item)
                 ) {
                   <div class="dossier-meta">
                     @if (detail(stay.item, 'confirmation_code') || detail(stay.item, 'booking_ref'); as conf) {
@@ -85,18 +92,43 @@ import {
                       </span>
                     }
                     @if (detail(stay.item, 'local_name'); as localName) {
+                      <div class="local-name-pill">
+                        <button
+                          type="button"
+                          class="local-pill-main"
+                          [title]="'localCard.openHint' | t"
+                          [attr.aria-label]="'localCard.openAria' | t: { name: localName }"
+                          (click)="showLocalNameCard.emit(stay.item)"
+                        >
+                          <span class="brief-pill-truncate">{{ localName }}</span>
+                        </button>
+                        <span class="local-pill-divider" aria-hidden="true"></span>
+                        <button
+                          type="button"
+                          class="local-pill-copy"
+                          [class.is-copied]="copiedId() === stay.item.id"
+                          [title]="'common.copy' | t"
+                          [attr.aria-label]="'localCard.copyAria' | t: { name: localName }"
+                          (click)="copyText(stay.item.id, localName)"
+                        >
+                          <span class="ms-icon sm" aria-hidden="true">
+                            {{ copiedId() === stay.item.id ? 'check' : 'content_copy' }}
+                          </span>
+                        </button>
+                      </div>
+                    }
+                    @if (naverNavigation(stay.item); as naverNav) {
                       <button
                         type="button"
                         class="dossier-action"
-                        (click)="copyText(stay.item.id, localName)"
+                        [title]="'common.navigateNaver' | t"
+                        [attr.aria-label]="'common.navigateNaver' | t"
+                        (click)="openNaverMap(naverNav)"
                       >
-                        <span class="ms-icon sm" aria-hidden="true">
-                          {{ copiedId() === stay.item.id ? 'check' : 'content_copy' }}
-                        </span>
-                        <span>{{ copiedId() === stay.item.id ? ('common.copied' | t) : localName }}</span>
+                        <span class="ms-icon sm" aria-hidden="true">near_me</span>
+                        <span>{{ 'common.navigateNaverShort' | t }}</span>
                       </button>
-                    }
-                    @if (mapsUrl(stay.item); as url) {
+                    } @else if (mapsUrl(stay.item); as url) {
                       <a class="dossier-action" [href]="url" target="_blank" rel="noopener noreferrer">
                         <span class="ms-icon sm" aria-hidden="true">near_me</span>
                         <span>{{ 'common.navigate' | t }}</span>
@@ -396,6 +428,13 @@ import {
       outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
     }
+    .brief-pill-truncate {
+      max-width: 180px;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .time-tag {
       color: var(--color-text-secondary);
     }
@@ -511,8 +550,14 @@ export class TripBriefSummaryComponent {
   readonly flights = input.required<readonly DayTaggedItem[]>();
   readonly reservedTransits = input.required<readonly DayTaggedItem[]>();
   readonly attachments = input.required<readonly TripAttachmentEntry[]>();
+  readonly tripCountryCodes = input<readonly string[]>([]);
 
+  readonly showLocalNameCard = output<ItineraryItem>();
+
+  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly navPref = inject(NavigationPreferenceService);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelNaverFallback: (() => void) | null = null;
   protected readonly copiedId = signal<string | null>(null);
 
   constructor() {
@@ -521,6 +566,8 @@ export class TripBriefSummaryComponent {
         clearTimeout(this.copyTimer);
         this.copyTimer = null;
       }
+      this.cancelNaverFallback?.();
+      this.cancelNaverFallback = null;
     });
   }
 
@@ -530,6 +577,17 @@ export class TripBriefSummaryComponent {
 
   protected mapsUrl(item: ItineraryItem): string | null {
     return buildGoogleMapsUrl(item);
+  }
+
+  protected naverNavigation(item: ItineraryItem): NaverMapNavigation | null {
+    return this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), item)
+      ? buildNaverMapNavigation(item)
+      : null;
+  }
+
+  protected openNaverMap(nav: NaverMapNavigation): void {
+    this.cancelNaverFallback?.();
+    this.cancelNaverFallback = this.openNaver(nav);
   }
 
   protected async copyText(id: string, text: string): Promise<void> {

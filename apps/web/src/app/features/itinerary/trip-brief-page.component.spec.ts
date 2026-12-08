@@ -10,6 +10,7 @@ import { ChecklistItem, TripDetail } from '../../core/models/tripilot.models';
 import { ChecklistStore } from '../../state/checklist.store';
 import { ItineraryStore } from '../../state/itinerary.store';
 import { TripStore } from '../../state/trip.store';
+import { NAVER_MAP_OPENER, NaverMapOpener } from './itinerary-card-menu.component';
 import { TripBriefPageComponent } from './trip-brief-page.component';
 
 function makeBriefTrip(): TripDetail {
@@ -108,6 +109,7 @@ function isoDayOffset(offsetDays: number): string {
 
 describe('TripBriefPageComponent', () => {
   let apiMock: Record<string, ReturnType<typeof vi.fn>>;
+  let openNaverMock: ReturnType<typeof vi.fn<NaverMapOpener>>;
   let checklistFixture: ChecklistItem[];
 
   const initialTodo: ChecklistItem = {
@@ -125,6 +127,7 @@ describe('TripBriefPageComponent', () => {
 
   beforeEach(async () => {
     localStorage.clear();
+    openNaverMock = vi.fn<NaverMapOpener>(() => () => {});
     checklistFixture = [initialTodo];
 
     apiMock = {
@@ -207,6 +210,10 @@ describe('TripBriefPageComponent', () => {
         {
           provide: TripilotApiService,
           useValue: apiMock,
+        },
+        {
+          provide: NAVER_MAP_OPENER,
+          useValue: openNaverMock,
         },
       ],
     }).compileComponents();
@@ -539,5 +546,65 @@ describe('TripBriefPageComponent', () => {
     tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     fixture.detectChanges();
     expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renders Split Pill and Naver Map button for Korea stays and opens the showcard modal', async () => {
+    const krTrip = makeBriefTrip();
+    krTrip.country_codes = ['KR'];
+    krTrip.days[0].options[0].items = [
+      {
+        id: 'stay-kr',
+        day_option_id: 'opt-1',
+        sort_order: 0,
+        choice_group_id: null,
+        is_selected: true,
+        type: 'STAY',
+        title: 'Sota Suite Seomyeon',
+        address: 'Busan, Korea',
+        latitude: 35.1578,
+        longitude: 129.0591,
+        google_maps_url: null,
+        start_time: '15:00',
+        end_time: null,
+        timezone: null,
+        notes: null,
+        details: {
+          local_name: '소타스위트 서면',
+          confirmation_code: 'KR-5512',
+        },
+      },
+    ];
+    apiMock['getTrip'].mockResolvedValueOnce(krTrip);
+
+    const fixture = TestBed.createComponent(TripBriefPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const navBtn = host.querySelector('button.dossier-action') as HTMLButtonElement;
+    expect(navBtn).toBeTruthy();
+    expect(navBtn.getAttribute('aria-label')).toBe('Navigate with Naver Map');
+    expect(host.querySelector('a.dossier-action')).toBeNull();
+
+    navBtn.click();
+    expect(openNaverMock).toHaveBeenCalledTimes(1);
+
+    const pillMain = host.querySelector('.local-name-pill .local-pill-main') as HTMLButtonElement;
+    expect(pillMain).toBeTruthy();
+    pillMain.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const dialog = host.querySelector('app-local-name-card-modal [role="dialog"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    expect(dialog.textContent).toContain('소타스위트 서면');
+    expect(dialog.textContent).toContain('KR-5512');
+
+    const closeBtn = dialog.querySelector('button.showcard-close-btn') as HTMLButtonElement;
+    closeBtn.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-local-name-card-modal [role="dialog"]')).toBeNull();
   });
 });

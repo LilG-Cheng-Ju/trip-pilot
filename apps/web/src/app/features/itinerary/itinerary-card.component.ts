@@ -23,6 +23,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         [canMoveUp]="canMoveUp()"
         [canMoveDown]="canMoveDown()"
         [showMoveToDay]="showMoveToDay()"
+        [tripCountryCodes]="tripCountryCodes()"
         (moveUp)="moveUp.emit($event)"
         (moveDown)="moveDown.emit($event)"
         (moveToDay)="moveToDay.emit($event)"
@@ -59,6 +60,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         [canMoveDown]="canMoveDown()"
         [showMoveToDay]="showMoveToDay()"
         [expenseSummary]="expenseSummary()"
+        [tripCountryCodes]="tripCountryCodes()"
         (cardClicked)="cardClicked.emit($event)"
         (moveUp)="moveUp.emit($event)"
         (moveDown)="moveDown.emit($event)"
@@ -67,6 +69,7 @@ import { ItineraryVenueCardComponent } from './itinerary-venue-card.component';
         (logExpense)="logExpense.emit($event)"
         (edited)="edited.emit($event)"
         (deleted)="deleted.emit($event)"
+        (showLocalNameCard)="showLocalNameCard.emit($event)"
       />
     }
   `,
@@ -81,6 +84,7 @@ export class ItineraryCardComponent {
   readonly canMoveDown = input(true);
   readonly showMoveToDay = input(false);
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
+  readonly tripCountryCodes = input<readonly string[]>([]);
 
   readonly cardClicked = output<string>();
   readonly moveUp = output<ItineraryItem>();
@@ -90,4 +94,5 @@ export class ItineraryCardComponent {
   readonly logExpense = output<ItineraryItem>();
   readonly edited = output<ItineraryItem>();
   readonly deleted = output<string>();
+  readonly showLocalNameCard = output<ItineraryItem>();
 }

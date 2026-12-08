@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { NAVER_MAP_OPENER, NaverMapOpener } from '../../core/services/navigation-preference.service';
 import { handleMenuKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   injectMenuCloseScrollStrategy,
@@ -21,6 +22,7 @@ import {
 } from '../../core/utils/overlay-positions';
 
 export type CardMenuVariant = 'standard' | 'dark' | 'connector';
+export { NAVER_MAP_OPENER, type NaverMapOpener };
 
 /** Shared overflow action menu trigger and CDK Overlay dropdown for itinerary cards. */
 @Component({
@@ -110,6 +112,19 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
               <span>{{ 'item.moveToDay' | t }}</span>
             </button>
           }
+          @if (googleMapsUrl(); as url) {
+            <a
+              role="menuitem"
+              class="action-menu-item"
+              [href]="url"
+              target="_blank"
+              rel="noopener noreferrer"
+              (click)="onExternalLinkClick($event)"
+            >
+              <span class="ms-icon sm" aria-hidden="true">map</span>
+              <span>{{ 'common.openInGoogleMaps' | t }}</span>
+            </a>
+          }
           <div class="action-menu-divider"></div>
           <button
             type="button"
@@ -183,6 +198,7 @@ export type CardMenuVariant = 'standard' | 'dark' | 'connector';
       font-size: 0.8125rem;
       font-weight: 600;
       text-align: left;
+      text-decoration: none;
       cursor: pointer;
     }
     .action-menu-item:focus-visible:not(:disabled) {
@@ -226,6 +242,7 @@ export class ItineraryCardMenuComponent {
   readonly canMoveDown = input(true);
   readonly showAddAlternative = input(false);
   readonly showMoveToDay = input(false);
+  readonly googleMapsUrl = input<string | null>(null);
 
   readonly moveUp = output<void>();
   readonly moveDown = output<void>();
@@ -287,6 +304,11 @@ export class ItineraryCardMenuComponent {
     event.stopPropagation();
     this.menuOpen.set(false);
     this.moveToDay.emit();
+  }
+
+  protected onExternalLinkClick(event: Event): void {
+    event.stopPropagation();
+    this.menuOpen.set(false);
   }
 
   protected onDelete(event: Event): void {

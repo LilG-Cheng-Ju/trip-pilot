@@ -345,6 +345,7 @@
                       [canMoveDown]="!last"
                       [showMoveToDay]="canMoveToAnotherOption()"
                       [expenseSummary]="expenseStore.expensesByItemId()[slot.activeItem.id] ?? null"
+                      [tripCountryCodes]="trip.country_codes"
                       (cardClicked)="store.selectItem($event)"
                       (moveUp)="store.moveItem($event, -1)"
                       (moveDown)="store.moveItem($event, 1)"
@@ -353,6 +354,7 @@
                       (logExpense)="openQuickExpenseModal($event)"
                       (edited)="openEditItemModal($event)"
                       (deleted)="requestDeleteItem(slot.activeItem)"
+                      (showLocalNameCard)="localNameCardItem.set($event)"
                     />
                   </div>
                 }
@@ -433,6 +435,7 @@
         [fallbackCenter]="tripMapCenter()"
         [selectedItem]="selectedMapItem()"
         [selectedPinOrder]="selectedMapItem() ? (pinOrderById().get(selectedMapItem()!.id) ?? null) : null"
+        [tripCountryCodes]="trip.country_codes"
         (pinSelected)="onMapPinSelected($event)"
         (clearSelection)="store.selectItem(null)"
         (logExpense)="openQuickExpenseModal($event)"
@@ -550,6 +553,12 @@
     [open]="showShareModal()"
     [tripId]="trip.id"
     (closed)="showShareModal.set(false)"
+  />
+
+  <!-- Full-Screen Local Language Showcard Modal (outside cdkDrag) -->
+  <app-local-name-card-modal
+    [card]="localNameCardData()"
+    (closed)="localNameCardItem.set(null)"
   />
 } @else if (store.loading()) {
   <div class="itinerary-skeleton" role="status" aria-busy="true">

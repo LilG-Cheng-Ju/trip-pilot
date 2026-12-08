@@ -1,15 +1,28 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
+  buildNaverMapNavigation,
   getItemDetailString,
+  isKoreaNavigationTarget,
+  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryCardFooterComponent } from './itinerary-card-footer.component';
-import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
+import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 
 /** Standard itinerary card for SPOT, FOOD, STAY, and RESERVED_TRANSIT entries. */
 @Component({
@@ -53,10 +66,20 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
         </div>
 
         <div class="head-actions" (click)="$event.stopPropagation()">
-          @if (mapsUrl()) {
+          @if (naverNavigation(); as naverNav) {
+            <button
+              type="button"
+              class="icon-btn head-nav-btn"
+              [title]="'common.navigateNaver' | t"
+              [attr.aria-label]="'common.navigateNaver' | t"
+              (click)="openNaverMap(naverNav)"
+            >
+              <span class="ms-icon sm" aria-hidden="true">near_me</span>
+            </button>
+          } @else if (googleMapsUrl(); as url) {
             <a
               class="icon-btn head-nav-btn"
-              [href]="mapsUrl()"
+              [href]="url"
               target="_blank"
               rel="noopener noreferrer"
               [title]="'common.navigate' | t"
@@ -81,6 +104,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
               variant="standard"
               [showAddAlternative]="true"
               [showMoveToDay]="showMoveToDay()"
+              [googleMapsUrl]="naverNavigation() ? googleMapsUrl() : null"
               (edited)="edited.emit(item())"
               (addAlternative)="addAlternative.emit(item())"
               (moveToDay)="moveToDay.emit(item())"
@@ -97,19 +121,30 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       }
 
       @if (detail('local_name'); as localName) {
-        <button
-          type="button"
-          class="local-copy-chip"
-          (click)="$event.stopPropagation(); copyLocalName(localName)"
-          [title]="localName"
-        >
-          <span class="ms-icon sm" aria-hidden="true">
-            {{ copiedLocal() ? 'check' : 'content_copy' }}
-          </span>
-          <span class="chip-truncate">
-            {{ copiedLocal() ? ('common.copied' | t) : localName }}
-          </span>
-        </button>
+        <div class="local-name-pill">
+          <button
+            type="button"
+            class="local-pill-main"
+            [title]="'localCard.openHint' | t"
+            [attr.aria-label]="'localCard.openAria' | t: { name: localName }"
+            (click)="$event.stopPropagation(); showLocalNameCard.emit(item())"
+          >
+            <span class="chip-truncate">{{ localName }}</span>
+          </button>
+          <span class="local-pill-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="local-pill-copy"
+            [class.is-copied]="copiedLocal()"
+            [title]="'common.copy' | t"
+            [attr.aria-label]="'localCard.copyAria' | t: { name: localName }"
+            (click)="$event.stopPropagation(); copyLocalName(localName)"
+          >
+            <span class="ms-icon sm" aria-hidden="true">
+              {{ copiedLocal() ? 'check' : 'content_copy' }}
+            </span>
+          </button>
+        </div>
       }
 
       @if (item().notes) {
@@ -277,30 +312,12 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       line-height: 1.45;
       color: var(--color-text-muted);
     }
-    .local-copy-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      max-width: 100%;
-      margin: 0 0 6px -6px;
-      padding: 3px 6px;
-      border: none;
-      border-radius: var(--radius-xs);
-      background: transparent;
-      color: var(--color-text-secondary);
-      font: inherit;
-      font-size: 0.76rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background-color 140ms ease, color 140ms ease;
-    }
-    .local-copy-chip:hover,
-    .local-copy-chip:focus-visible {
-      background: var(--color-hover-wash);
-      color: var(--color-heading);
+    .local-name-pill {
+      margin: 2px 0 6px;
     }
     .chip-truncate {
       max-width: 180px;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -348,6 +365,7 @@ export class ItineraryVenueCardComponent {
   readonly canMoveDown = input(true);
   readonly showMoveToDay = input(false);
   readonly expenseSummary = input<ItemExpenseSummary | null>(null);
+  readonly tripCountryCodes = input<readonly string[]>([]);
 
   readonly cardClicked = output<string>();
   readonly moveUp = output<ItineraryItem>();
@@ -357,15 +375,39 @@ export class ItineraryVenueCardComponent {
   readonly logExpense = output<ItineraryItem>();
   readonly edited = output<ItineraryItem>();
   readonly deleted = output<string>();
+  readonly showLocalNameCard = output<ItineraryItem>();
 
+  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly navPref = inject(NavigationPreferenceService);
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelNaverFallback: (() => void) | null = null;
   protected readonly copiedLocal = signal(false);
+
+  protected readonly googleMapsUrl = computed(() => buildGoogleMapsUrl(this.item()));
+  protected readonly naverNavigation = computed<NaverMapNavigation | null>(() =>
+    this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), this.item())
+      ? buildNaverMapNavigation(this.item())
+      : null,
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.copyTimer !== null) {
+        clearTimeout(this.copyTimer);
+        this.copyTimer = null;
+      }
+      this.cancelNaverFallback?.();
+      this.cancelNaverFallback = null;
+    });
+  }
 
   protected detail(key: string): string | null {
     return getItemDetailString(this.item().details, key);
   }
 
-  protected mapsUrl(): string | null {
-    return buildGoogleMapsUrl(this.item());
+  protected openNaverMap(nav: NaverMapNavigation): void {
+    this.cancelNaverFallback?.();
+    this.cancelNaverFallback = this.openNaver(nav);
   }
 
   protected typeLabel():
@@ -399,7 +441,13 @@ export class ItineraryVenueCardComponent {
     try {
       await navigator.clipboard.writeText(text);
       this.copiedLocal.set(true);
-      setTimeout(() => this.copiedLocal.set(false), COPY_FEEDBACK_DURATION_MS);
+      if (this.copyTimer !== null) {
+        clearTimeout(this.copyTimer);
+      }
+      this.copyTimer = setTimeout(() => {
+        this.copiedLocal.set(false);
+        this.copyTimer = null;
+      }, COPY_FEEDBACK_DURATION_MS);
     } catch {
       // Ignore clipboard failures in restricted contexts.
     }

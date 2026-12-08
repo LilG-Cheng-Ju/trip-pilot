@@ -89,6 +89,9 @@ describe('QuickExpenseModalComponent', () => {
     titleInput.dispatchEvent(new Event('input'));
 
     const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    expect(amountInput.getAttribute('inputmode')).toBe('decimal');
+    const rateInput = host.querySelector('input[name="exchangeRate"]') as HTMLInputElement;
+    expect(rateInput.getAttribute('inputmode')).toBe('decimal');
     amountInput.value = '1000';
     amountInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();

@@ -106,6 +106,7 @@ interface QuickExpenseSnapshot {
             </span>
             <input
               type="number"
+              inputmode="decimal"
               step="any"
               min="0.01"
               class="input-control tabular-nums"
@@ -150,6 +151,7 @@ interface QuickExpenseSnapshot {
             <div class="rate-box">
               <input
                 type="number"
+                inputmode="decimal"
                 step="any"
                 min="0.000001"
                 class="tabular-nums"

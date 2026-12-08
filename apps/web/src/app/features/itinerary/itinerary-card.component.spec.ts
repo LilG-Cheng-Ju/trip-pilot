@@ -1,8 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import {
+  LOCAL_NAV_MAP_STORAGE_KEY,
+  NavigationPreferenceService,
+} from '../../core/services/navigation-preference.service';
+import { NAVER_MAP_OPENER, NaverMapOpener } from './itinerary-card-menu.component';
 import { ItineraryCardComponent } from './itinerary-card.component';
 
 function makeItem(overrides: Partial<ItineraryItem>): ItineraryItem {
@@ -28,12 +34,27 @@ function makeItem(overrides: Partial<ItineraryItem>): ItineraryItem {
 }
 
 describe('ItineraryCardComponent', () => {
+  let writeTextMock: ReturnType<typeof vi.fn>;
+  let openNaverMock: ReturnType<typeof vi.fn<NaverMapOpener>>;
+
   beforeEach(async () => {
+    openNaverMock = vi.fn<NaverMapOpener>(() => () => {});
+    writeTextMock = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
     await TestBed.configureTestingModule({
       imports: [ItineraryCardComponent],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: NAVER_MAP_OPENER, useValue: openNaverMock }],
     }).compileComponents();
     TestBed.inject(I18nService).setLocale('en');
+    TestBed.inject(NavigationPreferenceService).setUseLocalMapApp(true);
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(LOCAL_NAV_MAP_STORAGE_KEY);
   });
 
   it('renders a SPOT pin and emits cardClicked and logExpense without bubbling', async () => {
@@ -213,5 +234,199 @@ describe('ItineraryCardComponent', () => {
     expect(document.querySelectorAll('.action-menu')).toHaveLength(1);
     expect(btnA.getAttribute('aria-expanded')).toBe('false');
     expect(btnB.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps Google Maps link and 3-item venue menu for non-Korea targets', async () => {
+    const spot = makeItem({ id: 'spot-jp', latitude: 35.7148, longitude: 139.7967 });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', spot);
+    fixture.componentRef.setInput('tripCountryCodes', ['JP']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const navLink = host.querySelector('.head-actions a.head-nav-btn') as HTMLAnchorElement;
+    expect(navLink).toBeTruthy();
+    expect(navLink.getAttribute('href')).toContain('google.com/maps');
+    expect(host.querySelector('.head-actions button.head-nav-btn')).toBeNull();
+
+    (host.querySelector('.head-menu-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const menuItems = Array.from(
+      document.querySelectorAll('.action-menu .action-menu-item[role="menuitem"]'),
+    );
+    expect(menuItems.length).toBe(3);
+  });
+
+  it('switches to Naver Map button without extra header buttons and adds Google Maps backup to menu for KR targets', async () => {
+    const spot = makeItem({
+      id: 'spot-kr',
+      title: 'N Seoul Tower',
+      address: '105 Namsangongwon-gil, Yongsan-gu, Seoul',
+      latitude: 37.5512,
+      longitude: 126.9882,
+      details: { local_name: '남산서울타워' },
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', spot);
+    fixture.componentRef.setInput('tripCountryCodes', ['KR']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.head-actions a.head-nav-btn')).toBeNull();
+    const navBtn = host.querySelector('.head-actions button.head-nav-btn') as HTMLButtonElement;
+    expect(navBtn).toBeTruthy();
+    expect(navBtn.getAttribute('aria-label')).toBe('Navigate with Naver Map');
+    // Only the single nav button and expense button sit directly in .head-actions alongside the menu trigger.
+    expect(host.querySelectorAll('.head-actions > a, .head-actions > button').length).toBe(2);
+
+    navBtn.click();
+    expect(openNaverMock).toHaveBeenCalledTimes(1);
+    const navArg = openNaverMock.mock.calls[0][0];
+    expect(navArg.appUrl).toContain('nmap://route/public?');
+    expect(navArg.appUrl).toContain('appname=tripilot');
+    expect(navArg.webUrl).toContain('https://map.naver.com/p/search/');
+
+    (host.querySelector('.head-menu-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const backupLink = document.querySelector(
+      '.action-menu a.action-menu-item[role="menuitem"]',
+    ) as HTMLAnchorElement;
+    expect(backupLink).toBeTruthy();
+    expect(backupLink.textContent).toContain('Open in Google Maps');
+    expect(backupLink.getAttribute('href')).toContain('google.com/maps');
+  });
+
+  it('detects Korea bbox automatically even when tripCountryCodes is empty', async () => {
+    const busanSpot = makeItem({
+      id: 'spot-busan',
+      title: 'Haeundae Beach',
+      latitude: 35.1587,
+      longitude: 129.1604,
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', busanSpot);
+    fixture.componentRef.setInput('tripCountryCodes', []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.head-actions button.head-nav-btn')).toBeTruthy();
+    expect(host.querySelector('.head-actions a.head-nav-btn')).toBeNull();
+  });
+
+  it('switches LOCAL_TRANSIT connector to Naver Map button and Google Maps menu backup for KR targets', async () => {
+    const transit = makeItem({
+      id: 'lt-kr',
+      type: 'LOCAL_TRANSIT',
+      title: 'Line 2 to Hongdae',
+      address: '홍대입구역',
+      latitude: null,
+      longitude: null,
+      details: { duration_minutes: 15 },
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', transit);
+    fixture.componentRef.setInput('tripCountryCodes', ['KR']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('a.connector-link')).toBeNull();
+    const navBtn = host.querySelector('button.connector-link') as HTMLButtonElement;
+    expect(navBtn).toBeTruthy();
+    navBtn.click();
+    expect(openNaverMock).toHaveBeenCalledTimes(1);
+    expect(openNaverMock.mock.calls[0][0].appUrl).toContain('nmap://search?');
+
+    (host.querySelector('.connector-menu-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const backupLink = document.querySelector(
+      '.action-menu a.action-menu-item[role="menuitem"]',
+    ) as HTMLAnchorElement;
+    expect(backupLink).toBeTruthy();
+    expect(backupLink.textContent).toContain('Open in Google Maps');
+  });
+
+  it('renders Split Pill with two sibling buttons that emit showLocalNameCard or copy without cardClicked even in readOnly', async () => {
+    const spot = makeItem({
+      id: 'spot-pill',
+      title: 'Myeongdong Kyoja',
+      details: { local_name: '명동교자' },
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', spot);
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const pill = host.querySelector('.local-name-pill') as HTMLElement;
+    expect(pill).toBeTruthy();
+    const siblingButtons = Array.from(pill.children).filter(
+      (el) => el.tagName === 'BUTTON',
+    ) as HTMLButtonElement[];
+    expect(siblingButtons.length).toBe(2);
+    expect(pill.querySelector('button button')).toBeNull();
+
+    const clicked: string[] = [];
+    const shown: ItineraryItem[] = [];
+    fixture.componentInstance.cardClicked.subscribe((id) => clicked.push(id));
+    fixture.componentInstance.showLocalNameCard.subscribe((item) => shown.push(item));
+
+    const mainBtn = pill.querySelector('.local-pill-main') as HTMLButtonElement;
+    const copyBtn = pill.querySelector('.local-pill-copy') as HTMLButtonElement;
+
+    mainBtn.click();
+    expect(shown).toEqual([spot]);
+    expect(clicked).toEqual([]);
+
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('명동교자');
+    expect(clicked).toEqual([]);
+    expect(shown).toEqual([spot]);
+    expect(copyBtn.classList.contains('is-copied')).toBe(true);
+    expect(copyBtn.querySelector('.ms-icon')?.textContent?.trim()).toBe('check');
+  });
+
+  it('uses Google Maps and omits menu backup for Korea targets when local map auto-switch is disabled', async () => {
+    const navPref = TestBed.inject(NavigationPreferenceService);
+    navPref.setUseLocalMapApp(false);
+
+    const spot = makeItem({
+      id: 'spot-kr-off',
+      title: 'Gyeongbokgung Palace',
+      latitude: 37.5796,
+      longitude: 126.977,
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', spot);
+    fixture.componentRef.setInput('tripCountryCodes', ['KR']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.head-actions button.head-nav-btn')).toBeNull();
+    const navLink = host.querySelector('.head-actions a.head-nav-btn') as HTMLAnchorElement;
+    expect(navLink).toBeTruthy();
+    expect(navLink.getAttribute('href')).toContain('google.com/maps');
+
+    (host.querySelector('.head-menu-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(
+      document.querySelector('.action-menu a.action-menu-item[role="menuitem"]'),
+    ).toBeNull();
   });
 });

@@ -86,6 +86,11 @@ describe('ExpenseEditModalComponent', () => {
     await fixture.whenStable();
 
     const host = fixture.nativeElement as HTMLElement;
+    const editAmountInput = host.querySelector<HTMLInputElement>('input[name="editAmount"]')!;
+    const editRateInput = host.querySelector<HTMLInputElement>('input[name="editExchangeRate"]')!;
+    expect(editAmountInput.getAttribute('inputmode')).toBe('decimal');
+    expect(editRateInput.getAttribute('inputmode')).toBe('decimal');
+
     let closedCount = 0;
     fixture.componentInstance.closed.subscribe(() => {
       closedCount += 1;

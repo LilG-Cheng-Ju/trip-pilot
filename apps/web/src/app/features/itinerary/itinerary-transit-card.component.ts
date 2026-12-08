@@ -1,12 +1,24 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItineraryItem } from '../../core/models/tripilot.models';
+import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import {
   buildGoogleMapsUrl,
+  buildNaverMapNavigation,
   getItemDetailString,
+  isKoreaNavigationTarget,
+  NaverMapNavigation,
 } from '../../core/utils/travel-format.utils';
-import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
+import { ItineraryCardMenuComponent, NAVER_MAP_OPENER } from './itinerary-card-menu.component';
 
 /** Compact timeline connector pill for LOCAL_TRANSIT segments. */
 @Component({
@@ -22,9 +34,19 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
         @if (detail('duration_minutes')) {
           <span class="tabular-nums connector-dur">· {{ detail('duration_minutes') }} min</span>
         }
-        @if (mapsUrl()) {
+        @if (naverNavigation(); as naverNav) {
+          <button
+            type="button"
+            class="icon-btn connector-icon-btn connector-link"
+            [title]="'common.navigateNaver' | t"
+            [attr.aria-label]="'common.navigateNaver' | t"
+            (click)="openNaverMap(naverNav)"
+          >
+            <span class="ms-icon sm" aria-hidden="true">near_me</span>
+          </button>
+        } @else if (googleMapsUrl(); as url) {
           <a
-            [href]="mapsUrl()"
+            [href]="url"
             target="_blank"
             rel="noopener noreferrer"
             class="icon-btn connector-icon-btn connector-link"
@@ -50,6 +72,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
             [canMoveUp]="canMoveUp()"
             [canMoveDown]="canMoveDown()"
             [showMoveToDay]="showMoveToDay()"
+            [googleMapsUrl]="naverNavigation() ? googleMapsUrl() : null"
             (moveUp)="moveUp.emit(item())"
             (moveDown)="moveDown.emit(item())"
             (moveToDay)="moveToDay.emit(item())"
@@ -137,6 +160,7 @@ export class ItineraryTransitCardComponent {
   readonly canMoveUp = input(true);
   readonly canMoveDown = input(true);
   readonly showMoveToDay = input(false);
+  readonly tripCountryCodes = input<readonly string[]>([]);
 
   readonly moveUp = output<ItineraryItem>();
   readonly moveDown = output<ItineraryItem>();
@@ -145,11 +169,30 @@ export class ItineraryTransitCardComponent {
   readonly edited = output<ItineraryItem>();
   readonly deleted = output<string>();
 
+  private readonly openNaver = inject(NAVER_MAP_OPENER);
+  private readonly navPref = inject(NavigationPreferenceService);
+  private cancelNaverFallback: (() => void) | null = null;
+
+  protected readonly googleMapsUrl = computed(() => buildGoogleMapsUrl(this.item()));
+  protected readonly naverNavigation = computed<NaverMapNavigation | null>(() =>
+    this.navPref.useLocalMapApp() && isKoreaNavigationTarget(this.tripCountryCodes(), this.item())
+      ? buildNaverMapNavigation(this.item())
+      : null,
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelNaverFallback?.();
+      this.cancelNaverFallback = null;
+    });
+  }
+
   protected detail(key: string): string | null {
     return getItemDetailString(this.item().details, key);
   }
 
-  protected mapsUrl(): string | null {
-    return buildGoogleMapsUrl(this.item());
+  protected openNaverMap(nav: NaverMapNavigation): void {
+    this.cancelNaverFallback?.();
+    this.cancelNaverFallback = this.openNaver(nav);
   }
 }

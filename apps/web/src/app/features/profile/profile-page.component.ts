@@ -15,9 +15,14 @@ import { SHARE_COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits
 import { SUPPORTED_CURRENCIES } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import {
+  NavigationPreferenceService,
+  SUPPORTED_REGIONAL_MAPS,
+} from '../../core/services/navigation-preference.service';
 import { ThemePreference, ThemeService } from '../../core/services/theme.service';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AppCountryPickerComponent } from '../../shared/country-picker.component';
+import { AppModalComponent } from '../../shared/modal.component';
 import { AppSelectComponent, SelectOption } from '../../shared/select-input.component';
 import { AuthStore } from '../../state/auth.store';
 import {
@@ -31,6 +36,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    AppModalComponent,
     AppSelectComponent,
     AppCountryPickerComponent,
     AppConfirmModalComponent,
@@ -114,8 +120,66 @@ import {
               (valueChange)="onHomeCurrencyChange($event)"
             />
           </div>
+
+          <div class="field">
+            <span>{{ 'profile.localNavMapLabel' | t }}</span>
+            <div
+              class="theme-seg-group seg-two-col"
+              role="group"
+              [attr.aria-label]="'profile.localNavMapGroupAria' | t"
+              (keydown)="onThemeGroupKeydown($event)"
+            >
+              @for (opt of navMapOptions; track opt.value) {
+                <button
+                  type="button"
+                  class="theme-seg-btn"
+                  [class.active]="navPref.useLocalMapApp() === opt.value"
+                  [attr.aria-pressed]="navPref.useLocalMapApp() === opt.value"
+                  (click)="navPref.setUseLocalMapApp(opt.value)"
+                >
+                  <span class="ms-icon sm" aria-hidden="true">{{ opt.icon }}</span>
+                  <span>{{ opt.labelKey | t }}</span>
+                </button>
+              }
+            </div>
+            <small class="field-hint nav-hint-line">
+              <span>{{ 'profile.localNavMapHint' | t }}</span>
+              <button
+                type="button"
+                class="hint-link-btn"
+                (click)="regionalMapsModalOpen.set(true)"
+              >
+                {{ 'profile.localNavMapSupportedLink' | t }}
+              </button>
+            </small>
+          </div>
         </div>
       </section>
+
+      <app-modal
+        [open]="regionalMapsModalOpen()"
+        [title]="'profile.regionalMap.modalTitle' | t"
+        (closed)="regionalMapsModalOpen.set(false)"
+      >
+        <div class="regional-modal-body">
+          <p class="regional-intro">{{ 'profile.regionalMap.intro' | t }}</p>
+          <ul class="regional-list">
+            @for (entry of supportedRegionalMaps; track entry.countryCode) {
+              <li class="regional-row">
+                <div class="regional-row-head">
+                  <span class="regional-country">
+                    <span>{{ entry.countryKey | t }}</span>
+                    <span class="regional-code font-mono">{{ entry.countryCode }}</span>
+                  </span>
+                  <span class="regional-app">{{ entry.appName }}</span>
+                </div>
+                <p class="regional-desc">{{ entry.descKey | t }}</p>
+              </li>
+            }
+          </ul>
+          <p class="regional-feedback">{{ 'profile.regionalMap.feedback' | t }}</p>
+        </div>
+      </app-modal>
 
       <app-profile-api-tokens-panel
         [mcpEndpoint]="mcpEndpoint"
@@ -251,6 +315,7 @@ import {
       font: inherit;
       font-size: 0.8125rem;
       font-weight: 500;
+      white-space: nowrap;
       cursor: pointer;
       transition: background-color 140ms ease, color 140ms ease;
     }
@@ -269,10 +334,94 @@ import {
       font-weight: 600;
       box-shadow: var(--shadow-thumb);
     }
+    .theme-seg-group.seg-two-col {
+      grid-template-columns: repeat(2, 1fr);
+    }
     .theme-seg-btn:focus-visible,
-    .pill-btn:focus-visible {
+    .pill-btn:focus-visible,
+    .hint-link-btn:focus-visible {
       outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
+    }
+    .nav-hint-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px 6px;
+    }
+    .hint-link-btn {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--color-accent-ink);
+      font: inherit;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    @media (hover: hover) {
+      .hint-link-btn:hover {
+        color: var(--color-heading);
+      }
+    }
+    .regional-modal-body {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .regional-intro {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--color-text-secondary);
+    }
+    .regional-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--color-border);
+    }
+    .regional-row {
+      padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--color-border-soft);
+    }
+    .regional-row-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-2);
+      margin-bottom: 4px;
+    }
+    .regional-country {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--color-heading);
+    }
+    .regional-code {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--color-text-muted);
+    }
+    .regional-app {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--color-accent-ink);
+    }
+    .regional-desc {
+      margin: 0;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--color-text-secondary);
+    }
+    .regional-feedback {
+      margin: 0;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--color-text-muted);
     }
     @media (min-width: 640px) {
       .page {
@@ -298,7 +447,19 @@ export class ProfilePageComponent implements OnInit {
   protected readonly session = inject(AuthSessionService);
   protected readonly i18n = inject(I18nService);
   protected readonly theme = inject(ThemeService);
+  protected readonly navPref = inject(NavigationPreferenceService);
   private readonly sessionCleanup = inject(SessionCleanupService);
+
+  protected readonly supportedRegionalMaps = SUPPORTED_REGIONAL_MAPS;
+  protected readonly regionalMapsModalOpen = signal(false);
+  protected readonly navMapOptions: ReadonlyArray<{
+    value: boolean;
+    icon: string;
+    labelKey: 'profile.localNavMapAuto' | 'profile.localNavMapGoogle';
+  }> = [
+    { value: true, icon: 'explore', labelKey: 'profile.localNavMapAuto' },
+    { value: false, icon: 'map', labelKey: 'profile.localNavMapGoogle' },
+  ];
   protected readonly themeOptions: ReadonlyArray<{
     value: ThemePreference;
     icon: string;

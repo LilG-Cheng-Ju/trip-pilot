@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 
 import { OfflineCacheService } from '../cache/offline-cache.service';
 import { ItineraryItem } from '../models/tripilot.models';
@@ -8,7 +9,9 @@ import {
   buildDayMapPins,
   buildDayMapRoutes,
   buildGoogleMapsUrl,
+  buildLocalNameCardData,
   buildMapRoutePath,
+  buildNaverMapNavigation,
   buildPinOrderMap,
   decodePolyline,
   estimateOfflineFxRate,
@@ -18,6 +21,9 @@ import {
   formatDayNumber,
   formatMoney,
   groupItemsIntoSlots,
+  isKoreaNavigationTarget,
+  openNaverMapNavigation,
+  OpenNaverMapOptions,
   removeItemWithChoicePromotion,
   roundFxRate,
 } from './travel-format.utils';
@@ -468,5 +474,431 @@ describe('travel-format.utils', () => {
     expect(formatDateWithWeekday('2024-02-29', 'zh-TW')).toBe('2024.02.29 週四');
     expect(formatDateWithWeekday('2026-11-29', 'en')).toBe('2026.11.29 Sun');
     expect(formatDateWithWeekday('invalid', 'en')).toBe('invalid');
+  });
+
+  describe('isKoreaNavigationTarget', () => {
+    it('returns true when trip country codes include KR (trimmed & case-insensitive)', () => {
+      expect(isKoreaNavigationTarget(['KR'], null)).toBe(true);
+      expect(isKoreaNavigationTarget([' kr '], makeItem({ latitude: null, longitude: null }))).toBe(
+        true,
+      );
+      expect(isKoreaNavigationTarget(['JP', 'KR'], makeItem({ latitude: 35.68, longitude: 139.76 }))).toBe(
+        true,
+      );
+    });
+
+    it('detects South Korea coordinates including Seoul, Busan, Jeju, and inclusive bbox edges', () => {
+      expect(
+        isKoreaNavigationTarget(['JP'], makeItem({ latitude: 37.5665, longitude: 126.978 })),
+      ).toBe(true); // Seoul
+      expect(
+        isKoreaNavigationTarget(null, makeItem({ latitude: 35.1796, longitude: 129.0756 })),
+      ).toBe(true); // Busan
+      expect(
+        isKoreaNavigationTarget(undefined, makeItem({ latitude: 33.4996, longitude: 126.5312 })),
+      ).toBe(true); // Jeju
+
+      // Exact bbox corners (33.0..39.0, 124.0..132.0)
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 33.0, longitude: 124.0 }))).toBe(true);
+      expect(isKoreaNavigationTarget([], makeItem({ latitude: 39.0, longitude: 132.0 }))).toBe(true);
+    });
+
+    it('returns false outside Korea bbox or with missing/non-finite coords on non-KR trips', () => {
+      expect(
+        isKoreaNavigationTarget(['JP'], makeItem({ latitude: 35.6762, longitude: 139.6503 })),
+      ).toBe(false); // Tokyo
+      expect(
+        isKoreaNavigationTarget(['TW'], makeItem({ latitude: 25.033, longitude: 121.5654 })),
+      ).toBe(false); // Taipei
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 32.999, longitude: 126.5 }))).toBe(
+        false,
+      );
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 39.001, longitude: 126.5 }))).toBe(
+        false,
+      );
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 36.0, longitude: 123.999 }))).toBe(
+        false,
+      );
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: 36.0, longitude: 132.001 }))).toBe(
+        false,
+      );
+      expect(isKoreaNavigationTarget(['JP'], makeItem({ latitude: null, longitude: null }))).toBe(
+        false,
+      );
+      expect(
+        isKoreaNavigationTarget(['JP'], makeItem({ latitude: Number.NaN, longitude: 127.0 })),
+      ).toBe(false);
+    });
+  });
+
+  describe('buildNaverMapNavigation', () => {
+    it('builds route deep link and web search using coordinates and local_name when present', () => {
+      const nav = buildNaverMapNavigation(
+        makeItem({
+          title: 'Sota Suite Seomyeon',
+          address: 'Busan Busanjin-gu',
+          latitude: 35.1578,
+          longitude: 129.06,
+          details: { local_name: '소타스위트 서면' },
+        }),
+      );
+
+      expect(nav).toEqual({
+        appUrl:
+          'nmap://route/public?dlat=35.1578&dlng=129.06&dname=%EC%86%8C%ED%83%80%EC%8A%A4%EC%9C%84%ED%8A%B8%20%EC%84%9C%EB%A9%B4&appname=tripilot',
+        webUrl:
+          'https://map.naver.com/p/search/%EC%86%8C%ED%83%80%EC%8A%A4%EC%9C%84%ED%8A%B8%20%EC%84%9C%EB%A9%B4',
+      });
+    });
+
+    it('falls back to title and address when coordinates are present without local_name', () => {
+      const nav = buildNaverMapNavigation(
+        makeItem({
+          title: 'Gyeongbokgung Palace',
+          address: '161 Sajik-ro, Jongno-gu',
+          latitude: 37.5796,
+          longitude: 126.977,
+          details: {},
+        }),
+      );
+
+      expect(nav).toEqual({
+        appUrl:
+          'nmap://route/public?dlat=37.5796&dlng=126.977&dname=Gyeongbokgung%20Palace&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/161%20Sajik-ro%2C%20Jongno-gu',
+      });
+
+      const coordsOnly = buildNaverMapNavigation(
+        makeItem({
+          title: '   ',
+          address: null,
+          latitude: 37.5,
+          longitude: 127.0,
+          details: {},
+        }),
+      );
+      expect(coordsOnly).toEqual({
+        appUrl: 'nmap://route/public?dlat=37.5&dlng=127&dname=&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/37.5%2C127',
+      });
+    });
+
+    it('builds search deep link when coordinates are missing but local_name or address exists', () => {
+      const withLocalName = buildNaverMapNavigation(
+        makeItem({
+          title: 'Seomyeon Pork Soup',
+          address: 'Busan',
+          latitude: null,
+          longitude: null,
+          details: { local_name: '송정3대국밥' },
+        }),
+      );
+      expect(withLocalName).toEqual({
+        appUrl: 'nmap://search?query=%EC%86%A1%EC%A0%953%EB%8C%80%EA%B5%AD%EB%B0%A5&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/%EC%86%A1%EC%A0%953%EB%8C%80%EA%B5%AD%EB%B0%A5',
+      });
+
+      const withAddressOnly = buildNaverMapNavigation(
+        makeItem({
+          title: 'Hotel',
+          address: '부산진구 서면로 12',
+          latitude: null,
+          longitude: null,
+          details: {},
+        }),
+      );
+      expect(withAddressOnly).toEqual({
+        appUrl:
+          'nmap://search?query=%EB%B6%80%EC%82%B0%EC%A7%84%EA%B5%AC%20%EC%84%9C%EB%A9%B4%EB%A1%9C%2012&appname=tripilot',
+        webUrl:
+          'https://map.naver.com/p/search/%EB%B6%80%EC%82%B0%EC%A7%84%EA%B5%AC%20%EC%84%9C%EB%A9%B4%EB%A1%9C%2012',
+      });
+    });
+
+    it('returns null when coordinates, local_name, and address are all missing', () => {
+      expect(
+        buildNaverMapNavigation(
+          makeItem({
+            title: 'Free afternoon',
+            address: '   ',
+            latitude: null,
+            longitude: null,
+            details: { local_name: '  ' },
+          }),
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe('openNaverMapNavigation', () => {
+    function createFakeDomEnv() {
+      const winListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+      const docListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+
+      const addWinListener = vi.fn(
+        (type: string, listener: EventListenerOrEventListenerObject) => {
+          const set = winListeners.get(type) ?? new Set();
+          set.add(listener);
+          winListeners.set(type, set);
+        },
+      );
+      const removeWinListener = vi.fn(
+        (type: string, listener: EventListenerOrEventListenerObject) => {
+          winListeners.get(type)?.delete(listener);
+        },
+      );
+      const addDocListener = vi.fn(
+        (type: string, listener: EventListenerOrEventListenerObject) => {
+          const set = docListeners.get(type) ?? new Set();
+          set.add(listener);
+          docListeners.set(type, set);
+        },
+      );
+      const removeDocListener = vi.fn(
+        (type: string, listener: EventListenerOrEventListenerObject) => {
+          docListeners.get(type)?.delete(listener);
+        },
+      );
+
+      const openMock = vi.fn<Window['open']>(() => null);
+      const setTimeoutMock = vi.fn((cb: TimerHandler, ms?: number) =>
+        window.setTimeout(cb, ms),
+      );
+      const clearTimeoutMock = vi.fn((id?: number) => window.clearTimeout(id));
+
+      const win: NonNullable<OpenNaverMapOptions['win']> = {
+        location: { href: '' },
+        open: openMock,
+        addEventListener: addWinListener as unknown as Window['addEventListener'],
+        removeEventListener: removeWinListener as unknown as Window['removeEventListener'],
+        setTimeout: setTimeoutMock as unknown as Window['setTimeout'],
+        clearTimeout: clearTimeoutMock as unknown as Window['clearTimeout'],
+      };
+
+      const doc: {
+        hidden: boolean;
+        addEventListener: NonNullable<OpenNaverMapOptions['doc']>['addEventListener'];
+        removeEventListener: NonNullable<OpenNaverMapOptions['doc']>['removeEventListener'];
+      } = {
+        hidden: false,
+        addEventListener: addDocListener as unknown as Document['addEventListener'],
+        removeEventListener: removeDocListener as unknown as Document['removeEventListener'],
+      };
+
+      const dispatchDoc = (type: string): void => {
+        for (const listener of [...(docListeners.get(type) ?? [])]) {
+          if (typeof listener === 'function') {
+            listener(new Event(type));
+          }
+        }
+      };
+
+      const dispatchWin = (type: string): void => {
+        for (const listener of [...(winListeners.get(type) ?? [])]) {
+          if (typeof listener === 'function') {
+            listener(new Event(type));
+          }
+        }
+      };
+
+      return {
+        win,
+        doc,
+        openMock,
+        setTimeoutMock,
+        clearTimeoutMock,
+        removeDocListener,
+        removeWinListener,
+        dispatchDoc,
+        dispatchWin,
+      };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('invokes app URL immediately and opens web fallback after 1200ms', () => {
+      const { win, doc, openMock, removeDocListener, removeWinListener } = createFakeDomEnv();
+      const openApp = vi.fn();
+      const nav = {
+        appUrl: 'nmap://search?query=Seoul&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Seoul',
+      };
+
+      openNaverMapNavigation(nav, { win, doc, openApp });
+
+      expect(openApp).toHaveBeenCalledTimes(1);
+      expect(openApp).toHaveBeenCalledWith(nav.appUrl);
+      expect(openMock).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1199);
+      expect(openMock).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(openMock).toHaveBeenCalledWith(nav.webUrl, '_blank', 'noopener,noreferrer');
+      expect(removeDocListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+      expect(removeWinListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
+    });
+
+    it('cancels web fallback when visibilitychange fires with doc.hidden === true', () => {
+      const {
+        win,
+        doc,
+        openMock,
+        clearTimeoutMock,
+        removeDocListener,
+        removeWinListener,
+        dispatchDoc,
+      } = createFakeDomEnv();
+      const nav = {
+        appUrl: 'nmap://search?query=Busan&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Busan',
+      };
+
+      openNaverMapNavigation(nav, { win, doc });
+      expect(win.location.href).toBe(nav.appUrl);
+
+      doc.hidden = true;
+      dispatchDoc('visibilitychange');
+
+      vi.advanceTimersByTime(2000);
+      expect(openMock).not.toHaveBeenCalled();
+      expect(clearTimeoutMock).toHaveBeenCalledTimes(1);
+      expect(removeDocListener).toHaveBeenCalled();
+      expect(removeWinListener).toHaveBeenCalled();
+    });
+
+    it('does not cancel web fallback when visibilitychange fires with doc.hidden === false', () => {
+      const { win, doc, openMock, dispatchDoc } = createFakeDomEnv();
+      const openApp = vi.fn();
+      const nav = {
+        appUrl: 'nmap://search?query=Jeju&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Jeju',
+      };
+
+      openNaverMapNavigation(nav, { win, doc, openApp });
+
+      doc.hidden = false;
+      dispatchDoc('visibilitychange');
+
+      vi.advanceTimersByTime(1200);
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(openMock).toHaveBeenCalledWith(nav.webUrl, '_blank', 'noopener,noreferrer');
+    });
+
+    it('cancels web fallback when pagehide fires', () => {
+      const { win, doc, openMock, clearTimeoutMock, dispatchWin } = createFakeDomEnv();
+      const openApp = vi.fn();
+      const nav = {
+        appUrl: 'nmap://search?query=Incheon&appname=tripilot',
+        webUrl: 'https://map.naver.com/p/search/Incheon',
+      };
+
+      openNaverMapNavigation(nav, { win, doc, openApp });
+      dispatchWin('pagehide');
+
+      vi.advanceTimersByTime(2000);
+      expect(openMock).not.toHaveBeenCalled();
+      expect(clearTimeoutMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects invalid appUrl or webUrl schemes', () => {
+      const { win, doc, openMock, setTimeoutMock } = createFakeDomEnv();
+      const openApp = vi.fn();
+
+      const cancelBadApp = openNaverMapNavigation(
+        { appUrl: 'javascript:alert(1)', webUrl: 'https://map.naver.com/p/search/Seoul' },
+        { win, doc, openApp },
+      );
+      const cancelBadWeb = openNaverMapNavigation(
+        { appUrl: 'nmap://search?query=Seoul', webUrl: 'javascript:alert(1)' },
+        { win, doc, openApp },
+      );
+
+      cancelBadApp();
+      cancelBadWeb();
+      vi.advanceTimersByTime(2000);
+
+      expect(openApp).not.toHaveBeenCalled();
+      expect(setTimeoutMock).not.toHaveBeenCalled();
+      expect(openMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('buildLocalNameCardData', () => {
+    it('returns null when local_name is missing or blank', () => {
+      expect(buildLocalNameCardData(makeItem({ details: {} }))).toBeNull();
+      expect(buildLocalNameCardData(makeItem({ details: { local_name: '   ' } }))).toBeNull();
+    });
+
+    it('prefers confirmation_code over booking_ref and formats card data', () => {
+      const card = buildLocalNameCardData(
+        makeItem({
+          title: '  Sota Suite Seomyeon  ',
+          address: '  Busanjin-gu, Busan  ',
+          latitude: 35.1578,
+          longitude: 129.06,
+          details: {
+            local_name: ' 소타스위트 서면 ',
+            confirmation_code: ' CONF-9988 ',
+            booking_ref: 'REF-1122',
+          },
+        }),
+      );
+
+      expect(card).toEqual({
+        localName: '소타스위트 서면',
+        title: 'Sota Suite Seomyeon',
+        address: 'Busanjin-gu, Busan',
+        confirmationCode: 'CONF-9988',
+        confirmationKind: 'confirmation',
+        googleMapsUrl: 'https://www.google.com/maps/search/?api=1&query=35.1578,129.06',
+        naverNavigation: {
+          appUrl: `nmap://route/public?dlat=35.1578&dlng=129.06&dname=${encodeURIComponent('소타스위트 서면')}&appname=tripilot`,
+          webUrl: `https://map.naver.com/p/search/${encodeURIComponent('소타스위트 서면')}`,
+        },
+      });
+    });
+
+    it('falls back to booking_ref when confirmation_code is absent and resolves map links by country', () => {
+      const baseItem = makeItem({
+        title: 'KTX Seoul -> Busan',
+        address: null,
+        google_maps_url: 'https://maps.google.com/?q=Busan+Station',
+        details: {
+          local_name: '부산역',
+          booking_ref: 'KTX-7741',
+        },
+      });
+
+      expect(buildLocalNameCardData(baseItem)).toEqual({
+        localName: '부산역',
+        title: 'KTX Seoul -> Busan',
+        address: null,
+        confirmationCode: 'KTX-7741',
+        confirmationKind: 'bookingRef',
+        googleMapsUrl: 'https://maps.google.com/?q=Busan+Station',
+        naverNavigation: null,
+      });
+
+      expect(buildLocalNameCardData(baseItem, ['KR'])).toEqual({
+        localName: '부산역',
+        title: 'KTX Seoul -> Busan',
+        address: null,
+        confirmationCode: 'KTX-7741',
+        confirmationKind: 'bookingRef',
+        googleMapsUrl: 'https://maps.google.com/?q=Busan+Station',
+        naverNavigation: {
+          appUrl: `nmap://search?query=${encodeURIComponent('부산역')}&appname=tripilot`,
+          webUrl: `https://map.naver.com/p/search/${encodeURIComponent('부산역')}`,
+        },
+      });
+    });
   });
 });

@@ -5,6 +5,10 @@ import { vi } from 'vitest';
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ApiTokenItem, UserProfile } from '../../core/models/tripilot.models';
+import {
+  LOCAL_NAV_MAP_STORAGE_KEY,
+  NavigationPreferenceService,
+} from '../../core/services/navigation-preference.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { AuthStore } from '../../state/auth.store';
 import { ProfilePageComponent } from './profile-page.component';
@@ -225,6 +229,79 @@ describe('ProfilePageComponent', () => {
       expect(document.activeElement).toBe(buttons[0]);
     } finally {
       theme.setPreference('system');
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
+  });
+
+  it('switches navigation map preference via segmented control and opens supported regions modal', async () => {
+    localStorage.removeItem(LOCAL_NAV_MAP_STORAGE_KEY);
+    const navPref = TestBed.inject(NavigationPreferenceService);
+    navPref.setUseLocalMapApp(true);
+
+    const fixture = TestBed.createComponent(ProfilePageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('.info-icon-btn')).toBeNull();
+      expect(host.querySelector('.toggle-switch')).toBeNull();
+
+      const navGroup = host.querySelector(
+        '.pref-form [role="group"][aria-label="Navigation map preference"]',
+      ) as HTMLElement;
+      expect(navGroup).toBeTruthy();
+
+      const buttons = Array.from(navGroup.querySelectorAll<HTMLButtonElement>('button'));
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0].textContent).toContain('Auto');
+      expect(buttons[1].textContent).toContain('Google Maps');
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+      expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+
+      const hintLine = navGroup.parentElement?.querySelector('.nav-hint-line');
+      expect(hintLine?.textContent).toContain('Uses a local map app in supported regions');
+
+      buttons[1].click();
+      fixture.detectChanges();
+
+      expect(navPref.useLocalMapApp()).toBe(false);
+      expect(localStorage.getItem(LOCAL_NAV_MAP_STORAGE_KEY)).toBe('false');
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+      expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+      // Fixed hint copy stays stable while toggling.
+      expect(hintLine?.textContent).toContain('Uses a local map app in supported regions');
+
+      buttons[1].focus();
+      navGroup.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(buttons[0]);
+
+      const regionsBtn = host.querySelector('button.hint-link-btn') as HTMLButtonElement;
+      expect(regionsBtn).toBeTruthy();
+      regionsBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const modal = host.querySelector('app-modal [role="dialog"]') as HTMLElement;
+      expect(modal).toBeTruthy();
+      expect(modal.textContent).toContain('Supported Regional Maps');
+      expect(modal.textContent).toContain('South Korea');
+      expect(modal.textContent).toContain('Naver Map');
+      expect(modal.textContent).toContain('Clement');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(host.querySelector('app-modal [role="dialog"]')).toBeNull();
+    } finally {
+      navPref.setUseLocalMapApp(true);
+      localStorage.removeItem(LOCAL_NAV_MAP_STORAGE_KEY);
       fixture.destroy();
       fixture.nativeElement.remove();
     }

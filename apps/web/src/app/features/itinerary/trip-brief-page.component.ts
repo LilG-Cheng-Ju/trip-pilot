@@ -15,6 +15,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
   ChecklistItem,
   ChecklistListEntry,
+  ItineraryItem,
 } from '../../core/models/tripilot.models';
 import {
   buildSavedEntriesFromItems,
@@ -23,6 +24,10 @@ import {
 } from '../../core/utils/checklist.utils';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
+  buildLocalNameCardData,
+  LocalNameCardData,
+} from '../../core/utils/travel-format.utils';
+import {
   collectDayTaggedItems,
   collectTripAttachments,
   DayTaggedItem,
@@ -30,6 +35,7 @@ import {
   StaySpan,
   TripAttachmentEntry,
 } from '../../core/utils/trip-brief.utils';
+import { LocalNameCardModalComponent } from '../../shared/local-name-card-modal.component';
 import { TripSubnavComponent } from '../../shared/trip-subnav.component';
 import { ChecklistStore } from '../../state/checklist.store';
 import { ItineraryStore } from '../../state/itinerary.store';
@@ -53,6 +59,7 @@ import {
   imports: [
     RouterLink,
     TranslatePipe,
+    LocalNameCardModalComponent,
     TripSubnavComponent,
     TripBriefSummaryComponent,
     TripChecklistPanelComponent,
@@ -110,6 +117,8 @@ import {
             [flights]="flights()"
             [reservedTransits]="reservedTransits()"
             [attachments]="allAttachments()"
+            [tripCountryCodes]="trip.country_codes"
+            (showLocalNameCard)="localNameCardItem.set($event)"
           />
         } @else {
           @if (!libraryModalOpen() && checklistStore.error(); as ckErr) {
@@ -170,6 +179,11 @@ import {
             />
           }
         }
+
+        <app-local-name-card-modal
+          [card]="localNameCardData()"
+          (closed)="localNameCardItem.set(null)"
+        />
       } @else if (store.loading()) {
         <div class="brief-skeleton" role="status" aria-busy="true">
           <span class="sr-only">{{ 'common.loading' | t }}</span>
@@ -346,6 +360,11 @@ export class TripBriefPageComponent implements OnInit {
   protected readonly importFeedback = signal<string | null>(null);
   protected readonly createSuccessSeq = signal(0);
   protected readonly saveCompletedSeq = signal(0);
+  protected readonly localNameCardItem = signal<ItineraryItem | null>(null);
+  protected readonly localNameCardData = computed<LocalNameCardData | null>(() => {
+    const item = this.localNameCardItem();
+    return item ? buildLocalNameCardData(item, this.store.trip()?.country_codes) : null;
+  });
 
   protected readonly deadlineAlerts = computed<TripDeadlineAlert[]>(() =>
     extractTripDeadlineAlerts(this.store.trip()),

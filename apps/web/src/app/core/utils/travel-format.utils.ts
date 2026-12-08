@@ -148,6 +148,203 @@ export function buildGoogleMapsUrl(
   return null;
 }
 
+export interface NaverMapNavigation {
+  appUrl: string;
+  webUrl: string;
+}
+
+export interface OpenNaverMapOptions {
+  win?: Pick<
+    Window,
+    'open' | 'addEventListener' | 'removeEventListener' | 'setTimeout' | 'clearTimeout'
+  > & {
+    location: { href: string };
+  };
+  doc?: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
+  delayMs?: number;
+  openApp?: (url: string) => void;
+}
+
+export interface LocalNameCardData {
+  localName: string;
+  title: string;
+  address: string | null;
+  confirmationCode: string | null;
+  confirmationKind: 'confirmation' | 'bookingRef' | null;
+  googleMapsUrl: string | null;
+  naverNavigation?: NaverMapNavigation | null;
+}
+
+const KOREA_BBOX = {
+  minLat: 33.0,
+  maxLat: 39.0,
+  minLng: 124.0,
+  maxLng: 132.0,
+} as const;
+
+const NAVER_APP_URL_PREFIX = 'nmap://';
+const DEFAULT_NAVER_FALLBACK_DELAY_MS = 1200;
+
+/** Determine whether a trip or stop targets South Korea for Naver Map navigation. */
+export function isKoreaNavigationTarget(
+  tripCountryCodes: readonly string[] | null | undefined,
+  item: Pick<ItineraryItem, 'latitude' | 'longitude'> | null | undefined,
+): boolean {
+  if (tripCountryCodes?.some((code) => code.trim().toUpperCase() === 'KR')) {
+    return true;
+  }
+  if (
+    item &&
+    item.latitude !== null &&
+    item.longitude !== null &&
+    Number.isFinite(item.latitude) &&
+    Number.isFinite(item.longitude)
+  ) {
+    return (
+      item.latitude >= KOREA_BBOX.minLat &&
+      item.latitude <= KOREA_BBOX.maxLat &&
+      item.longitude >= KOREA_BBOX.minLng &&
+      item.longitude <= KOREA_BBOX.maxLng
+    );
+  }
+  return false;
+}
+
+/** Build Naver Map app deep link and web search fallback URLs for an itinerary item. */
+export function buildNaverMapNavigation(
+  item: Pick<ItineraryItem, 'title' | 'address' | 'latitude' | 'longitude' | 'details'>,
+): NaverMapNavigation | null {
+  const localName = getItemDetailString(item.details, 'local_name')?.trim() || null;
+  const address = item.address?.trim() || null;
+  const title = item.title?.trim() || null;
+  const { latitude, longitude } = item;
+
+  if (
+    latitude !== null &&
+    longitude !== null &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude)
+  ) {
+    const displayName = localName || title || address || '';
+    const webQuery = localName || address || title || `${latitude},${longitude}`;
+    return {
+      appUrl: `nmap://route/public?dlat=${latitude}&dlng=${longitude}&dname=${encodeURIComponent(displayName)}&appname=tripilot`,
+      webUrl: `https://map.naver.com/p/search/${encodeURIComponent(webQuery)}`,
+    };
+  }
+
+  if (localName || address) {
+    const query = localName || address!;
+    return {
+      appUrl: `nmap://search?query=${encodeURIComponent(query)}&appname=tripilot`,
+      webUrl: `https://map.naver.com/p/search/${encodeURIComponent(query)}`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Attempt to open the Naver Map app via deep link and fall back to web search
+ * after a delay unless the page transitions into the background.
+ */
+export function openNaverMapNavigation(
+  nav: NaverMapNavigation,
+  options?: OpenNaverMapOptions,
+): () => void {
+  if (!nav.appUrl.startsWith(NAVER_APP_URL_PREFIX) || !HTTP_URL_RE.test(nav.webUrl)) {
+    return () => {};
+  }
+
+  const win = options?.win ?? (typeof window !== 'undefined' ? window : null);
+  const doc = options?.doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!win || !doc) {
+    return () => {};
+  }
+
+  const delayMs = options?.delayMs ?? DEFAULT_NAVER_FALLBACK_DELAY_MS;
+  let cancelled = false;
+  let timerId: number | null = null;
+
+  const onVisibilityChange = (): void => {
+    if (doc.hidden === true) {
+      cleanup();
+    }
+  };
+
+  const onPageHide = (): void => {
+    cleanup();
+  };
+
+  const cleanup = (): void => {
+    if (cancelled) {
+      return;
+    }
+    cancelled = true;
+    if (timerId !== null) {
+      win.clearTimeout(timerId);
+      timerId = null;
+    }
+    doc.removeEventListener('visibilitychange', onVisibilityChange);
+    win.removeEventListener('pagehide', onPageHide);
+  };
+
+  // Register backgrounding listeners before navigating so fast app switches cancel the fallback.
+  doc.addEventListener('visibilitychange', onVisibilityChange);
+  win.addEventListener('pagehide', onPageHide);
+
+  timerId = win.setTimeout(() => {
+    cleanup();
+    win.open(nav.webUrl, '_blank', 'noopener,noreferrer');
+  }, delayMs);
+
+  const openApp =
+    options?.openApp ??
+    ((url: string): void => {
+      win.location.href = url;
+    });
+  openApp(nav.appUrl);
+
+  return cleanup;
+}
+
+/** Build full-screen local-language card data for drivers or staff, or null if absent. */
+export function buildLocalNameCardData(
+  item: Pick<
+    ItineraryItem,
+    'title' | 'address' | 'latitude' | 'longitude' | 'google_maps_url' | 'details'
+  >,
+  tripCountryCodes?: readonly string[] | null,
+): LocalNameCardData | null {
+  const localName = getItemDetailString(item.details, 'local_name')?.trim() || null;
+  if (!localName) {
+    return null;
+  }
+
+  const confirmationCodeRaw =
+    getItemDetailString(item.details, 'confirmation_code')?.trim() || null;
+  const bookingRefRaw = getItemDetailString(item.details, 'booking_ref')?.trim() || null;
+  const confirmationCode = confirmationCodeRaw ?? bookingRefRaw;
+  const confirmationKind: LocalNameCardData['confirmationKind'] = confirmationCodeRaw
+    ? 'confirmation'
+    : bookingRefRaw
+      ? 'bookingRef'
+      : null;
+  const naverNavigation = isKoreaNavigationTarget(tripCountryCodes, item)
+    ? buildNaverMapNavigation(item)
+    : null;
+
+  return {
+    localName,
+    title: item.title.trim(),
+    address: item.address?.trim() || null,
+    confirmationCode,
+    confirmationKind,
+    googleMapsUrl: buildGoogleMapsUrl(item),
+    naverNavigation,
+  };
+}
+
 /** Group itinerary items by choice_group_id into single-pass timeline slots. */
 export function groupItemsIntoSlots(items: readonly ItineraryItem[]): ItinerarySlot[] {
   const slots: ItinerarySlot[] = [];

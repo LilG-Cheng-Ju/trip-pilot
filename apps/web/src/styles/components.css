@@ -724,6 +724,84 @@
   flex-shrink: 0;
 }
 
+/* Split Pill for local-language venue name (open full-screen showcard / copy) */
+.local-name-pill {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+  color: var(--color-text-secondary);
+}
+
+.local-pill-main,
+.local-pill-copy {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.local-pill-main {
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 10px 5px 12px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-pill-divider {
+  width: 1px;
+  flex-shrink: 0;
+  background: var(--color-border);
+}
+
+.local-pill-copy {
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 5px 10px 5px 8px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .local-pill-main:hover,
+  .local-pill-copy:hover:not(.is-copied) {
+    background: var(--color-hover-wash);
+    color: var(--color-heading);
+  }
+}
+
+.local-pill-main:active,
+.local-pill-copy:active:not(.is-copied) {
+  background: var(--color-hover-wash);
+}
+
+.local-pill-copy.is-copied {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+
+.local-pill-main:focus-visible,
+.local-pill-copy:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 .btn-primary:focus-visible,
 .btn-ghost:focus-visible,
 .btn-danger:focus-visible,
@@ -744,6 +822,8 @@
   .field select,
   .day-scroll-btn,
   .day-chip,
+  .local-pill-main,
+  .local-pill-copy,
   .cdk-drag-animating,
   .timeline-list.cdk-drop-list-dragging .slot-group:not(.cdk-drag-placeholder) {
     transition: none;

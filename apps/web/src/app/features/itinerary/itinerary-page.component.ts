@@ -44,15 +44,18 @@ import {
 import {
   buildDayMapPins,
   buildDayMapRoutes,
+  buildLocalNameCardData,
   buildPinOrderMap,
   DayMapRoutes,
   formatDateWithWeekday,
   groupItemsIntoSlots,
   ItinerarySlot,
+  LocalNameCardData,
   toStayMapPin,
 } from '../../core/utils/travel-format.utils';
 import { ViewportService } from '../../core/utils/viewport.service';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
+import { LocalNameCardModalComponent } from '../../shared/local-name-card-modal.component';
 import { TripSubnavComponent } from '../../shared/trip-subnav.component';
 import { AuthStore } from '../../state/auth.store';
 import { ExpenseStore } from '../../state/expense.store';
@@ -90,6 +93,7 @@ import { TripShareModalComponent } from './trip-share-modal.component';
     CdkTextareaAutosize,
     TranslatePipe,
     AppConfirmModalComponent,
+    LocalNameCardModalComponent,
     TripSubnavComponent,
     DayOptionModalsComponent,
     ItemFormModalComponent,
@@ -140,6 +144,11 @@ export class ItineraryPageComponent implements OnInit {
   protected readonly movingItemTarget = signal<ItineraryItem | null>(null);
   protected readonly movingItem = signal(false);
   protected readonly showShareModal = signal(false);
+  protected readonly localNameCardItem = signal<ItineraryItem | null>(null);
+  protected readonly localNameCardData = computed<LocalNameCardData | null>(() => {
+    const item = this.localNameCardItem();
+    return item ? buildLocalNameCardData(item, this.store.trip()?.country_codes) : null;
+  });
 
   protected readonly canMoveToAnotherOption = computed(() => {
     const trip = this.store.trip();
