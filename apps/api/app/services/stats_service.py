@@ -1,8 +1,10 @@
 """Business logic for annual and lifetime travel statistics aggregation."""
 
+import re
 from collections import defaultdict
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +19,68 @@ from app.schemas.stats import (
 )
 from app.services.airport_service import AirportEntry, get_airport
 from app.services.expense_service import compute_user_share_home, resolve_home_rates
+
+_HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
+
+
+def _parse_hhmm(raw: str | None) -> time | None:
+    """Parse 24-hour HH:MM or HH:MM:SS clock strings into a time value."""
+    if not raw:
+        return None
+    match = _HHMM_RE.fullmatch(raw.strip())
+    if match is None:
+        return None
+    hour, minute, second = int(match[1]), int(match[2]), int(match[3] or 0)
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+        return None
+    return time(hour, minute, second)
+
+
+def _safe_zoneinfo(tz_name: str | None) -> ZoneInfo | timezone:
+    """Resolve an IANA timezone name, falling back to UTC when missing or invalid."""
+    if not tz_name:
+        return UTC
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        return UTC
+
+
+def has_flight_landed(
+    day_date: date,
+    start_time: str | None,
+    end_time: str | None,
+    origin_ap: AirportEntry,
+    dest_ap: AirportEntry,
+    now_utc: datetime,
+) -> bool:
+    """Return True once the flight has landed in the destination airport timezone."""
+    current_utc = (
+        now_utc.astimezone(UTC) if now_utc.tzinfo else now_utc.replace(tzinfo=UTC)
+    )
+    dest_tz = _safe_zoneinfo(dest_ap.timezone)
+    arrival_t = _parse_hhmm(end_time)
+    if arrival_t is not None:
+        arrival_utc = datetime.combine(day_date, arrival_t, tzinfo=dest_tz).astimezone(
+            UTC
+        )
+        depart_t = _parse_hhmm(start_time)
+        if depart_t is not None:
+            origin_tz = _safe_zoneinfo(origin_ap.timezone)
+            depart_utc = datetime.combine(
+                day_date, depart_t, tzinfo=origin_tz
+            ).astimezone(UTC)
+            # Overnight/red-eye flights land next calendar day when arrival <= depart.
+            if arrival_utc <= depart_utc:
+                arrival_utc = datetime.combine(
+                    day_date + timedelta(days=1), arrival_t, tzinfo=dest_tz
+                ).astimezone(UTC)
+        return current_utc >= arrival_utc
+
+    day_end_utc = datetime.combine(
+        day_date + timedelta(days=1), time(0, 0), tzinfo=dest_tz
+    ).astimezone(UTC)
+    return current_utc >= day_end_utc
 
 
 def _is_international_trip(trip: Trip, home_country: str) -> bool:
@@ -73,8 +137,10 @@ class StatsService:
         user: User,
         year: int | None = None,
         scope: StatsScope = "all",
+        now_utc: datetime | None = None,
     ) -> TravelStatsResponse:
         """Aggregate travel metrics across non-archived trips using active options."""
+        effective_now = now_utc or datetime.now(UTC)
         years_stmt = select(Trip.start_date).where(
             Trip.user_id == user.id,
             Trip.status != TripStatus.ARCHIVED.value,
@@ -165,7 +231,19 @@ class StatsService:
                         if isinstance(origin_raw, str) and isinstance(dest_raw, str):
                             origin_ap = get_airport(origin_raw)
                             dest_ap = get_airport(dest_raw)
-                            if origin_ap and dest_ap and origin_ap.iata != dest_ap.iata:
+                            if (
+                                origin_ap
+                                and dest_ap
+                                and origin_ap.iata != dest_ap.iata
+                                and has_flight_landed(
+                                    day.date,
+                                    item.start_time,
+                                    item.end_time,
+                                    origin_ap,
+                                    dest_ap,
+                                    effective_now,
+                                )
+                            ):
                                 first_ap, second_ap = _canonical_flight_pair(
                                     origin_ap, dest_ap, home_country
                                 )

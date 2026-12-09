@@ -1,5 +1,6 @@
 """Tests for IATA flight distance, routing cache, expenses, and annual stats."""
 
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
@@ -7,7 +8,9 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
+from app.services.airport_service import get_airport
 from app.services.routing import RouteLegResult
+from app.services.stats_service import has_flight_landed
 
 
 @pytest.mark.asyncio
@@ -63,8 +66,8 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
             json={
                 "title": "Izu Peninsula",
                 "country_codes": ["JP"],
-                "start_date": "2026-11-24",
-                "end_date": "2026-11-25",
+                "start_date": "2025-11-24",
+                "end_date": "2025-11-25",
                 "default_currency": "JPY",
             },
         )
@@ -75,8 +78,8 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
         json={
             "title": "Tainan Food Run",
             "country_codes": ["TW"],
-            "start_date": "2026-08-01",
-            "end_date": "2026-08-02",
+            "start_date": "2025-08-01",
+            "end_date": "2025-08-02",
             "default_currency": "TWD",
         },
     )
@@ -168,7 +171,7 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
 
     # Verify annual stats exclude Plan B backup flight and classify international trips.
     stats = (
-        await api_client.get("/api/v1/stats?year=2026", headers=dev_headers)
+        await api_client.get("/api/v1/stats?year=2025", headers=dev_headers)
     ).json()
     assert stats["total_trips"] == 2
     assert stats["domestic_trips"] == 1
@@ -182,7 +185,7 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
     assert stats["total_spend_home"] == "2150.00"
     assert stats["avg_spend_per_day"] == "537.50"
     assert len(stats["trips"]) == 2
-    assert 2026 in stats["available_years"]
+    assert 2025 in stats["available_years"]
     assert len(stats["flight_routes"]) == 1
     route = stats["flight_routes"][0]
     assert route["origin_iata"] == "TSA"
@@ -196,7 +199,7 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
     # Verify scope filtering cleanly splits domestic vs international metrics.
     intl_stats = (
         await api_client.get(
-            "/api/v1/stats?year=2026&scope=international", headers=dev_headers
+            "/api/v1/stats?year=2025&scope=international", headers=dev_headers
         )
     ).json()
     assert intl_stats["total_trips"] == 1
@@ -206,7 +209,7 @@ async def test_ground_routing_cache_expenses_and_annual_stats(
 
     dom_stats = (
         await api_client.get(
-            "/api/v1/stats?year=2026&scope=domestic", headers=dev_headers
+            "/api/v1/stats?year=2025&scope=domestic", headers=dev_headers
         )
     ).json()
     assert dom_stats["total_trips"] == 1
@@ -227,8 +230,8 @@ async def test_stats_flight_routes_aggregate_round_trip_and_ignore_non_flown_cou
             json={
                 "title": "Czechia & Austria (Prague In/Out)",
                 "country_codes": ["CZ", "AT"],
-                "start_date": "2026-05-15",
-                "end_date": "2026-05-16",
+                "start_date": "2025-05-15",
+                "end_date": "2025-05-16",
             },
         )
     ).json()
@@ -255,7 +258,7 @@ async def test_stats_flight_routes_aggregate_round_trip_and_ignore_non_flown_cou
     )
 
     stats = (
-        await api_client.get("/api/v1/stats?year=2026", headers=dev_headers)
+        await api_client.get("/api/v1/stats?year=2025", headers=dev_headers)
     ).json()
     assert stats["countries_visited"] == ["AT", "CZ"]
     assert len(stats["flight_routes"]) == 1
@@ -917,3 +920,124 @@ async def test_expense_fx_fail_closed_and_patch_amount_home_integrity(
         json={"amount_home": "0.001"},
     )
     assert tiny_override.status_code == 400
+
+
+def test_has_flight_landed_timezones_redeye_and_untimed() -> None:
+    tpe = get_airport("TPE")
+    nrt = get_airport("NRT")
+    sfo = get_airport("SFO")
+    assert tpe is not None and nrt is not None and sfo is not None
+
+    # Standard daytime flight: TPE (UTC+8) -> NRT (UTC+9) landing 13:00 JST = 04:00 UTC.
+    assert not has_flight_landed(
+        date(2026, 12, 10),
+        "09:00",
+        "13:00",
+        tpe,
+        nrt,
+        datetime(2026, 12, 10, 3, 59, tzinfo=UTC),
+    )
+    assert has_flight_landed(
+        date(2026, 12, 10),
+        "09:00",
+        "13:00",
+        tpe,
+        nrt,
+        datetime(2026, 12, 10, 4, 0, tzinfo=UTC),
+    )
+
+    # Overnight red-eye: 23:30 TPE -> 06:30 NRT lands day+1 (Dec 10 21:30 UTC).
+    assert not has_flight_landed(
+        date(2026, 12, 10),
+        "23:30",
+        "06:30",
+        tpe,
+        nrt,
+        datetime(2026, 12, 10, 21, 29, tzinfo=UTC),
+    )
+    assert has_flight_landed(
+        date(2026, 12, 10),
+        "23:30",
+        "06:30",
+        tpe,
+        nrt,
+        datetime(2026, 12, 10, 21, 30, tzinfo=UTC),
+    )
+
+    # Trans-Pacific eastbound: 23:55 TPE (15:55 UTC) -> 19:30 SFO (Dec 11 03:30 UTC).
+    # Arrival is already later in UTC on the same date, so do NOT shift to Dec 11 SFO.
+    assert not has_flight_landed(
+        date(2026, 12, 10),
+        "23:55",
+        "19:30",
+        tpe,
+        sfo,
+        datetime(2026, 12, 11, 3, 29, tzinfo=UTC),
+    )
+    assert has_flight_landed(
+        date(2026, 12, 10),
+        "23:55",
+        "19:30",
+        tpe,
+        sfo,
+        datetime(2026, 12, 11, 3, 30, tzinfo=UTC),
+    )
+
+    # Without end_time (none or start_time only), wait until end of day in dest tz.
+    # Dec 10 23:59 JST = Dec 10 14:59 UTC; Dec 11 00:00 JST = Dec 10 15:00 UTC.
+    for start_only in (None, "10:00"):
+        assert not has_flight_landed(
+            date(2026, 12, 10),
+            start_only,
+            None,
+            tpe,
+            nrt,
+            datetime(2026, 12, 10, 14, 59, tzinfo=UTC),
+        )
+        assert has_flight_landed(
+            date(2026, 12, 10),
+            start_only,
+            None,
+            tpe,
+            nrt,
+            datetime(2026, 12, 10, 15, 0, tzinfo=UTC),
+        )
+
+
+@pytest.mark.asyncio
+async def test_stats_excludes_unlanded_future_flights_from_flight_routes(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Future Tokyo Trip",
+                "country_codes": ["JP"],
+                "start_date": "2099-05-01",
+                "end_date": "2099-05-02",
+            },
+        )
+    ).json()
+    opt_id = trip["days"][0]["active_option_id"]
+
+    await api_client.post(
+        f"/api/v1/options/{opt_id}/items",
+        headers=dev_headers,
+        json={
+            "type": "FLIGHT",
+            "title": "Future Flight TPE -> NRT",
+            "start_time": "09:00",
+            "end_time": "13:00",
+            "details": {"origin_iata": "TPE", "dest_iata": "NRT"},
+        },
+    )
+
+    stats = (
+        await api_client.get("/api/v1/stats?year=2099", headers=dev_headers)
+    ).json()
+    assert stats["total_trips"] == 1
+    assert stats["flight_count"] == 1
+    assert stats["total_flight_distance_km"] > 2000.0
+    assert stats["flight_routes"] == []

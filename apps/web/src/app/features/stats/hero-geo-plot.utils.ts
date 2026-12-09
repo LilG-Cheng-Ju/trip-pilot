@@ -391,37 +391,44 @@ function buildRegionalContext(homeCoords: readonly [number, number] | null): {
   };
 }
 
-/** Projects real flight routes, country-center fallback arcs, or a domestic ruler into SVG geometry. */
+function buildEmptyGeoPlot(
+  homeCode: string,
+  homeCoords: readonly [number, number] | null,
+): HeroGeoPlot {
+  const ctx = buildRegionalContext(homeCoords);
+  return {
+    mode: 'empty',
+    homeCode,
+    graticule: ctx.graticule,
+    landPaths: ctx.landPaths,
+    nodes: [
+      {
+        code: homeCode,
+        x: 270,
+        y: 100,
+        radius: 4.2,
+        opacity: 0.72,
+        isHome: true,
+        labelX: 270,
+        labelY: 115,
+        textAnchor: 'middle',
+      },
+    ],
+    arcs: [],
+    ruler: null,
+  };
+}
+
+/** Projects real landed flight routes, a domestic distance ruler, or an empty regional map into SVG geometry. */
 export function buildHeroGeoPlot(stats: TravelStats | null): HeroGeoPlot {
   const homeCode = (stats?.home_country_code || 'TW').toUpperCase();
   const homeCoords = getCountryCenter(homeCode);
 
   if (!stats || stats.total_trips === 0) {
-    const ctx = buildRegionalContext(homeCoords);
-    return {
-      mode: 'empty',
-      homeCode,
-      graticule: ctx.graticule,
-      landPaths: ctx.landPaths,
-      nodes: [
-        {
-          code: homeCode,
-          x: 270,
-          y: 100,
-          radius: 4.2,
-          opacity: 0.72,
-          isHome: true,
-          labelX: 270,
-          labelY: 115,
-          textAnchor: 'middle',
-        },
-      ],
-      arcs: [],
-      ruler: null,
-    };
+    return buildEmptyGeoPlot(homeCode, homeCoords);
   }
 
-  // Prefer recorded flight pairs so overland border-crossing countries never fabricate flight arcs.
+  // Only plot recorded, landed flight pairs; never fabricate arcs from country codes.
   const flightRoutes = (stats.flight_routes ?? []).slice(0, 10);
   if (flightRoutes.length > 0) {
     const pointMap = new Map<string, GeoPointInput>();
@@ -459,41 +466,13 @@ export function buildHeroGeoPlot(stats: TravelStats | null): HeroGeoPlot {
     return projectRouteNetwork(points, edges, anchor.lng, anchor.code, homeCode);
   }
 
-  // Fallback for international trips without FLIGHT items logged yet.
-  const countMap = stats.country_visit_counts ?? {};
-  const candidateCodes = new Set<string>([
-    ...Object.keys(countMap),
-    ...(stats.countries_visited ?? []),
-  ]);
-  const foreignDests = Array.from(candidateCodes)
-    .map((raw) => raw.toUpperCase())
-    .filter((code) => code !== homeCode && getCountryCenter(code) !== null)
-    .map((code) => ({
-      code,
-      count: Math.max(1, countMap[code] ?? 1),
-      coords: getCountryCenter(code)!,
-    }))
-    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
-    .slice(0, 8);
-
-  if (stats.scope !== 'domestic' && homeCoords && foreignDests.length > 0) {
-    const points: GeoPointInput[] = [
-      { code: homeCode, lat: homeCoords[1], lng: homeCoords[0], isHome: true, count: 999 },
-      ...foreignDests.map((d) => ({
-        code: d.code,
-        lat: d.coords[1],
-        lng: d.coords[0],
-        isHome: false,
-        count: d.count,
-      })),
-    ];
-    const edges: GeoEdgeInput[] = foreignDests.map((d) => ({
-      id: `${homeCode}-${d.code}`,
-      from: homeCode,
-      to: d.code,
-      count: d.count,
-    }));
-    return projectRouteNetwork(points, edges, homeCoords[0], homeCode, homeCode);
+  const shouldShowDomesticRuler =
+    stats.scope === 'domestic' ||
+    (stats.scope === 'all' &&
+      stats.international_trips === 0 &&
+      stats.total_ground_distance_km > 0);
+  if (!shouldShowDomesticRuler) {
+    return buildEmptyGeoPlot(homeCode, homeCoords);
   }
 
   const ctx = buildRegionalContext(homeCoords);

@@ -187,4 +187,34 @@ describe('buildHeroGeoPlot', () => {
     expect(empty.landPaths.length).toBeGreaterThan(0);
     expect(empty.nodes[0].code).toBe('TW');
   });
+
+  it('never fabricates country-center flight arcs when flight_routes is empty', () => {
+    const intlNoRoutes = buildHeroGeoPlot(
+      baseStats({
+        scope: 'international',
+        countries_visited: ['JP', 'CZ', 'AT'],
+        country_visit_counts: { JP: 1, CZ: 1, AT: 1 },
+        flight_routes: [],
+        total_ground_distance_km: 800,
+      }),
+    );
+    expect(intlNoRoutes.mode).toBe('empty');
+    expect(intlNoRoutes.arcs).toEqual([]);
+    expect(intlNoRoutes.ruler).toBeNull();
+
+    const allScopeUpcomingIntl = buildHeroGeoPlot(
+      baseStats({
+        scope: 'all',
+        international_trips: 1,
+        domestic_trips: 0,
+        countries_visited: ['JP'],
+        country_visit_counts: { JP: 1 },
+        flight_routes: [],
+        total_ground_distance_km: 120,
+      }),
+    );
+    expect(allScopeUpcomingIntl.mode).toBe('empty');
+    expect(allScopeUpcomingIntl.arcs).toEqual([]);
+    expect(allScopeUpcomingIntl.ruler).toBeNull();
+  });
 });

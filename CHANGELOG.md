@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.5-beta (2026-12-10) — 飛行航線僅顯示已落地航班
+*Landed Flights Only on Travel Map*
+
+- 旅遊統計地圖改為航班落地後才繪製航線，未出發行程不再提前顯示
+- 無時間機票改於當天結束後繪製，並自動處理紅眼跨夜與機場時區
+- 移除無航班時的國家預設連線，陸路或搭船跨國行程不再誤畫航線
+
 ## v0.13.4-beta (2026-12-09) — 分享行程一鍵複製與備註連結優化
 *One-Click Shared Trip Copy & Note Links*
 
