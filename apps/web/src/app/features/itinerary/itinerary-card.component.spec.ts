@@ -497,4 +497,36 @@ describe('ItineraryCardComponent', () => {
     expect(gmapsLink.getAttribute('href')).toContain('google.com/maps');
     expect(gmapsLink.querySelector('.ms-icon')?.textContent?.trim()).toBe('near_me');
   });
+
+  it('linkifies HTTP(S) URLs in venue notes without bubbling cardClicked and leaves unsafe schemes as text', async () => {
+    const spot = makeItem({
+      id: 'spot-notes',
+      type: 'SPOT',
+      title: 'Bujebi',
+      notes: 'NAVER https://naver.me/FG3cSXpu；首選\nUnsafe javascript:alert(1)',
+    });
+    const fixture = TestBed.createComponent(ItineraryCardComponent);
+    fixture.componentRef.setInput('item', spot);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const notesEl = host.querySelector('.card-notes') as HTMLElement;
+    expect(notesEl).toBeTruthy();
+
+    const links = Array.from(notesEl.querySelectorAll('a.note-link')) as HTMLAnchorElement[];
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute('href')).toBe('https://naver.me/FG3cSXpu');
+    expect(links[0].getAttribute('target')).toBe('_blank');
+    expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
+    expect(links[0].textContent).toBe('https://naver.me/FG3cSXpu');
+    expect(notesEl.textContent).toContain('NAVER https://naver.me/FG3cSXpu；首選');
+    expect(notesEl.textContent).toContain('Unsafe javascript:alert(1)');
+
+    const clickedIds: string[] = [];
+    fixture.componentInstance.cardClicked.subscribe((id) => clickedIds.push(id));
+    links[0].addEventListener('click', (e) => e.preventDefault());
+    links[0].click();
+    expect(clickedIds).toEqual([]);
+  });
 });

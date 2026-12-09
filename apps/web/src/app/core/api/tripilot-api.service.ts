@@ -317,7 +317,16 @@ export class TripilotApiService {
 
   getPublicTrip(shareToken: string): Promise<PublicTrip> {
     return firstValueFrom(
-      this.http.get<PublicTrip>(`${this.baseUrl}/public/trips/${shareToken}`),
+      this.http.get<PublicTrip>(`${this.baseUrl}/public/trips/${encodeURIComponent(shareToken)}`),
+    );
+  }
+
+  cloneSharedTrip(shareToken: string): Promise<TripDetail> {
+    return firstValueFrom(
+      this.http.post<TripDetail>(
+        `${this.baseUrl}/shares/${encodeURIComponent(shareToken)}/clone`,
+        {},
+      ),
     );
   }
 

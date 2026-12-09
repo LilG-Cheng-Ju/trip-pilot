@@ -313,3 +313,18 @@ async def revoke_share(
     db: DbSession,
 ) -> None:
     await TripService(db).revoke_share(trip_id, share_id, auth_ctx.user.id)
+
+
+@router.post(
+    "/shares/{share_token}/clone",
+    response_model=TripDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def clone_shared_trip(
+    share_token: str,
+    auth_ctx: WriteTripsAuth,
+    db: DbSession,
+) -> TripDetailResponse:
+    """Clone a privacy-filtered shared trip into the user's account."""
+    trip = await TripService(db).clone_public_trip(share_token, auth_ctx.user.id)
+    return TripDetailResponse.model_validate(trip)

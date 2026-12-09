@@ -11,6 +11,7 @@ import {
   readPendingInviteCode,
   savePendingInviteCode,
 } from '../../core/auth/pending-invite.utils';
+import { resolveSafeReturnUrl } from '../../core/auth/return-url.utils';
 import { APP_VERSION, IS_BETA } from '../../core/config/app-version';
 import { MIN_PASSWORD_LENGTH } from '../../core/constants/app-limits';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -564,6 +565,9 @@ export class LoginPageComponent {
   protected readonly signingIn = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly readInputValue = readInputValue;
+  private readonly postLoginUrl = resolveSafeReturnUrl(
+    this.route.snapshot.queryParamMap.get('returnUrl'),
+  );
   protected readonly attachedInviteCode = signal<string | null>(
     savePendingInviteCode(
       this.route.snapshot.queryParamMap.get('invite') ??
@@ -597,7 +601,7 @@ export class LoginPageComponent {
       } else {
         await this.session.signUpWithEmail(email, password);
       }
-      await this.router.navigate(['/trips']);
+      await this.router.navigateByUrl(this.postLoginUrl);
     } catch (err) {
       this.error.set(this.mapAuthError(err));
     } finally {
@@ -610,7 +614,7 @@ export class LoginPageComponent {
     this.error.set(null);
     try {
       await this.session.signInWithGoogle();
-      await this.router.navigate(['/trips']);
+      await this.router.navigateByUrl(this.postLoginUrl);
     } catch (err) {
       this.error.set(this.mapAuthError(err));
     } finally {
@@ -619,7 +623,7 @@ export class LoginPageComponent {
   }
 
   protected goTrips(): void {
-    void this.router.navigate(['/trips']);
+    void this.router.navigateByUrl(this.postLoginUrl);
   }
 
   private mapAuthError(err: unknown): string {

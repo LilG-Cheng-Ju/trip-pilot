@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,9 +9,10 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { DAY_STRIP_SCROLL_STEP_PX } from '../../core/constants/app-limits';
 import { resolveCountryMapCenter } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -55,9 +57,30 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
             <header class="share-header">
               <div class="share-title-row">
                 <h1 class="share-title">{{ publicTrip.title }}</h1>
-                <button type="button" class="lang-btn" (click)="i18n.toggleLocale()">
-                  {{ i18n.locale() === 'en' ? '繁中' : 'EN' }}
-                </button>
+                <div class="share-title-actions">
+                  @if (shareToken()) {
+                    <button
+                      type="button"
+                      class="copy-trip-btn"
+                      [disabled]="cloning()"
+                      [title]="copyButtonLabel() | t"
+                      [attr.aria-label]="copyButtonLabel() | t"
+                      (click)="copyToMyTrips()"
+                    >
+                      @if (cloning()) {
+                        <span class="ms-icon copy-trip-ico spin" aria-hidden="true">progress_activity</span>
+                      } @else {
+                        <span class="ms-icon copy-trip-ico" aria-hidden="true">
+                          {{ isSignInPrompt() ? 'login' : 'library_add' }}
+                        </span>
+                      }
+                      <span class="copy-trip-label">{{ copyButtonLabel() | t }}</span>
+                    </button>
+                  }
+                  <button type="button" class="lang-btn" (click)="i18n.toggleLocale()">
+                    {{ i18n.locale() === 'en' ? '繁中' : 'EN' }}
+                  </button>
+                </div>
               </div>
               <div class="share-meta-row">
                 <span class="badge">
@@ -68,6 +91,20 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
                   {{ publicTrip.start_date }} — {{ publicTrip.end_date }}
                 </span>
               </div>
+              @if (cloneErrorKey(); as cloneErr) {
+                <div class="clone-error" role="alert">
+                  <span class="ms-icon sm" aria-hidden="true">error</span>
+                  <span>{{ cloneErr | t }}</span>
+                  <button
+                    type="button"
+                    class="clone-error-close"
+                    [attr.aria-label]="'common.close' | t"
+                    (click)="cloneErrorKey.set(null)"
+                  >
+                    <span class="ms-icon sm" aria-hidden="true">close</span>
+                  </button>
+                </div>
+              }
             </header>
 
             <div class="day-strip-wrap">
@@ -391,9 +428,18 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .share-title-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
     .lang-btn {
       position: relative;
+      display: inline-flex;
+      align-items: center;
       flex-shrink: 0;
+      min-height: 24px;
       padding: 2px 9px;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
@@ -421,6 +467,98 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       gap: 7px;
       min-width: 0;
       white-space: nowrap;
+    }
+    .copy-trip-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-shrink: 0;
+      min-height: 24px;
+      padding: 3px 6px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      color: var(--color-heading);
+      font: inherit;
+      font-size: 0.71rem;
+      line-height: 1.35;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease,
+        opacity 140ms ease;
+    }
+    .copy-trip-btn::after {
+      content: '';
+      position: absolute;
+      inset: -6px -3px;
+    }
+    .copy-trip-label {
+      display: none;
+    }
+    @media (min-width: 640px) {
+      .copy-trip-btn {
+        padding: 2px 9px;
+      }
+      .copy-trip-label {
+        display: inline;
+      }
+    }
+    .copy-trip-ico {
+      font-size: 13px;
+      color: var(--color-accent-ink);
+    }
+    @media (hover: hover) {
+      .copy-trip-btn:hover:not(:disabled) {
+        border-color: var(--color-accent-border);
+        background: var(--color-accent-soft);
+        color: var(--color-accent-ink);
+      }
+    }
+    .copy-trip-btn:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+    .copy-trip-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .clone-error {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      padding: 6px 10px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--color-danger-light);
+      background: var(--color-danger-soft);
+      color: var(--color-danger-ink);
+      font-size: 0.76rem;
+      font-weight: 500;
+    }
+    .clone-error-close {
+      margin-left: auto;
+      display: inline-flex;
+      padding: 2px;
+      border: none;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+    .clone-error-close:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .copy-trip-btn {
+        transition: none;
+      }
     }
     .badge {
       display: inline-flex;
@@ -706,12 +844,29 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
 })
 export class PublicSharePageComponent implements OnInit {
   private readonly api = inject(TripilotApiService);
+  private readonly session = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly i18n = inject(I18nService);
   protected readonly viewport = inject(ViewportService);
 
   private readonly dayStrip = viewChild<ElementRef<HTMLDivElement>>('dayStrip');
   private readonly timelineScroll = viewChild<ElementRef<HTMLDivElement>>('timelineScroll');
+
+  private readonly shareToken = signal('');
+  protected readonly cloning = signal(false);
+  protected readonly cloneErrorKey = signal<'share.errNotFound' | 'share.cloneErrGeneric' | null>(null);
+  protected readonly isSignInPrompt = computed(
+    () =>
+      this.session.isFirebaseEnabled() &&
+      (!this.session.isAuthenticated() || this.session.isOfflineSession()),
+  );
+  protected readonly copyButtonLabel = computed(() => {
+    if (this.cloning()) {
+      return 'share.copyingToAccount';
+    }
+    return this.isSignInPrompt() ? 'share.signInToCopy' : 'share.copyToAccount';
+  });
 
   protected readonly trip = signal<PublicTrip | null>(null);
   protected readonly tripMapCenter = computed<readonly [number, number]>(() =>
@@ -851,6 +1006,7 @@ export class PublicSharePageComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const token = this.route.snapshot.paramMap.get('shareToken') ?? '';
+    this.shareToken.set(token);
     if (!token) {
       this.errorKey.set('share.errInvalid');
       return;
@@ -861,6 +1017,43 @@ export class PublicSharePageComponent implements OnInit {
       this.selectedDayIndex.set(data.days[0]?.day_index ?? 1);
     } catch {
       this.errorKey.set('share.errNotFound');
+    }
+  }
+
+  protected async copyToMyTrips(): Promise<void> {
+    const token = this.shareToken();
+    if (!token || this.cloning()) {
+      return;
+    }
+    this.cloneErrorKey.set(null);
+    await this.session.waitUntilReady();
+    if (!this.session.isAuthenticated() || this.session.isOfflineSession()) {
+      await this.router.navigate(['/login'], { queryParams: { returnUrl: `/s/${token}` } });
+      return;
+    }
+
+    this.cloning.set(true);
+    try {
+      const cloned = await this.api.cloneSharedTrip(token);
+      await this.router.navigate(['/trips', cloned.id]);
+    } catch (err) {
+      if (err instanceof HttpErrorResponse) {
+        if (err.status === 401) {
+          await this.router.navigate(['/login'], { queryParams: { returnUrl: `/s/${token}` } });
+          return;
+        }
+        if (err.status === 403) {
+          await this.router.navigate(['/invite']);
+          return;
+        }
+        if (err.status === 404) {
+          this.cloneErrorKey.set('share.errNotFound');
+          return;
+        }
+      }
+      this.cloneErrorKey.set('share.cloneErrGeneric');
+    } finally {
+      this.cloning.set(false);
     }
   }
 

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -134,5 +135,26 @@ describe('LoginPageComponent', () => {
       fixture.destroy();
       fixture.nativeElement.remove();
     }
+  });
+
+  it('redirects to validated internal returnUrl after sign-in and blocks external URLs', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const route = TestBed.inject(ActivatedRoute);
+    const paramSpy = vi
+      .spyOn(route.snapshot, 'queryParamMap', 'get')
+      .mockReturnValue(convertToParamMap({ returnUrl: '/s/share-tok-9' }));
+
+    const fixtureSafe = TestBed.createComponent(LoginPageComponent);
+    await fixtureSafe.componentInstance['loginGoogle']();
+    expect(navSpy).toHaveBeenCalledWith('/s/share-tok-9');
+
+    navSpy.mockClear();
+    paramSpy.mockReturnValue(convertToParamMap({ returnUrl: 'https://evil.example/steal' }));
+
+    const fixtureUnsafe = TestBed.createComponent(LoginPageComponent);
+    await fixtureUnsafe.componentInstance['loginGoogle']();
+    expect(navSpy).toHaveBeenCalledWith('/trips');
   });
 });

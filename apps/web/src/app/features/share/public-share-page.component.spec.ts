@@ -1,8 +1,11 @@
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
 import { vi } from 'vitest';
 
+import { TripilotApiService } from '../../core/api/tripilot-api.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NavigationPreferenceService } from '../../core/services/navigation-preference.service';
 import { ViewportService } from '../../core/utils/viewport.service';
@@ -317,5 +320,98 @@ describe('PublicSharePageComponent', () => {
     const dialog = host.querySelector('app-local-name-card-modal [role="dialog"]') as HTMLElement;
     expect(dialog).toBeTruthy();
     expect(dialog.textContent).toContain('광장시장');
+  });
+
+  it('copies shared trip into authenticated account, redirects unauthenticated viewers to login, and surfaces clone errors', async () => {
+    const isAuthenticated = signal(true);
+    const isFirebaseEnabled = signal(true);
+    const cloneSharedTripMock = vi.fn().mockResolvedValue({ id: 'cloned-trip-99' });
+
+    TestBed.configureTestingModule({
+      imports: [PublicSharePageComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: AuthSessionService,
+          useValue: {
+            isFirebaseEnabled,
+            isAuthenticated,
+            isOfflineSession: signal(false),
+            waitUntilReady: async () => undefined,
+          },
+        },
+        {
+          provide: TripilotApiService,
+          useValue: {
+            getPublicTrip: async () => ({
+              title: 'Busan Share',
+              destination_summary: 'Busan',
+              country_codes: ['KR'],
+              start_date: '2026-12-10',
+              end_date: '2026-12-10',
+              default_currency: 'KRW',
+              cover_image_url: null,
+              notes: null,
+              visibility_policy: {
+                include_booking_refs: false,
+                include_notes: false,
+                include_expenses: false,
+                include_backup_options: false,
+              },
+              days: [],
+            }),
+            cloneSharedTrip: cloneSharedTripMock,
+          },
+        },
+      ],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+    TestBed.inject(I18nService).setLocale('en');
+    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot, 'paramMap', 'get').mockReturnValue(
+      convertToParamMap({ shareToken: 'share-tok-7' }),
+    );
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(PublicSharePageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const copyBtn = host.querySelector('.share-title-actions .copy-trip-btn') as HTMLButtonElement;
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy to my trips');
+    expect(copyBtn.querySelector('.copy-trip-label')?.textContent).toBe('Copy to my trips');
+
+    copyBtn.click();
+    await fixture.whenStable();
+    expect(cloneSharedTripMock).toHaveBeenCalledWith('share-tok-7');
+    expect(navSpy).toHaveBeenCalledWith(['/trips', 'cloned-trip-99']);
+
+    // Unauthenticated viewer gets sign-in prompt label and redirects to /login with returnUrl.
+    navSpy.mockClear();
+    cloneSharedTripMock.mockClear();
+    isAuthenticated.set(false);
+    fixture.detectChanges();
+    expect(copyBtn.getAttribute('aria-label')).toBe('Sign in to copy');
+    expect(copyBtn.querySelector('.copy-trip-label')?.textContent).toBe('Sign in to copy');
+
+    copyBtn.click();
+    await fixture.whenStable();
+    expect(cloneSharedTripMock).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/s/share-tok-7' } });
+
+    // API failure shows inline alert instead of crashing.
+    isAuthenticated.set(true);
+    cloneSharedTripMock.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    fixture.detectChanges();
+    copyBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const alert = host.querySelector('.clone-error[role="alert"]') as HTMLElement;
+    expect(alert).toBeTruthy();
+    expect(alert.textContent).toContain('Share link not found, expired, or revoked.');
   });
 });

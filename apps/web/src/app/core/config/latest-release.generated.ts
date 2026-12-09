@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.3-beta",
+  "version": "0.13.4-beta",
   "date": "2026-12-09",
   "title": {
-    "zh-TW": "今日進度視覺層次與大字卡質感優化",
-    "en": "Today Highlight & Showcard Visual Polish"
+    "zh-TW": "分享行程一鍵複製與備註連結優化",
+    "en": "One-Click Shared Trip Copy & Note Links"
   },
   "changes": {
     "zh-TW": [
-      "強化當日進行中行程與今天天數標示，快速瀏覽更清楚",
-      "調整當地名稱大字卡留白與操作列，出示時字體更醒目",
-      "統一卡片與行前摘要的當地名稱標籤樣式與導航圖示"
+      "公開分享頁支援一鍵複製行程到自己的帳號，自動沿用隱私設定",
+      "分享設定彈窗新增隱私標籤與預覽按鈕，管理既有連結更清楚",
+      "行程備註內的網址可直接點擊開啟，手機窄螢幕也不再超出卡片"
     ],
     "en": [
-      "Refines today's active stop styling and marks today's day chip for faster scanning",
-      "Improves local-name showcard spacing and action bar layout so display text stands out",
-      "Unifies local-name chip geometry with consistent navigation icons across cards and brief"
+      "Copy shared itineraries into your own account in one tap while respecting share privacy settings",
+      "Refreshes the share modal with privacy badges and preview links for easier link management",
+      "Makes URLs inside itinerary notes clickable and wraps long strings cleanly on narrow mobile screens"
     ]
   }
 };

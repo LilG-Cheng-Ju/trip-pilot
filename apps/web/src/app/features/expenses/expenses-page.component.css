@@ -523,7 +523,7 @@
   font-size: 0.76rem;
   line-height: 1.4;
   color: var(--color-text-muted);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .exp-home {
   font-weight: 600;

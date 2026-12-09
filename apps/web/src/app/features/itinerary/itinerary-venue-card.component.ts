@@ -17,6 +17,7 @@ import {
   buildGoogleMapsUrl,
   getItemDetailString,
 } from '../../core/utils/travel-format.utils';
+import { parseNoteSegments } from '../../core/utils/note-links.utils';
 import { TodaySlotStatus } from '../../core/utils/trip-context.utils';
 import { ItemExpenseSummary } from '../../state/expense.store';
 import { ItineraryCardFooterComponent } from './itinerary-card-footer.component';
@@ -158,8 +159,15 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
         </div>
       }
 
-      @if (item().notes) {
-        <p class="card-notes">{{ item().notes }}</p>
+      @if (noteSegments().length > 0) {
+        <p class="card-notes">@for (seg of noteSegments(); track $index) {@if (seg.kind === 'link') {<a
+          class="note-link"
+          [href]="seg.href"
+          target="_blank"
+          rel="noopener noreferrer"
+          (click)="$event.stopPropagation()"
+          (keydown.enter)="$event.stopPropagation()"
+        >{{ seg.text }}</a>}@else{{{ seg.text }}}}</p>
       }
 
       <app-itinerary-card-footer
@@ -178,6 +186,7 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
   `,
   styles: `
     .card {
+      min-width: 0;
       border-radius: var(--radius-md);
       padding: var(--space-3) var(--space-4);
       box-shadow: var(--shadow-card);
@@ -347,12 +356,14 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       line-height: 1.35;
       letter-spacing: -0.015em;
       color: var(--color-text-primary);
+      overflow-wrap: anywhere;
     }
     .card-sub {
       margin: 0 0 5px;
       font-size: var(--text-card-meta);
       line-height: 1.45;
       color: var(--color-text-muted);
+      overflow-wrap: anywhere;
     }
     .local-name-pill {
       margin: 2px 0 6px;
@@ -370,6 +381,23 @@ import { ItineraryCardMenuComponent } from './itinerary-card-menu.component';
       line-height: 1.55;
       color: var(--color-text-secondary);
       white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .note-link {
+      color: var(--color-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      overflow-wrap: anywhere;
+      border-radius: 2px;
+    }
+    @media (hover: hover) {
+      .note-link:hover {
+        color: var(--color-heading);
+      }
+    }
+    .note-link:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
     }
     @media (max-width: 440px) {
       .standard-card.today-current .meta-text,
@@ -443,6 +471,7 @@ export class ItineraryVenueCardComponent {
   private readonly navPref = inject(NavigationPreferenceService);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
   protected readonly copiedLocal = signal(false);
+  protected readonly noteSegments = computed(() => parseNoteSegments(this.item().notes));
 
   protected readonly googleMapsUrl = computed(() => buildGoogleMapsUrl(this.item()));
   protected readonly naverNavigation = computed(() =>

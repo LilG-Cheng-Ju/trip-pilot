@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.4-beta (2026-12-09) — 分享行程一鍵複製與備註連結優化
+*One-Click Shared Trip Copy & Note Links*
+
+- 公開分享頁支援一鍵複製行程到自己的帳號，自動沿用隱私設定
+- 分享設定彈窗新增隱私標籤與預覽按鈕，管理既有連結更清楚
+- 行程備註內的網址可直接點擊開啟，手機窄螢幕也不再超出卡片
+
 ## v0.13.3-beta (2026-12-09) — 今日進度視覺層次與大字卡質感優化
 *Today Highlight & Showcard Visual Polish*
 

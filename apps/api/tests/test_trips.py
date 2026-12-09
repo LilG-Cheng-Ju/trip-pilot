@@ -1,5 +1,6 @@
 """Integration tests for Trips, DayOptions (Plan A/B), Items, and Share privacy."""
 
+from collections.abc import AsyncGenerator
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -999,3 +1000,265 @@ async def test_move_item_across_days_syncs_order_choices_expenses_and_blocks_cro
         )
     ).json()["items"]
     assert expenses_after[0]["trip_day_id"] == day2["id"]
+
+
+@pytest.mark.asyncio
+async def test_clone_shared_trip_enforces_privacy_auth_and_isolation() -> None:
+    from httpx import ASGITransport
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
+    )
+
+    from app.core.config import Settings, get_settings
+    from app.core.database import Base, configure_sqlite_foreign_keys, get_db
+    from app.core.rate_limit import reset_rate_limiters
+    from app.main import create_app
+
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        admin_emails="owner@example.test",
+        allowed_emails="friend@example.test",
+        rate_limit_enabled=True,
+    )
+    app = create_app(prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    tok_map = {
+        "owner-tok": {"uid": "uid-owner", "email": "owner@example.test"},
+        "friend-tok": {"uid": "uid-friend", "email": "friend@example.test"},
+        "stranger-tok": {"uid": "uid-stranger", "email": "stranger@example.test"},
+    }
+    owner_hdrs = {"Authorization": "Bearer owner-tok"}
+    friend_hdrs = {"Authorization": "Bearer friend-tok"}
+    stranger_hdrs = {"Authorization": "Bearer stranger-tok"}
+
+    try:
+        with (
+            patch("app.core.auth._ensure_firebase_initialized"),
+            patch(
+                "app.core.auth.firebase_auth.verify_id_token",
+                side_effect=lambda raw, check_revoked=False: tok_map[raw],
+            ),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                created = (
+                    await client.post(
+                        "/api/v1/trips",
+                        headers=owner_hdrs,
+                        json={
+                            "title": "Busan Getaway",
+                            "destination_summary": "Busan",
+                            "country_codes": ["KR"],
+                            "start_date": "2026-12-10",
+                            "end_date": "2026-12-10",
+                            "default_currency": "KRW",
+                            "notes": "Private trip-level memo",
+                        },
+                    )
+                ).json()
+                trip_id = created["id"]
+                day_id = created["days"][0]["id"]
+                plan_a_id = created["days"][0]["active_option_id"]
+
+                # Populate Plan A with secrets + choice group + private note.
+                stay_item = (
+                    await client.post(
+                        f"/api/v1/options/{plan_a_id}/items",
+                        headers=owner_hdrs,
+                        json={
+                            "type": "STAY",
+                            "title": "SOTA SUITE",
+                            "notes": "Owner door pin 1234",
+                            "details": {
+                                "local_name": "소타스위트 서면",
+                                "confirmation_code": "CONF-777",
+                                "check_in_time": "15:00",
+                                "attachments": [
+                                    {"name": "Gmail", "url": "https://mail.google.com/mail/u/0/#all/abc"}
+                                ],
+                            },
+                        },
+                    )
+                ).json()
+                lunch_primary = (
+                    await client.post(
+                        f"/api/v1/options/{plan_a_id}/items",
+                        headers=owner_hdrs,
+                        json={
+                            "type": "FOOD",
+                            "title": "Bujebi",
+                            "details": {"local_name": "부제비"},
+                        },
+                    )
+                ).json()
+                lunch_alt = (
+                    await client.post(
+                        f"/api/v1/options/{plan_a_id}/items",
+                        headers=owner_hdrs,
+                        json={
+                            "type": "FOOD",
+                            "title": "Outdark Alt",
+                            "alternative_for_item_id": lunch_primary["id"],
+                        },
+                    )
+                ).json()
+                assert lunch_alt["choice_group_id"] is not None
+                source_group_id = lunch_alt["choice_group_id"]
+
+                # Add a backup Plan B option and an expense excluded from clones.
+                plan_b = (
+                    await client.post(
+                        f"/api/v1/days/{day_id}/options",
+                        headers=owner_hdrs,
+                        json={"label": "Plan B Rainy"},
+                    )
+                ).json()
+                await client.post(
+                    f"/api/v1/options/{plan_b['id']}/items",
+                    headers=owner_hdrs,
+                    json={"type": "SPOT", "title": "Spa Land"},
+                )
+                await client.post(
+                    f"/api/v1/trips/{trip_id}/expenses",
+                    headers=owner_hdrs,
+                    json={
+                        "title": "Flight ticket",
+                        "category": "FLIGHT",
+                        "amount_original": "9500",
+                        "currency_original": "TWD",
+                        "exchange_rate": "1.0",
+                        "trip_day_id": day_id,
+                    },
+                )
+
+                # Share 1: strict privacy (hide refs, notes, and backups).
+                strict_share = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=owner_hdrs,
+                        json={
+                            "label": "Public strict",
+                            "visibility_policy": {
+                                "include_booking_refs": False,
+                                "include_notes": False,
+                                "include_expenses": False,
+                                "include_backup_options": False,
+                            },
+                        },
+                    )
+                ).json()
+
+                # Unauthenticated and uninvited users cannot clone.
+                assert (
+                    await client.post(f"/api/v1/shares/{strict_share['token']}/clone")
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        f"/api/v1/shares/{strict_share['token']}/clone",
+                        headers=stranger_hdrs,
+                    )
+                ).status_code == 403
+
+                # Friend clones strict share -> sanitized copy owned by friend.
+                strict_clone_resp = await client.post(
+                    f"/api/v1/shares/{strict_share['token']}/clone",
+                    headers=friend_hdrs,
+                )
+                assert strict_clone_resp.status_code == 201
+                strict_clone = strict_clone_resp.json()
+                assert strict_clone["id"] != trip_id
+                assert strict_clone["notes"] is None
+                assert len(strict_clone["days"]) == 1
+                strict_day = strict_clone["days"][0]
+                assert len(strict_day["options"]) == 1
+                strict_items = strict_day["options"][0]["items"]
+                assert [i["title"] for i in strict_items] == ["SOTA SUITE", "Bujebi"]
+                assert strict_items[0]["notes"] is None
+                assert strict_items[0]["details"] == {
+                    "local_name": "소타스위트 서면",
+                    "check_in_time": "15:00",
+                }
+                # Filtered alternative leaves one item -> clear orphan group ID.
+                assert strict_items[1]["choice_group_id"] is None
+                assert strict_items[0]["id"] != stay_item["id"]
+
+                # Anti-IDOR: owner cannot read clone, and expenses are not copied.
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{strict_clone['id']}", headers=owner_hdrs
+                    )
+                ).status_code == 404
+                friend_expenses = (
+                    await client.get(
+                        f"/api/v1/trips/{strict_clone['id']}/expenses",
+                        headers=friend_hdrs,
+                    )
+                ).json()["items"]
+                assert friend_expenses == []
+
+                # Share 2: notes and backups included, refs still hidden.
+                full_share = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=owner_hdrs,
+                        json={
+                            "label": "Friend full",
+                            "visibility_policy": {
+                                "include_booking_refs": False,
+                                "include_notes": True,
+                                "include_expenses": False,
+                                "include_backup_options": True,
+                            },
+                        },
+                    )
+                ).json()
+                full_clone = (
+                    await client.post(
+                        f"/api/v1/shares/{full_share['token']}/clone",
+                        headers=friend_hdrs,
+                    )
+                ).json()
+                assert full_clone["notes"] == "Private trip-level memo"
+                full_day = full_clone["days"][0]
+                assert len(full_day["options"]) == 2
+                cloned_plan_a, cloned_plan_b = full_day["options"]
+                assert full_day["active_option_id"] == cloned_plan_a["id"]
+                assert cloned_plan_b["items"][0]["title"] == "Spa Land"
+                cloned_lunch = cloned_plan_a["items"][1]
+                cloned_alt = cloned_plan_a["items"][2]
+                assert cloned_lunch["choice_group_id"] is not None
+                assert cloned_lunch["choice_group_id"] != source_group_id
+                assert cloned_alt["choice_group_id"] == cloned_lunch["choice_group_id"]
+                assert cloned_alt["is_selected"] is False
+
+                # Revoking share immediately returns 404 on subsequent clone attempts.
+                del_resp = await client.delete(
+                    f"/api/v1/trips/{trip_id}/shares/{full_share['id']}",
+                    headers=owner_hdrs,
+                )
+                assert del_resp.status_code == 204
+                assert (
+                    await client.post(
+                        f"/api/v1/shares/{full_share['token']}/clone",
+                        headers=friend_hdrs,
+                    )
+                ).status_code == 404
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()

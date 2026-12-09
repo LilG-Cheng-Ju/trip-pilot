@@ -19,6 +19,7 @@ _EXCLUDED_GPT_OPENAPI_PREFIXES: tuple[str, ...] = (
     "/api/v1/me",
     "/api/v1/tokens",
     "/api/v1/public",
+    "/api/v1/shares",
     "/api/v1/trips/{trip_id}/shares",
     "/api/v1/trips/{trip_id}/members",
     "/api/v1/members",
