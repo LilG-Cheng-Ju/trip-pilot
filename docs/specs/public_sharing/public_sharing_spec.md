@@ -3,8 +3,8 @@
 - **Domain**: `public_sharing`
 - **Status**: `Draft (Reverse-Engineered As-Is)`
 - **Primary Sources**:
-  - Backend: [public.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/public.py), [trips.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/trips.py), [shares.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/services/trip_service/shares.py), [trip.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/trip.py), [trip.py (schemas)](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/schemas/trip.py), [trip_repository.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/repositories/trip_repository.py), [rate_limit.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/core/rate_limit.py), [main.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/main.py), [tools_trips.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/mcp/tools_trips.py), [discovery.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/mcp/discovery.py)
-  - Frontend: [app.routes.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/app.routes.ts), [auth.interceptor.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/api/auth.interceptor.ts), [return-url.utils.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/auth/return-url.utils.ts), [tripilot-api.service.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/api/tripilot-api.service.ts), [tripilot.models.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/models/tripilot.models.ts), [public-share-page.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/share/public-share-page.component.ts), [trip-share-modal.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/trip-share-modal.component.ts), [itinerary-shares.feature.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/itinerary/itinerary-shares.feature.ts), [login-page.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/auth/login-page.component.ts)
+  - Backend: [public.py](../../../apps/api/app/api/v1/public.py), [trips.py](../../../apps/api/app/api/v1/trips.py), [shares.py](../../../apps/api/app/services/trip_service/shares.py), [trip.py](../../../apps/api/app/models/trip.py), [trip.py (schemas)](../../../apps/api/app/schemas/trip.py), [trip_repository.py](../../../apps/api/app/repositories/trip_repository.py), [rate_limit.py](../../../apps/api/app/core/rate_limit.py), [main.py](../../../apps/api/app/main.py), [tools_trips.py](../../../apps/api/app/api/v1/mcp/tools_trips.py), [discovery.py](../../../apps/api/app/api/v1/mcp/discovery.py)
+  - Frontend: [app.routes.ts](../../../apps/web/src/app/app.routes.ts), [auth.interceptor.ts](../../../apps/web/src/app/core/api/auth.interceptor.ts), [return-url.utils.ts](../../../apps/web/src/app/core/auth/return-url.utils.ts), [tripilot-api.service.ts](../../../apps/web/src/app/core/api/tripilot-api.service.ts), [tripilot.models.ts](../../../apps/web/src/app/core/models/tripilot.models.ts), [public-share-page.component.ts](../../../apps/web/src/app/features/share/public-share-page.component.ts), [trip-share-modal.component.ts](../../../apps/web/src/app/features/itinerary/trip-share-modal.component.ts), [itinerary-shares.feature.ts](../../../apps/web/src/app/state/itinerary/itinerary-shares.feature.ts), [login-page.component.ts](../../../apps/web/src/app/features/auth/login-page.component.ts)
 - **Related Specs**: [overview_spec.md](../overview_spec.md), [decisions.md](../decisions.md), [trips_and_itinerary_spec.md](../trips_and_itinerary/trips_and_itinerary_spec.md), [auth_and_admin_spec.md](../auth_and_admin/auth_and_admin_spec.md), [mcp_and_openapi_spec.md](../mcp_and_openapi/mcp_and_openapi_spec.md)
 
 ---
@@ -31,7 +31,7 @@ Provide privacy-filtered, read-only public itinerary sharing via unguessable bea
 ## 2. Data & State Contracts
 
 ### 2.1 Persistence Model (`trip_shares`)
-Defined by [`TripShare`](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/trip.py#L124-L160) and Alembic DDL in [0001_initial_initial_schema.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/alembic/versions/0001_initial_initial_schema.py#L138-L162):
+Defined by [`TripShare`](../../../apps/api/app/models/trip.py) and Alembic DDL in [0001_initial_initial_schema.py](../../../apps/api/alembic/versions/0001_initial_initial_schema.py):
 
 | Column | Type | Constraints / Default | Notes |
 |---|---|---|---|
@@ -45,7 +45,7 @@ Defined by [`TripShare`](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/
 | `created_at` | `DateTime(timezone=True)` | Not null, `utcnow` | Creation timestamp |
 
 ### 2.2 Backend Schemas & Sanitization Contracts
-Defined in [apps/api/app/schemas/trip.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/schemas/trip.py):
+Defined in [apps/api/app/schemas/trip.py](../../../apps/api/app/schemas/trip.py):
 
 - **`SENSITIVE_DETAIL_KEYS`**: `frozenset({"booking_ref", "confirmation_code", "reservation_code", "attachments"})`.
 - **`ShareVisibilityPolicy`**:
@@ -64,8 +64,8 @@ Defined in [apps/api/app/schemas/trip.py](file:///home/antigravity/LilG-Cheng-Ju
 - **`sanitize_item_for_share(item, policy)`**: Copies `item.details` shallowly; if `not policy.include_booking_refs`, deletes each key in `SENSITIVE_DETAIL_KEYS`; returns `item.model_copy` with `notes` set to `None` when `not policy.include_notes`.
 
 ### 2.3 Frontend Models & Signal State
-- **Models** ([tripilot.models.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/models/tripilot.models.ts#L187-L216)): `ShareVisibilityPolicy`, `TripShare`, `PublicTrip` mirror backend JSON shapes 1:1.
-- **`ItineraryStore` share slice** ([itinerary.state.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/itinerary/itinerary.state.ts), [itinerary-shares.feature.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/itinerary/itinerary-shares.feature.ts)):
+- **Models** ([tripilot.models.ts](../../../apps/web/src/app/core/models/tripilot.models.ts)): `ShareVisibilityPolicy`, `TripShare`, `PublicTrip` mirror backend JSON shapes 1:1.
+- **`ItineraryStore` share slice** ([itinerary.state.ts](../../../apps/web/src/app/state/itinerary/itinerary.state.ts), [itinerary-shares.feature.ts](../../../apps/web/src/app/state/itinerary/itinerary-shares.feature.ts)):
   - `shares: TripShare[]` (initial `[]`).
   - `loadShares(tripId)` replaces `shares` from `GET /api/v1/trips/{tripId}/shares`; on failure records error in `store.error`.
   - `createShare(tripId, label, policy)` prepends the newly created `TripShare` to `store.shares()` and rethrows errors to caller.
@@ -103,7 +103,7 @@ All HTTP responses from `apps/api/app/main.py` additionally receive `X-Request-I
   - Lists `activeShares` (`!share.revoked_at`) with policy badges (`Refs hidden`/`Refs visible`, optional `Notes`, optional `Plan B`), `YYYY-MM-DD` creation date, full `${window.location.origin}/s/${token}` URL, copy button (`1800ms` feedback via `SHARE_COPY_FEEDBACK_DURATION_MS`), preview `<a target="_blank" rel="noopener noreferrer">`, and revoke trigger guarded by `AppConfirmModalComponent`.
 - **Public Viewer (`PublicSharePageComponent`)**:
   - Reads `shareToken` snapshot param on `ngOnInit`; if empty shows `share.errInvalid`, else fetches `GET /api/v1/public/trips/{token}` (errors show `share.errNotFound`).
-  - Renders sticky editorial header (trip title, Copy/Sign-in action, `EN`/`繁中` toggle, `Read-only` badge, `start_date — end_date`), horizontal day strip (`role="tablist"` with wheel scroll and `ArrowLeft`/`ArrowRight` roving `tabindex`), day chapter (`Day N`, localized weekday date, optional `day.title`), Plan A/B switcher (when `day.options.length > 1`), stop count + `cached_ground_distance_km` summary, and read-only `ItineraryCardComponent` timeline with client-side slot choice preview pills (`slot.choices.length > 1`).
+  - Renders sticky editorial header (trip title, Copy/Sign-in action, `EN`/`繁中` [Traditional Chinese] locale toggle, `Read-only` badge, `start_date — end_date`), horizontal day strip (`role="tablist"` with wheel scroll and `ArrowLeft`/`ArrowRight` roving `tabindex`), day chapter (`Day N`, localized weekday date, optional `day.title`), Plan A/B switcher (when `day.options.length > 1`), stop count + `cached_ground_distance_km` summary, and read-only `ItineraryCardComponent` timeline with client-side slot choice preview pills (`slot.choices.length > 1`).
   - Map rendering: Desktop renders `ItineraryMapComponent` inside `@defer (when viewport.isDesktop())`; mobile renders FAB + `MobileMapSheetComponent` inside `@if (!viewport.isDesktop()) @defer (when mobileMapOpen())` (`[hasBottomNav]="false"`), ensuring at most one WebGL map mounts. Uses client-side `schematic` Bezier curves (`buildDayMapRoutes(..., [], 'schematic', ...)`) with no road-mode toggle, plus inherited `departureStay` / `arrivalStay` pins and `LocalNameCardModalComponent` showcard support (with Naver Map deep-link/web navigation for `KR` targets).
   - Copy-to-my-trips action (`copyToMyTrips()`): Waits for `session.waitUntilReady()`. If `!session.isAuthenticated() || session.isOfflineSession()`, redirects to `/login?returnUrl=/s/${token}`. Otherwise invokes `POST /api/v1/shares/${token}/clone` and navigates to `/trips/${cloned.id}` on `201`.
 - **Post-Login Return Guard (`resolveSafeReturnUrl` + `LoginPageComponent`)**: Validates `returnUrl` before calling `router.navigateByUrl(...)` after sign-in, rejecting empty values, non-`/` prefixes, `//`, `\`, `://`, ASCII control chars (`<= 0x1f`, `0x7f`), and `/login*` paths (falling back to `/trips`).
@@ -150,7 +150,7 @@ All HTTP responses from `apps/api/app/main.py` additionally receive `X-Request-I
    - Cloned trips are created under the cloner's `user_id`; the original trip owner receives `404` if querying `/api/v1/trips/{cloned_id}`.
 2. **Backend-Enforced Privacy Boundary**:
    - Sanitization runs server-side before returning `PublicTripResponse` and before cloning (`clone_public_trip` clones from `get_public_trip`, never raw ORM entities). Even if an attacker clones a share token directly via API, stripped secrets, notes, backup options, and expenses are absent.
-   - Backend `ItineraryItem` URL validation (`_validate_http_url`) and frontend `extractItemAttachments` / `buildGoogleMapsUrl` / `parseNoteSegments` block `javascript:` and non-HTTP(S) URLs when rendering shared cards.
+   - Backend `ItineraryItem` URL validation (HTTP/HTTPS with non-empty host) and frontend `extractItemAttachments` / `buildGoogleMapsUrl` / `parseNoteSegments` block `javascript:` and non-HTTP(S) URLs when rendering shared cards.
 3. **Bearer Token Non-Leakage & Open-Redirect Prevention**:
    - `authInterceptor` never attaches `Authorization` headers to `/api/v1/public/*`, lookalike domains (`api.tripilot.test.evil.com`), protocol-relative URLs (`//evil.example`), or path-traversal variants (`/api/v1/public/../me`, `/api/v1/public/%2E%2E/me`).
    - `resolveSafeReturnUrl` blocks `https://...`, `//...`, `/\...`, `javascript:...`, CRLF/control-character injection, and `/login` redirect loops.

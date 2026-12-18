@@ -9,9 +9,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `38` (`T-01`..`T-38`)
-- **`[COVERED]`**: `24`
-- **`[MISSING TEST]`**: `9`
-- **`[TBD]`**: `5`
+- **`[COVERED]`**: `22` (full) + `6` (partial: `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
+- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-28`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
+- **`[TBD]`**: `5` (`T-21`..`T-25`)
 
 ---
 
@@ -26,7 +26,7 @@
 
 ### `T-02` Trips overview UI lists, creates, edits, toggles status, and deletes trips
 - **Linked Rules**: `R-02`, `R-03`, `R-04`, `R-20`
-- **Status**: `[COVERED]` — `apps/web/src/app/features/trips/trips-page.component.spec.ts::uses localized placeholders, exposes all 17 currencies, edits trips, and confirms deletion`, `renders de-boxed metadata, Brief/Expenses links without duplicate Itinerary pill, and opens trip on card click/Enter`, `apps/web/src/app/features/trips/trip-form-modal.component.spec.ts::closes cleanly when untouched, prompts discard when edited, and clears dirty state on submit`, `does not falsely mark edit modal dirty when async initialNotes resolve after notesReady flips true`, `apps/web/src/app/state/stores-crud.spec.ts::TripStore updates trip metadata and deletes trips cleanly`
+- **Status**: `[COVERED]` *(partial: `apps/web/src/app/features/trips/trips-page.component.spec.ts::uses localized placeholders, exposes all 17 currencies, edits trips, and confirms deletion`, `renders de-boxed metadata, Brief/Expenses links without duplicate Itinerary pill, and opens trip on card click/Enter`, `apps/web/src/app/features/trips/trip-form-modal.component.spec.ts::closes cleanly when untouched, prompts discard when edited, and clears dirty state on submit`, `does not falsely mark edit modal dirty when async initialNotes resolve after notesReady flips true`, `apps/web/src/app/state/stores-crud.spec.ts::TripStore updates trip metadata and deletes trips cleanly`, `apps/web/src/app/state/stores-guards.spec.ts::TripStore suppresses stale mutations across reset() and concurrent updates, and extracts API detail`; `TripsPageComponent` UI create-modal submission and `Complete` status button click are `[MISSING TEST]`)*.
 - **Given**: `TripsPageComponent` and `TripFormModalComponent` hydrated via `TripStore` with an existing `PLANNING` trip (`trip-1`).
 - **When**: User opens Create Trip (verifying 17 currencies and domestic/international defaults), edits `trip-1` metadata/notes/status, navigates via card click/Enter, and confirms trip deletion.
 - **Then**: `TripStore` updates `trips` and caches, dirty-form discard guard prompts only on unsaved changes (and ignores async `initialNotes` load), and deletion removes `trip-1` from `trips` and resets `lastSelectedTripId`.
@@ -89,7 +89,7 @@
 
 ### `T-11` Trip Brief dossier aggregation, Local-Name Showcard, and Naver Map regional navigation
 - **Linked Rules**: `R-21`
-- **Status**: `[COVERED]` — `apps/web/src/app/core/utils/trip-brief.utils.spec.ts`, `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts::renders editorial hairline dossier sections without icon boxes or nested brief cards`, `renders Split Pill and Naver Map button for Korea stays and opens the showcard modal`, `apps/web/src/app/shared/local-name-card-modal.component.spec.ts`, `apps/web/src/app/core/services/navigation-preference.service.spec.ts`, `apps/web/src/app/core/utils/travel-format.utils.spec.ts::isKoreaNavigationTarget`, `buildNaverMapNavigation`, `openNaverMapNavigation`, `buildLocalNameCardData`
+- **Status**: `[COVERED]` — `apps/web/src/app/core/utils/trip-brief.utils.spec.ts`, `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts::renders editorial hairline dossier sections without icon boxes or nested brief cards`, `renders Split Pill and Naver Map button for Korea stays and opens the showcard modal`, `apps/web/src/app/shared/local-name-card-modal.component.spec.ts`, `apps/web/src/app/core/services/navigation-preference.service.spec.ts`, `apps/web/src/app/core/utils/travel-format.utils.spec.ts::returns true when trip country codes include KR (trimmed & case-insensitive)`, `returns false immediately when non-KR country codes are explicitly provided`, `detects South Korea coordinates when tripCountryCodes is empty or absent`, `excludes Kyushu/Tsushima and out-of-bounds coordinates when country codes are absent`, `builds route deep link and web search using coordinates and local_name when present`, `opens web URL synchronously in a new tab on desktop without calling openApp or timer`, `invokes app URL immediately and opens same-tab web fallback after 1200ms on mobile`, `cancels web fallback when visibilitychange fires with doc.hidden === true on mobile`, `prefers confirmation_code over booking_ref and formats card data`
 - **Given**: Trips targeting `KR` vs. `JP` with multi-night consecutive stays, hotel changes, flights, reserved transit, attachments, and `details.local_name`.
 - **When**: Rendering `TripBriefPageComponent`, clicking Split Pill main/copy buttons, clicking `Navigate with Naver Map` on desktop vs. mobile, and opening `LocalNameCardModalComponent` under dark mode.
 - **Then**: `deriveStaySpans` merges consecutive identical stays and flags hotel changes, `LocalNameCardModalComponent` remains light-paper styled (`--color-showcard-*`), copies `local_name`/address independently, restores opener focus on close, and `openNaverMapNavigation` opens web tab on desktop or `nmap://` + `1200ms` fallback (cancelled on `visibilitychange`/`pagehide`) on mobile.

@@ -5,7 +5,16 @@
 - **Parent Spec**: [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Primary Test Sources**:
   - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
-  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/{login-page,invite-page}.component.spec.ts`, `apps/web/src/app/features/profile/{profile-page,profile-api-tokens-panel}.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/{stores-crud,stores-guards}.spec.ts`
+  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
+
+---
+
+## Coverage Summary
+
+- **Total Scenarios**: `44` (`T-01`..`T-44`)
+- **`[COVERED]`**: `22` (full) + `11` (partial: `T-03`, `T-26`, `T-27`, `T-31`, `T-33`, `T-34`, `T-37`, `T-38`, `T-39`, `T-43`, `T-44`)
+- **`[MISSING TEST]`**: `8` (`T-15`, `T-17`, `T-19`, `T-20`, `T-21`, `T-28`, `T-29`, `T-32`, plus partial gaps and `[TBD]`-flagged `T-16`, `T-18`, `T-25`)
+- **`[TBD]`**: `3` (`T-16`, `T-18`, `T-25`)
 
 ---
 
@@ -27,10 +36,10 @@
 
 ### `T-03` — PAT minting, authentication, listing, and owner revocation
 - **Linked Rules**: `R-10, R-11, R-12`
-- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`)
+- **Status**: `[COVERED]` (partial: `apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions` verifies minting, `/me`, and `DELETE`; human `GET /api/v1/tokens` `200` listing `created_at DESC` without `token_hash` is `[MISSING TEST]`)
 - **Given** an authenticated human member (`DEV` or Firebase)
-- **When** the caller creates a PAT via `POST /api/v1/tokens`, calls `GET /api/v1/me` using `Bearer tp_pat_...`, and then revokes it via `DELETE /api/v1/tokens/{token_id}`
-- **Then** creation returns `201` with `plaintext_token` starting with `tp_pat_`, `/api/v1/me` succeeds with `200`, revocation returns `204`, and subsequent calls with that PAT return `401`.
+- **When** the caller creates a PAT via `POST /api/v1/tokens`, lists tokens via `GET /api/v1/tokens`, calls `GET /api/v1/me` using `Bearer tp_pat_...`, and revokes via `DELETE /api/v1/tokens/{token_id}`
+- **Then** creation returns `201` with `plaintext_token` starting with `tp_pat_`, listing returns `200` ordered `created_at DESC` without `token_hash`, `/api/v1/me` succeeds with `200`, revocation returns `204`, and subsequent calls with that PAT return `401`.
 
 ### `T-04` — PAT scope enforcement across REST utilities and Remote MCP
 - **Linked Rules**: `R-06, R-11`
@@ -117,7 +126,7 @@
 - **Linked Rules**: `R-03, R-04`
 - **Status**: `[MISSING TEST]`
 - **Given** an existing `USER` row later added to `ALLOWED_EMAILS` / `ADMIN_EMAILS`, or two parallel requests arriving for an unprovisioned `firebase_uid`
-- **When** `_get_or_create_user` executes
+- **When** user provisioning/sync executes
 - **Then** the existing `USER` promotes upward (`FRIEND` or `OWNER`), and the concurrent insert handles `IntegrityError` by rolling back and returning the committed row.
 
 ### `T-16` — Removing an email from `ADMIN_EMAILS` leaves DB `OWNER` permanent

@@ -6,6 +6,15 @@
 
 ---
 
+## Coverage Summary
+
+- **Total Scenarios**: `23` (`T-01`..`T-23`)
+- **`[COVERED]`**: `7` (full) + `3` (partial: `T-16`, `T-22`, `T-23`)
+- **`[MISSING TEST]`**: `9` (`T-08`, `T-09`, `T-12`, `T-13`, `T-18`, plus partial gaps on `T-16`, `T-22`, `T-23` — and `T-10`, `T-11`, `T-14`, `T-15` also lack tests)
+- **`[TBD]`**: `4` (`T-10`, `T-11`, `T-14`, `T-15`)
+
+---
+
 ## 1. Happy Path
 
 ### `T-01` Create strict default share link and inspect public projection with OSRM polylines omitted

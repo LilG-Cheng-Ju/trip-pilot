@@ -4,44 +4,44 @@
 - **Status**: `Draft (Reverse-Engineered As-Is)`
 - **Primary Sources**:
   - Backend:
-    - [checklists.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/checklists.py)
-    - [tools_checklists.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/mcp/tools_checklists.py)
-    - [discovery.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/api/v1/mcp/discovery.py)
-    - [checklist.py (model)](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/checklist.py)
-    - [enums.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/enums.py)
-    - [checklist.py (schema)](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/schemas/checklist.py)
-    - [checklist_service.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/services/checklist_service.py)
-    - [checklist_presets.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/services/checklist_presets.py)
-    - [constants.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/core/constants.py)
-    - [0007_trip_checklists_and_lists.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/alembic/versions/0007_trip_checklists_and_lists.py)
-    - [trip.py (model)](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/trip.py)
-    - [user.py (model)](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/models/user.py)
-    - [admin_service.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/app/services/admin_service.py)
+    - [checklists.py](../../../apps/api/app/api/v1/checklists.py)
+    - [tools_checklists.py](../../../apps/api/app/api/v1/mcp/tools_checklists.py)
+    - [discovery.py](../../../apps/api/app/api/v1/mcp/discovery.py)
+    - [checklist.py (model)](../../../apps/api/app/models/checklist.py)
+    - [enums.py](../../../apps/api/app/models/enums.py)
+    - [checklist.py (schema)](../../../apps/api/app/schemas/checklist.py)
+    - [checklist_service.py](../../../apps/api/app/services/checklist_service.py)
+    - [checklist_presets.py](../../../apps/api/app/services/checklist_presets.py)
+    - [constants.py](../../../apps/api/app/core/constants.py)
+    - [0007_trip_checklists_and_lists.py](../../../apps/api/alembic/versions/0007_trip_checklists_and_lists.py)
+    - [trip.py (model)](../../../apps/api/app/models/trip.py)
+    - [user.py (model)](../../../apps/api/app/models/user.py)
+    - [admin_service.py](../../../apps/api/app/services/admin_service.py)
   - Frontend:
-    - [checklist.store.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/checklist.store.ts)
-    - [checklist.state.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/checklist/checklist.state.ts)
-    - [checklist-base.feature.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/checklist/checklist-base.feature.ts)
-    - [checklist-items.feature.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/checklist/checklist-items.feature.ts)
-    - [checklist-library.feature.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/checklist/checklist-library.feature.ts)
-    - [checklist.utils.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/utils/checklist.utils.ts)
-    - [tripilot.models.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/models/tripilot.models.ts)
-    - [tripilot-api.service.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/api/tripilot-api.service.ts)
-    - [session-cleanup.service.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/auth/session-cleanup.service.ts)
-    - [trip-brief-page.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/trip-brief-page.component.ts)
-    - [trip-checklist-panel.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/trip-checklist-panel.component.ts)
-    - [checklist-item-row.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/checklist-item-row.component.ts)
-    - [checklist-quick-add.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/checklist-quick-add.component.ts)
-    - [checklist-library-modal.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/checklist-library-modal.component.ts)
-    - [saved-checklist-editor.component.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/saved-checklist-editor.component.ts)
+    - [checklist.store.ts](../../../apps/web/src/app/state/checklist.store.ts)
+    - [checklist.state.ts](../../../apps/web/src/app/state/checklist/checklist.state.ts)
+    - [checklist-base.feature.ts](../../../apps/web/src/app/state/checklist/checklist-base.feature.ts)
+    - [checklist-items.feature.ts](../../../apps/web/src/app/state/checklist/checklist-items.feature.ts)
+    - [checklist-library.feature.ts](../../../apps/web/src/app/state/checklist/checklist-library.feature.ts)
+    - [checklist.utils.ts](../../../apps/web/src/app/core/utils/checklist.utils.ts)
+    - [tripilot.models.ts](../../../apps/web/src/app/core/models/tripilot.models.ts)
+    - [tripilot-api.service.ts](../../../apps/web/src/app/core/api/tripilot-api.service.ts)
+    - [session-cleanup.service.ts](../../../apps/web/src/app/core/auth/session-cleanup.service.ts)
+    - [trip-brief-page.component.ts](../../../apps/web/src/app/features/itinerary/trip-brief-page.component.ts)
+    - [trip-checklist-panel.component.ts](../../../apps/web/src/app/features/itinerary/trip-checklist-panel.component.ts)
+    - [checklist-item-row.component.ts](../../../apps/web/src/app/features/itinerary/checklist-item-row.component.ts)
+    - [checklist-quick-add.component.ts](../../../apps/web/src/app/features/itinerary/checklist-quick-add.component.ts)
+    - [checklist-library-modal.component.ts](../../../apps/web/src/app/features/itinerary/checklist-library-modal.component.ts)
+    - [saved-checklist-editor.component.ts](../../../apps/web/src/app/features/itinerary/saved-checklist-editor.component.ts)
   - Tests:
-    - [test_checklists.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/tests/test_checklists.py)
-    - [test_mcp_and_llms.py](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/api/tests/test_mcp_and_llms.py)
-    - [checklist.utils.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/core/utils/checklist.utils.spec.ts)
-    - [trip-checklist-panel.component.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts)
-    - [checklist-item-row.component.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/checklist-item-row.component.spec.ts)
-    - [saved-checklist-editor.component.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/saved-checklist-editor.component.spec.ts)
-    - [trip-brief-page.component.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts)
-    - [stores-crud.spec.ts](file:///home/antigravity/LilG-Cheng-Ju/trip-pilot/apps/web/src/app/state/stores-crud.spec.ts)
+    - [test_checklists.py](../../../apps/api/tests/test_checklists.py)
+    - [test_mcp_and_llms.py](../../../apps/api/tests/test_mcp_and_llms.py)
+    - [checklist.utils.spec.ts](../../../apps/web/src/app/core/utils/checklist.utils.spec.ts)
+    - [trip-checklist-panel.component.spec.ts](../../../apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts)
+    - [checklist-item-row.component.spec.ts](../../../apps/web/src/app/features/itinerary/checklist-item-row.component.spec.ts)
+    - [saved-checklist-editor.component.spec.ts](../../../apps/web/src/app/features/itinerary/saved-checklist-editor.component.spec.ts)
+    - [trip-brief-page.component.spec.ts](../../../apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts)
+    - [stores-crud.spec.ts](../../../apps/web/src/app/state/stores-crud.spec.ts)
 - **Related Specs**:
   - [overview_spec.md](../overview_spec.md)
   - [decisions.md](../decisions.md)
@@ -206,7 +206,7 @@ All tools require `require_member_auth` at `/mcp` and `tool_session(scope)` (`to
   - Single-item create rejects conflicts with `409 Conflict`.
   - Item `PATCH` checks conflicts (`exclude_id = item.id`) only when the normalized `(group, title)` key changes, allowing case-only/whitespace edits on the same row while rejecting collisions with `409`.
   - Batch create and multi-source import skip duplicates (both against existing trip items and earlier candidates in the same operation) and report them in `skipped_duplicates`.
-  - `[TBD]`: No database unique constraint backs `(trip_id, group, casefold(title))`, and `update_item` loads the row before acquiring `_lock_trip`.
+  - `[TBD]`: No database unique constraint backs `(trip_id, group, casefold(title))`, and `update_item` loads the row before acquiring the parent `Trip` row lock (`SELECT ... FOR UPDATE`).
 - **R-06 — Saved List Deduplication & Non-Unique Names**: `ChecklistListCreate` and `ChecklistListUpdate` validate `items` length (`1..100`) first, then deduplicate entries by `(group, title.strip().casefold())` keeping the first entry. Saved list `name` has no uniqueness constraint per user.
 - **R-07 — Capacity & Write-Amplification Caps `[TBD]`**:
   - Max `300` items per trip (`MAX_CHECKLIST_ITEMS_PER_TRIP`). Batch/import computes fresh non-duplicate items first: if `0` fresh items remain, it returns `201` (`added_count=0`) even if the trip is at `300` items; otherwise if `existing + adding > 300`, the write fails atomically with `422`.
@@ -217,7 +217,7 @@ All tools require `require_member_auth` at `/mcp` and `tool_session(scope)` (`to
 - **R-08 — Append `sort_order` & Query Ordering**: New items created via create, batch, or import receive sequential `sort_order` starting at `max(existing.sort_order + 1, 0)` (starting at `0`). Backend lists trip items ordered by `(sort_order ASC, created_at ASC)` and saved lists ordered by `updated_at DESC`.
 - **R-09 — PATCH Null Semantics `[TBD]`**: On `PATCH /checklist-items/{item_id}`, omitted keys leave columns unchanged; explicit `null` clears `due_date` or `notes`, while explicit `null` on `title`, `group`, `is_done`, or `sort_order` fails with `422`. On `PATCH /checklist-lists/{list_id}`, explicit `null` on `name` or `items` fails with `422`. `[TBD]`: Empty REST PATCH `{}` is accepted (`200`), whereas MCP `update_saved_checklist` rejects all-None arguments with `ToolError`.
 - **R-10 — Curated Built-In Presets & Localization `[TBD]`**: Four built-in presets exist (`essentials` [6 items], `international` [9 items], `winter` [5 items], `outdoor` [5 items]). `checklist_presets.py` returns English whenever `lang.strip().lower().startswith("en")` and `"zh-TW"` otherwise. `[TBD]`: REST accepts any `<=16`-char `lang` (falling back to `"zh-TW"`), whereas MCP enforces `Literal["zh-TW", "en"]`. Unknown `preset_id` on import returns `404` listing valid preset IDs.
-- **R-11 — Multi-Source Import & State Reset `[TBD]`**: `ImportChecklistRequest` requires at least one non-blank source among `preset_ids`, `saved_list_ids`, or `source_trip_id` (`422` otherwise). Self-import (`source_trip_id == trip_id`) is rejected with `400 Bad Request` (`[TBD]`: checked before `_require_owned_trip` ownership verification). Candidates are collected in order `presets -> saved_lists -> source_trip_id`, and all imported items start with `is_done = False` and `due_date = None`.
+- **R-11 — Multi-Source Import & State Reset `[TBD]`**: `ImportChecklistRequest` requires at least one non-blank source among `preset_ids`, `saved_list_ids`, or `source_trip_id` (`422` otherwise). Self-import (`source_trip_id == trip_id`) is rejected with `400 Bad Request` (`[TBD]`: checked before trip ownership verification). Candidates are collected in order `presets -> saved_lists -> source_trip_id`, and all imported items start with `is_done = False` and `due_date = None`.
 - **R-12 — Defensive Saved-List JSON Parsing**: `parse_saved_entries` skips non-list JSON and individual invalid entries (logging a warning) so malformed legacy rows do not trigger `500` on `GET /checklist-lists` or `import_into_trip`.
 - **R-13 — Cascade & Account Cleanup**: Deleting a `Trip` deletes its `TripChecklistItem` rows (`ON DELETE CASCADE` + ORM `delete-orphan`). `AdminService.delete_user` deletes owned `Trip`s and `ChecklistList`s. Web sign-out invokes `ChecklistStore.reset()` via `SessionCleanupService`.
 - **R-14 — Client-Side Display Sorting**: `sortChecklistItems` sorts each group (`TODO`, `PACKING`) with: (1) unchecked (`!is_done`) before checked; (2) among unchecked items only, dated items (`due_date` present) before undated items sorted lexicographically ascending by `due_date`; (3) tie-breakers (and order for undated unchecked and all checked items) by `sort_order ASC`, then `created_at ASC`.
@@ -242,7 +242,7 @@ All tools require `require_member_auth` at `/mcp` and `tool_session(scope)` (`to
 - **Cross-User Isolation**: Any read, update, delete, or import referencing another user's `trip_id`, `item_id`, `list_id`, or `source_trip_id` fails with `404` (`ToolError` over MCP) without leaking existence of foreign IDs.
 - **Role, Suspension & Scope Enforcement**: `USER` role accounts (prior to invite redemption), suspended users (`is_active=False`), and PATs missing `trips:read` / `trips:write` cannot access any checklist REST endpoint or MCP tool (`401`/`403` REST, JSON-RPC `-32003` MCP).
 - **Privacy & Cache Isolation**: Private checklist REST responses and `/mcp` responses always carry `Cache-Control: no-store`. Checklists are excluded from `PublicTripResponse`, shared trip clones, and `/gpt-openapi.json`.
-- **PostgreSQL Write Serialization**: `create_item`, `batch_create_items`, and `import_into_trip` lock the parent `Trip` row (`SELECT ... FOR UPDATE`), and `update_item` calls `_lock_trip` on dedup-key changes, preventing concurrent double-submits from overshooting `MAX_CHECKLIST_ITEMS_PER_TRIP` or inserting duplicate keys.
+- **PostgreSQL Write Serialization**: `create_item`, `batch_create_items`, and `import_into_trip` lock the parent `Trip` row (`SELECT ... FOR UPDATE`), and `update_item` acquires the same per-trip row lock on dedup-key changes, preventing concurrent double-submits from overshooting `MAX_CHECKLIST_ITEMS_PER_TRIP` or inserting duplicate keys.
 - **Atomic Batch & Import Failure**: If a batch or import exceeds `MAX_CHECKLIST_ITEMS_PER_TRIP` (`300`), `MAX_CHECKLIST_IMPORT_CANDIDATES` (`200`), or references an unknown `preset_id` / `saved_list_id` / `source_trip_id`, no items are inserted.
 - **Resilience to Stale List Deletion in UI**: `ChecklistLibraryModalComponent.submitImport` filters `selectedSavedIds` against current `savedLists()` IDs before emitting `importConfirmed`.
 - **IME Composition Safety**: `ChecklistItemRowComponent` and `SavedChecklistEditorComponent` ignore `Enter` keypresses when `isImeComposing(event)` is true so CJK candidate confirmation never submits prematurely.
@@ -251,20 +251,20 @@ All tools require `require_member_auth` at `/mcp` and `tool_session(scope)` (`to
 
 ## 6. Ambiguities & Suspicious Behavior (`[TBD]`)
 
-1. **`[TBD]` Application-Only Deduplication & Pre-Lock Read in `update_item`**: `TripChecklistItem` (`apps/api/app/models/checklist.py#L27-L57`) has no database unique constraint on `(trip_id, group, lower(title))`. Additionally, `ChecklistService.update_item` (`apps/api/app/services/checklist_service.py#L314-L325`) loads `item` before calling `_lock_trip(item.trip_id)`.
-2. **`[TBD]` Import Candidate Cap Below Trip Item Cap**: `MAX_CHECKLIST_IMPORT_CANDIDATES = 200` (`apps/api/app/core/constants.py#L35`) is lower than `MAX_CHECKLIST_ITEMS_PER_TRIP = 300` (`#L33`), so cloning a trip containing `201..300` unique checklist items via `POST /trips/{trip_id}/checklist/import` fails with `422`.
-3. **`[TBD]` Self-Import Check Precedes Ownership Check**: `ChecklistService.import_into_trip` (`apps/api/app/services/checklist_service.py#L350-L355`) checks `source_trip_id == trip_id` (`400`) before `_require_owned_trip` (`404`), returning `400` instead of `404` for an unowned/non-existent `trip_id` when matched by `source_trip_id`.
+1. **`[TBD]` Application-Only Deduplication & Pre-Lock Read in `update_item`**: `TripChecklistItem` (`apps/api/app/models/checklist.py`) has no database unique constraint on `(trip_id, group, lower(title))`. Additionally, `ChecklistService.update_item` (`apps/api/app/services/checklist_service.py`) loads `item` before acquiring the parent `Trip` row lock.
+2. **`[TBD]` Import Candidate Cap Below Trip Item Cap**: `MAX_CHECKLIST_IMPORT_CANDIDATES = 200` (`apps/api/app/core/constants.py`) is lower than `MAX_CHECKLIST_ITEMS_PER_TRIP = 300`, so cloning a trip containing `201..300` unique checklist items via `POST /trips/{trip_id}/checklist/import` fails with `422`.
+3. **`[TBD]` Self-Import Check Precedes Ownership Check**: `ChecklistService.import_into_trip` (`apps/api/app/services/checklist_service.py`) checks `source_trip_id == trip_id` (`400`) before trip ownership verification (`404`), returning `400` instead of `404` for an unowned/non-existent `trip_id` when matched by `source_trip_id`.
 4. **`[TBD]` Empty PATCH & Preset Locale Divergence Between REST and MCP**:
-   - MCP `update_saved_checklist` (`apps/api/app/api/v1/mcp/tools_checklists.py#L178-L179`) raises `ToolError` if both `name` and `items` are omitted, while REST `PATCH /checklist-lists/{list_id}` and `PATCH /checklist-items/{item_id}` (and MCP `update_checklist_item`) accept `{}` as `200`.
-   - REST `GET /checklist-presets` and `ImportChecklistRequest` accept arbitrary `lang` strings (`max_length=16`) falling back to `"zh-TW"` (`apps/api/app/services/checklist_presets.py#L102`), whereas MCP restricts `lang` to `Literal["zh-TW", "en"]`.
+   - MCP `update_saved_checklist` (`apps/api/app/api/v1/mcp/tools_checklists.py`) raises `ToolError` if both `name` and `items` are omitted, while REST `PATCH /checklist-lists/{list_id}` and `PATCH /checklist-items/{item_id}` (and MCP `update_checklist_item`) accept `{}` as `200`.
+   - REST `GET /checklist-presets` and `ImportChecklistRequest` accept arbitrary `lang` strings (`max_length=16`) falling back to `"zh-TW"` (`apps/api/app/services/checklist_presets.py`), whereas MCP restricts `lang` to `Literal["zh-TW", "en"]`.
 5. **`[TBD]` Backend Capabilities Unexposed in Web UI**: Web components (`checklist-quick-add.component.ts`, `checklist-item-row.component.ts`, `trip-checklist-panel.component.ts`, `saved-checklist-editor.component.ts`) never display or edit `notes`, item `group`, or `sort_order`, and do not call `/checklist/batch`. Existing `notes` from API/MCP items are preserved silently in `buildSavedEntriesFromItems` and untouched entries in `SavedChecklistEditorComponent`.
-6. **`[TBD]` `STAY` Cancellation Alerts Hidden When Checklist Empty & Excluded From Urgent Count**: In `trip-checklist-panel.component.ts#L122-L166`, `totalCount() === 0` renders `.first-run` and suppresses `.ledger-body`, hiding `deadlineAlerts()` even when `STAY` items have `free_cancellation_deadline`. Moreover, `ChecklistStore.urgentCount()` (`checklist-base.feature.ts#L37-L49`) excludes `deadlineAlerts`.
-7. **`[TBD]` Inline Edit Closes Before Server Ack**: `TripChecklistPanelComponent.handleEditSaved` (`trip-checklist-panel.component.ts#L608-L611`) sets `editingId.set(null)` synchronously upon emit; a `409 Conflict` duplicate error closes the row editor and surfaces only in the top alert banner.
+6. **`[TBD]` `STAY` Cancellation Alerts Hidden When Checklist Empty & Excluded From Urgent Count**: In `trip-checklist-panel.component.ts`, `totalCount() === 0` renders `.first-run` and suppresses `.ledger-body`, hiding `deadlineAlerts()` even when `STAY` items have `free_cancellation_deadline`. Moreover, `ChecklistStore.urgentCount()` (`checklist-base.feature.ts`) excludes `deadlineAlerts`.
+7. **`[TBD]` Inline Edit Closes Before Server Ack**: `TripChecklistPanelComponent.handleEditSaved` (`trip-checklist-panel.component.ts`) sets `editingId.set(null)` synchronously upon emit; a `409 Conflict` duplicate error closes the row editor and surfaces only in the top alert banner.
 8. **`[TBD]` Store Concurrent Mutation & Rollback Races**:
-   - `updateItem` (`checklist-items.feature.ts#L161`) replaces the entire `ChecklistItem` object on resolve, risking overwriting a sibling `toggleItem`'s optimistic `is_done`.
-   - `deleteItem` (`checklist-items.feature.ts#L192-L206`) increments `mutationSeq` without checking it in `catch`, and appends restored rows to the end of `items()` (affecting raw array order for `save-current` slicing even though UI sorting uses `sortChecklistItems`).
-   - `loadTripChecklist` (`checklist-items.feature.ts#L34-L41`) does not check `mutationSeq`, allowing an in-flight load to overwrite a faster concurrent mutation on the same trip.
+   - `updateItem` (`checklist-items.feature.ts`) replaces the entire `ChecklistItem` object on resolve, risking overwriting a sibling `toggleItem`'s optimistic `is_done`.
+   - `deleteItem` (`checklist-items.feature.ts`) increments `mutationSeq` without checking it in `catch`, and appends restored rows to the end of `items()` (affecting raw array order for `save-current` slicing even though UI sorting uses `sortChecklistItems`).
+   - `loadTripChecklist` (`checklist-items.feature.ts`) does not check `mutationSeq`, allowing an in-flight load to overwrite a faster concurrent mutation on the same trip.
 9. **`[TBD]` Modal Tab Switching, Effect Tracking, and Case Folding**:
-   - `ChecklistLibraryModalComponent.switchTab` (`checklist-library-modal.component.ts#L679-L688`) clears prior-tab selections, preventing combined Saved List + Other Trip imports from the UI.
-   - `ChecklistLibraryModalComponent` open-reset `effect()` (`#L640-L655`) reads `defaultListName()` outside `untracked()`, so changing `trip.title` while open would reset modal state.
-   - `buildSavedEntriesFromItems` (`checklist.utils.ts#L162`) deduplicates with `.toLowerCase()` whereas backend `checklist_dedup_key` uses `.casefold()`.
+   - `ChecklistLibraryModalComponent.switchTab` (`checklist-library-modal.component.ts`) clears prior-tab selections, preventing combined Saved List + Other Trip imports from the UI.
+   - `ChecklistLibraryModalComponent` open-reset `effect()` reads `defaultListName()` outside `untracked()`, so changing `trip.title` while open would reset modal state.
+   - `buildSavedEntriesFromItems` (`checklist.utils.ts`) deduplicates with `.toLowerCase()` whereas backend `checklist_dedup_key` uses `.casefold()`.

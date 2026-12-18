@@ -12,6 +12,15 @@
 
 ---
 
+## Coverage Summary
+
+- **Total Scenarios**: `35` (`T-01`..`T-35`)
+- **`[COVERED]`**: `23` (including partial timeout note on `T-28`)
+- **`[MISSING TEST]`**: `9` (`T-05`, `T-15`..`T-20`, `T-33`, `T-34`)
+- **`[TBD]`**: `3` (`T-21`, `T-22`, `T-35`)
+
+---
+
 ## Happy Path
 
 ### T-01: MCP Initialize, Tool Discovery (48 Tools), and Private Cache Header `[COVERED]`
@@ -169,14 +178,14 @@
 - **Linked Rules**: `R-27`
 - **Given**: Repeated `create_app(Settings(app_env="PROD"))` / `configure_logging(is_dev=False)` invocations.
 - **When**: Records are logged inside and outside an HTTP request context.
-- **Then**: Only one `_TripilotStreamHandler` exists on root, and emitted lines parse as valid JSON with `timestamp`, `severity`, `logger`, `message`, `request_id` (`"-"` outside request, active ID inside), and optional `exception`.
+- **Then**: Only one stream handler exists on root, and emitted lines parse as valid JSON with `timestamp`, `severity`, `logger`, `message`, `request_id` (`"-"` outside request, active ID inside), and optional `exception`.
 - **Status**: `[MISSING TEST]`
 
 ### T-20: Rate Limiter Eviction (`4096` Cap) / `limit <= 0` & Half-Open Probe Cancellation `[MISSING TEST]`
 - **Linked Rules**: `R-29`, `R-32`
 - **Given**: `SlidingWindowRateLimiter(max_keys=...)` filled to capacity and a `half_open` probe task cancelled mid-flight (`asyncio.CancelledError`).
 - **When**: New keys arrive at capacity, `check(..., limit=0)` runs, or the probe task is cancelled.
-- **Then**: Stale/oldest keys evict cleanly without unbounded growth; `limit <= 0` never throttles; `abort_probe()` resets `_half_open_probe_in_flight = False` so the next probe is not permanently locked out.
+- **Then**: Stale/oldest keys evict cleanly without unbounded growth; `limit <= 0` never throttles; `abort_probe()` clears the in-flight half-open probe flag so the next probe is not permanently locked out.
 - **Status**: `[MISSING TEST]`
 
 ### T-21: Asymmetric MCP Behavior (`get_fx_rate` Default, Pre-Scope Checklist Validation, `create_day_option` Clone, Parity Drift) `[TBD]`
@@ -190,7 +199,7 @@
 - **Linked Rules**: `R-26`
 - **Given**: `CORSMiddleware` registered outermost in `main.py`.
 - **When**: A browser sends an `OPTIONS` preflight request to `/api/v1/trips` or `/mcp`.
-- **Then**: `CORSMiddleware` handles the response directly without invoking `attach_request_id`, omitting `X-Request-ID` and `_apply_security_headers`.
+- **Then**: `CORSMiddleware` handles the response directly without invoking `attach_request_id`, omitting `X-Request-ID` and edge security headers.
 - **Status**: `[TBD]`
 
 ---

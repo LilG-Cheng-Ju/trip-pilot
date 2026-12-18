@@ -9,6 +9,15 @@
 
 ---
 
+## Coverage Summary
+
+- **Total Scenarios**: `29` (`T-01`..`T-29`)
+- **`[COVERED]`**: `19` (full) + `1` (partial: `T-25`)
+- **`[MISSING TEST]`**: `4` (`T-15`, `T-16`, `T-22`, `T-28`, plus partial gaps on `T-25`)
+- **`[TBD]`**: `5` (`T-17`..`T-20`, `T-29`)
+
+---
+
 ## 1. Happy Path
 
 ### `T-01`: Same-currency and live FX rate lookup with uppercasing

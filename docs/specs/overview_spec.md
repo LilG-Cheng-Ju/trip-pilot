@@ -11,12 +11,12 @@ Tripilot is a mobile-first, agent-native travel planning and expense-tracking pl
 | Boundary | Surface / Protocol | Auth & Access Model | Key Constraints |
 |---|---|---|---|
 | **Web Client** | `apps/web` Angular 22 SPA/PWA (`/login`, `/invite`, `/s/:shareToken`, workspace `/trips*`, `/stats`, `/profile`, `/admin`) | Firebase Google Sign-In ID token (or `DEV` token in `DEV` mode); `authGuard`, `inviteGuard`, `adminGuard` | Zoneless Signals + SignalStores; offline snapshot cache (`OfflineCacheService`); `DESIGN.md` dual Light/Dark tokens |
-| **REST API** | `apps/api` under `/api/v1/*` | Bearer token chain (`tp_pat_*` PAT -> `DEV` bypass -> Firebase ID token); invite-gated member roles & PAT scopes | `APP_ENV=PROD` fail-closed default; `Cache-Control: no-store` on private `/api/v1/*`; strict CORS (no wildcard `*`) |
+| **REST API** | `apps/api` under `/api/v1/*` (`67` operations across `11` routers) | Bearer token chain (`tp_pat_*` PAT -> `DEV` bypass -> Firebase ID token); invite-gated member roles & PAT scopes | `APP_ENV=PROD` fail-closed default; `Cache-Control: no-store` on private `/api/v1/*`; strict CORS (no wildcard `*`) |
 | **Public Share API** | `GET /api/v1/public/trips/{share_token}` | Unauthenticated (`TripShare` token + revocation/expiry + `ShareVisibilityPolicy` projection) | Per-IP rate-limited (`RATE_LIMIT_PUBLIC_PER_MIN`, default `60/min` in PROD) |
-| **AI / Remote MCP** | `POST /mcp`, `GET /llms.txt`, `GET /gpt-openapi.json` | `/mcp` requires `require_member_auth` + per-tool PAT scopes; `/llms.txt` & `/gpt-openapi.json` are public rate-limited | Stateless Streamable HTTP JSON-RPC (`MCPServer`); `/gpt-openapi.json` prunes admin/account/checklist/member/share endpoints |
+| **AI / Remote MCP** | `POST /mcp` (`48` tools), `GET /llms.txt`, `GET /gpt-openapi.json` (`30` ops) | `/mcp` requires `require_member_auth` + per-tool PAT scopes; `/llms.txt` & `/gpt-openapi.json` are public rate-limited | Stateless Streamable HTTP JSON-RPC (`MCPServer`); `/gpt-openapi.json` prunes admin/account/checklist/member/share endpoints |
 | **Ops Probes** | `GET /healthz`, `GET /readyz`, `DEV`-only `/api/v1/openapi.json` & `/api/v1/docs` | Unauthenticated | `/readyz` runs `SELECT 1` with 2s timeout (`503` on failure); Swagger/OpenAPI disabled when `APP_ENV=PROD` |
 | **Persistence** | Async SQLAlchemy 2.x (`aiosqlite` dev/test, `asyncpg` PostgreSQL/Supabase) | Pure Alembic migrations (`alembic/versions/`) | Optional `DB_SCHEMA` isolation + PgBouncer `statement_cache_size=0`; SQLite `PRAGMA foreign_keys=ON` |
-| **External Upstreams** | Firebase Admin, Google Places API (New), Google Maps short-link redirects, OSRM, `open.er-api.com`, Cloud link HTML `<title>` (Drive/Dropbox/OneDrive) | Outbound `httpx` via `request_with_resilience` + DNS/IP SSRF validation (`net_safety.py`) | Bounded timeouts/retries/circuit breakers; OSRM falls back to Haversine; FX & Places fail closed on unavailable upstream |
+| **External Upstreams** | Firebase Admin, Google Places API (New), Google Maps short-link redirects, OSRM, `open.er-api.com`, Cloud link HTML `<title>` (Drive/Dropbox/OneDrive/iCloud/Notion) | Outbound `httpx` via `request_with_resilience` + DNS/IP SSRF validation (`net_safety.py`) | Bounded timeouts/retries/circuit breakers; OSRM falls back to Haversine; FX & Places fail closed on unavailable upstream |
 
 ## 3. Core Entities
 | Entity | Table | Parent / Owner | Core Invariant |
@@ -24,12 +24,12 @@ Tripilot is a mobile-first, agent-native travel planning and expense-tracking pl
 | `User` | `users` | Root (`firebase_uid`) | Holds RBAC `role` (`USER \| FRIEND \| ADMIN \| OWNER`), `is_active`, `home_country_code`, `home_currency` |
 | `ApiToken` | `api_tokens` | `User` | SHA-256 `token_hash`, `tp_pat_` prefix, `scopes` JSON list, optional `expires_at` / `revoked_at` |
 | `InviteCode` | `invite_codes` | `User` (creator/redeemer) | Single-use (`is_used`), optional `expires_at` / `revoked_at`; promotes `USER` -> `FRIEND` on redeem |
-| `SystemAnnouncement` | `system_announcements` | Global singleton (`id="global"`) | Admin-managed broadcast banner (`INFO \| WARNING \| MAINTENANCE`) with `revision` for dismissal tracking |
-| `Trip` | `trips` | `User` | `start_date <= end_date` (`<= 60` day span), `country_codes` JSON, `default_currency`, `status` |
+| `SystemAnnouncement` | `system_announcements` | Global singleton (`id="global"`) | Admin-managed broadcast banner (`INFO \| WARNING \| ERROR`) with `revision` for dismissal tracking |
+| `Trip` | `trips` | `User` | `start_date <= end_date` (`(end_date - start_date).days <= 60`, max `61` calendar days), `country_codes` JSON, `default_currency`, `status` |
 | `TripDay` | `trip_days` | `Trip` | Unique `(trip_id, day_index)`; points to `active_option_id`; every day keeps `>= 1` `DayOption` |
 | `DayOption` | `day_options` | `TripDay` | Whole-day variant (`Plan A`, `Plan B`); caches `cached_ground_distance_km` & `cached_distance_is_approx` |
 | `ItineraryItem` | `itinerary_items` | `DayOption` | Ordered slot (`FLIGHT \| RESERVED_TRANSIT \| LOCAL_TRANSIT \| STAY \| SPOT \| FOOD`), typed `details` JSON, optional `choice_group_id` + `is_selected` |
-| `RouteSegment` | `route_segments` | `DayOption` | Cached ground routing leg between consecutive geolocated/selected items (`DRIVING \| WALKING \| CYCLING`) |
+| `RouteSegment` | `route_segments` | `DayOption` | Cached ground routing leg between consecutive geolocated/selected items (`driving \| foot \| cycling \| rail_approx`) |
 | `TripShare` | `trip_shares` | `Trip` | Unique `token`, `visibility_policy` JSON (4 privacy flags), optional `expires_at` / `revoked_at` |
 | `TripChecklistItem` | `trip_checklist_items` | `Trip` | `group` (`TODO \| PACKING`), optional `due_date`, max `300` items per trip |
 | `ChecklistList` | `checklist_lists` | `User` | Reusable user template (`items` JSON), max `50` lists per user & `100` items per list |

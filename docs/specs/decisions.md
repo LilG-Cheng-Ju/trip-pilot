@@ -52,7 +52,7 @@ Concise registry of high-stakes, non-obvious architectural trade-offs verified a
 ## ADR-07: Zoneless Angular Signals + `@angular/cdk` Primitives with Scoped Material M3 Bridge
 - **Context**: The PWA targets high-craft editorial typography, light/dark sibling themes (`DESIGN.md`), and low bundle overhead while retaining accessible date/time/select controls.
 - **Decision**:
-  - `apps/web` uses `provideZonelessChangeDetection()`, Signals, and `@ngrx/signals` `signalStore` slices (`OfflineCacheService` fallback + sequence-guarded async commits).
+  - `apps/web` uses `provideZonelessChangeDetection()`, Signals, and `@ngrx/signals` `signalStore` slices with sequence-guarded async commits (`OfflineCacheService` SWR caching in `TripStore`, `ItineraryStore`, and `ExpenseStore`, `localStorage` pair cache in `FxRateResolverService`, and live-only state in `ChecklistStore`, `StatsStore`, and route-scoped `AdminStore`).
   - Modals, focus traps, drag-and-drop, and overlays are built directly on `@angular/cdk` (`AppModalComponent`, `LocalNameCardModalComponent`). `@angular/material` is restricted to `MatSelect`, `MatDatepicker`, and `MatTimepicker` styled via `--mat-sys-*` token bridging and official M3 mixins in `apps/web/src/styles/material-theme.scss` (zero `::ng-deep`, zero `!important`).
   - Pre-paint `public/theme-init.js` + `ThemeService` manage `light | dark | system` without FOUC, while `LocalNameCardModalComponent` intentionally locks to light `--color-showcard-*` paper tokens for outdoor legibility.
 - **Consequences**: Predictable bundle size and unified visual tokens across custom editorial surfaces and Material form overlays.
