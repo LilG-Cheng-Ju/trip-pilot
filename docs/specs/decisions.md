@@ -1,0 +1,58 @@
+# Tripilot Architectural Decision Log (`decisions.md`)
+
+Concise registry of high-stakes, non-obvious architectural trade-offs verified against the current codebase. Every domain spec must conform to these decisions.
+
+---
+
+## ADR-01: Fail-Closed Auth Strategy Chain, Invite Gating & Human-vs-PAT Separation
+- **Context**: Tripilot serves interactive browser users (Firebase Google Sign-In), automated MCP/GPT agents (`tp_pat_*` Personal API Tokens), and local developers without Firebase credentials.
+- **Decision**:
+  - `Settings.app_env` defaults fail-closed to `"PROD"`. The `DEV` bearer bypass in `apps/api/app/core/auth.py` is honored **only** when `APP_ENV == "DEV"` and `DEV_USER_ID` matches via `secrets.compare_digest`.
+  - Bearer resolution order is `PAT (tp_pat_*) -> DEV bypass -> Firebase ID token`. PATs are stored solely as SHA-256 hashes (`ApiToken.token_hash`).
+  - Access is two-tiered: RBAC role (`USER` blocked by `require_member_auth` until promoted via `InviteCode`, `ALLOWED_EMAILS`, or Admin promotion to `FRIEND | ADMIN | OWNER`) plus `AuthContext.scopes` (Firebase/DEV sessions receive `ALL_SCOPES`; PATs receive configured scopes).
+  - Account settings, PAT creation/revocation, invite redemption, and `/admin/*` endpoints require `require_human_auth` (explicitly rejecting `AuthMethod.PAT`).
+- **Consequences**: Automated agents cannot escalate privileges, mint new PATs, or alter admin state; production deployments cannot accidentally open dev bypasses.
+
+## ADR-02: Fail-Closed Live FX Resolution Without Stale Fallback Guessing
+- **Context**: Multi-currency travel expenses require FX rates between arbitrary currency pairs without API key costs (`open.er-api.com`).
+- **Decision**: `OpenErApiProvider` (`apps/api/app/services/fx_service.py`) caches base-currency rate tables in memory with singleflight `asyncio.Lock` per base currency, `6h` TTL (`FX_CACHE_TTL_SECONDS = 21600`), and `64`-entry bounded cache. If upstream fails, returns invalid/non-positive rates, or lacks the target currency, it raises `FxRateUnavailableError` -> HTTP `503` (REST global handler in `apps/api/app/main.py`) or `ToolError` (MCP). Identity (`src == dst`) returns `1.0` without network calls.
+- **Consequences**: Expenses never silently record fabricated exchange rates; callers (`ExpenseCreate` / `ExpenseUpdate` or UI modal) can supply an explicit manual `exchange_rate` when upstream FX is unavailable.
+
+## ADR-03: Deterministic `Decimal` Ledger, Currency-Aware Split Quanta & `"Me"`-Only Travel Stats
+- **Context**: Floating-point arithmetic introduces penny drift across multi-currency splits and travel totals, and companion expenses can double-count user spending on personal dashboards.
+- **Decision**:
+  - Monetary columns use `Numeric(12, 2)` and rates use `Numeric(12, 6)` (`Decimal` in Python).
+  - `apps/api/app/services/split_math.py` rounds equal splits to `1` unit for zero-decimal currencies (`JPY`, `KRW`, `TWD`, `VND`, `HUF`, `CLP`, `ISK`) when the total has no fractional cents, and `0.01` otherwise; remainder units are distributed deterministically to leading participants, and `amount_home` splits use Hamilton's largest-remainder allocation so split rows always sum to `Expense.amount_home`.
+  - `apps/api/app/services/stats_service.py` computes `total_spend` strictly from the user's `"Me"` (`is_default_self`) share (or personal non-companion expenses), never charging another companion's share to the user's annual/lifetime totals.
+- **Consequences**: Ledger balances and expense totals reconcile to the exact cent/yen across backend, frontend, and stats aggregations.
+
+## ADR-04: Pure Alembic Schema Evolution Across SQLite and Shared-Schema PostgreSQL
+- **Context**: Local development and CI run SQLite (`aiosqlite`), whereas production targets Supabase PostgreSQL (often sharing an existing DB via `DB_SCHEMA` behind Transaction Pooler port `6543`).
+- **Decision**:
+  - Runtime startup (`apps/api/app/main.py`) never executes `Base.metadata.create_all`; all schema changes live exclusively in `apps/api/alembic/versions/`.
+  - `apps/api/alembic/env.py` configures `render_as_batch=True` for SQLite, validates `DB_SCHEMA` with `[A-Za-z_][A-Za-z0-9_]*`, acquires PostgreSQL `pg_advisory_xact_lock(84729105)` to serialize Cloud Run startups, and sets `statement_cache_size=0` on `asyncpg` for PgBouncer compatibility.
+  - `apps/api/app/core/database.py` enforces `PRAGMA foreign_keys=ON` on every SQLite connection, and multi-FK cascade tables (`RouteSegment`, `ExpenseSplit`, `TripSettlement`) set `__mapper_args__ = {"confirm_deleted_rows": False}` to tolerate cascade-order row deletion.
+- **Consequences**: Local SQLite tests catch FK/cascade bugs before PostgreSQL deployment, and CI verifies `alembic upgrade head -> check -> downgrade base -> upgrade head` on every commit.
+
+## ADR-05: Two-Layer Plan Alternatives (`DayOption` + `choice_group_id`)
+- **Context**: Travelers need both whole-day contingency plans (e.g., Sunny vs. Rainy) and localized slot alternatives (e.g., 3 lunch options) without corrupting route distances or travel statistics.
+- **Decision**:
+  - Each `TripDay` holds `>= 1` `DayOption` (`Plan A`, `Plan B`, ...) with `TripDay.active_option_id` pointing to the active option (deleting the last remaining option is blocked).
+  - Within a `DayOption`, multiple `ItineraryItem`s sharing a `choice_group_id` represent mutually exclusive candidates where exactly one carries `is_selected = True`.
+  - Ground routing (`RouteSegment` / `cached_ground_distance_km`), flight route stats, and trip expense attribution evaluate only active `DayOption`s and selected (`is_selected = True`) items—except public shares when `visibility_policy.include_backup_options = True`.
+- **Consequences**: Switching day plans or slot candidates updates map pins, road distances, and stats without duplicating trip records or double-counting flight distances.
+
+## ADR-06: In-Process Stateless Streamable HTTP MCP (`/mcp`) & Schema-Pruned Custom GPT OpenAPI
+- **Context**: Hosting a separate MCP sidecar increases deployment cost/drift, while ChatGPT Custom GPT Actions enforce a strict operation cap (`<= 30` operations) and reject oversized/admin schemas.
+- **Decision**:
+  - `POST /mcp` runs in-process inside FastAPI via `mcp.server.streamable_http_manager.StreamableHTTPSessionManager(..., json_response=True, stateless=True)` with `ContextVar`-bound `AuthContext`, `AsyncSession`, and `Settings`.
+  - `GET /gpt-openapi.json` (`apps/api/app/api/v1/mcp/discovery.py`) filters `/api/v1/` routes by `_EXCLUDED_GPT_OPENAPI_PREFIXES` (omitting admin, account, public shares, members, settlements, and checklists), normalizes `operationId`s (`<= 64` chars), and recursively prunes unreferenced `#/components/schemas/*` models.
+- **Consequences**: Zero-extra-container deployment on Cloud Run and direct compatibility with both MCP clients and Custom GPT Actions, at the cost of requiring manual sync between REST routes, MCP tools, `/llms.txt`, and `.agents/skills/tripilot/SKILL.md`.
+
+## ADR-07: Zoneless Angular Signals + `@angular/cdk` Primitives with Scoped Material M3 Bridge
+- **Context**: The PWA targets high-craft editorial typography, light/dark sibling themes (`DESIGN.md`), and low bundle overhead while retaining accessible date/time/select controls.
+- **Decision**:
+  - `apps/web` uses `provideZonelessChangeDetection()`, Signals, and `@ngrx/signals` `signalStore` slices (`OfflineCacheService` fallback + sequence-guarded async commits).
+  - Modals, focus traps, drag-and-drop, and overlays are built directly on `@angular/cdk` (`AppModalComponent`, `LocalNameCardModalComponent`). `@angular/material` is restricted to `MatSelect`, `MatDatepicker`, and `MatTimepicker` styled via `--mat-sys-*` token bridging and official M3 mixins in `apps/web/src/styles/material-theme.scss` (zero `::ng-deep`, zero `!important`).
+  - Pre-paint `public/theme-init.js` + `ThemeService` manage `light | dark | system` without FOUC, while `LocalNameCardModalComponent` intentionally locks to light `--color-showcard-*` paper tokens for outdoor legibility.
+- **Consequences**: Predictable bundle size and unified visual tokens across custom editorial surfaces and Material form overlays.
