@@ -18,7 +18,7 @@ Mobile-first, agent-native travel platform (`apps/web` Angular 22 PWA + `apps/ap
 ## Verified Commands
 - **Docker Dev Stack (repo root)**: `cp .env.example .env && docker compose up --build`
 - **Backend (`apps/api/`)**: `uv sync --frozen --extra dev && uv run ruff check . && uv run mypy app tests && uv run pytest -q`
-- **Frontend (`apps/web/`)**: `npm ci && npx tsc -p tsconfig.app.json --noEmit && npm run lint && npx ng test --watch=false && npm run build`
+- **Frontend (`apps/web/`)**: `npm ci && npx tsc -p tsconfig.app.json --noEmit && npx tsc -p tsconfig.spec.json --noEmit && npm run lint && npx ng test --watch=false && npm run build`
 - **Release Notes Sync Check (repo root)**: `node scripts/sync-releases.mjs --check`
 
 ## Repo Rules

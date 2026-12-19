@@ -1,7 +1,7 @@
 # `expenses_and_fx` Test Specification
 
 - **Domain**: `expenses_and_fx`
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 - **Parent Spec**: [expenses_and_fx_spec.md](./expenses_and_fx_spec.md)
 - **Primary Test Suites**:
   - Backend: [test_fx.py](../../../apps/api/tests/test_fx.py), [test_expense_splits.py](../../../apps/api/tests/test_expense_splits.py), [test_routing_expenses_stats.py](../../../apps/api/tests/test_routing_expenses_stats.py), [test_trips.py](../../../apps/api/tests/test_trips.py), [test_mcp_and_llms.py](../../../apps/api/tests/test_mcp_and_llms.py), [test_auth.py](../../../apps/api/tests/test_auth.py)
@@ -13,8 +13,8 @@
 
 - **Total Scenarios**: `29` (`T-01`..`T-29`)
 - **`[COVERED]`**: `19` (full) + `1` (partial: `T-25`)
-- **`[MISSING TEST]`**: `4` (`T-15`, `T-16`, `T-22`, `T-28`, plus partial gaps on `T-25`)
-- **`[TBD]`**: `5` (`T-17`..`T-20`, `T-29`)
+- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-17`, `T-22`, `T-28`, plus partial gaps on `T-25`)
+- **`[DEFERRED — Follow-Up Bug]`**: `4` (`T-18`, `T-19`, `T-20`, `T-29`)
 
 ---
 
@@ -138,31 +138,31 @@
 
 ### `T-17`: `StatsService` behavior with `ARCHIVED` trips, empty `country_codes`, and cross-year trips
 - **Linked Rules**: `R-13`
-- **Status**: `[TBD]`
+- **Status**: `[MISSING TEST]`
 - **Given**: A user has an `ARCHIVED` trip, a trip with `country_codes=[]`, and a trip spanning `2025-12-29` to `2026-01-03`.
 - **When**: `GET /api/v1/stats?year=2025` and `GET /api/v1/stats?year=2026` are called and rendered in `StatsPageComponent`.
-- **Then**: `ARCHIVED` trip is excluded from `available_years` and metrics; `country_codes=[]` is counted as domestic; the Dec–Jan trip is wholly counted under `2025` on backend while `monthlyCadence` clamps days inside `[2025-01-01, 2025-12-31]` (`[TBD]`).
+- **Then**: `ARCHIVED` trip is excluded from `available_years` and metrics; `country_codes=[]` is counted as `domestic` (Known Limitation); the Dec–Jan trip is wholly counted under `2025` on backend while `monthlyCadence` clamps rendered calendar days inside `[2025-01-01, 2025-12-31]` (Intentional As-Is).
 
 ### `T-18`: `StatsService` normalization when `User.home_currency` changes and expense is updated via `PATCH`
 - **Linked Rules**: `R-06`, `R-08`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — EFX-BUG-02]`
 - **Given**: An expense created with `currency_home="TWD"` after which the user updates `User.home_currency` to `"USD"` and sends `PATCH /api/v1/expenses/{id}` changing `amount_original` or `currency_original`.
 - **When**: Summary and item details are inspected.
-- **Then**: `Expense.currency_home` remains `"TWD"` on the row while `list_trip_expenses` normalizes summary totals to `"USD"`, and frontend `rebuildExpenseSummary` sums mixed `amount_home` values without conversion (`[TBD]`).
+- **Then**: *Current As-Is*: `Expense.currency_home` remains `"TWD"` on the row while `list_trip_expenses` normalizes summary totals to `"USD"`, and frontend `rebuildExpenseSummary` sums mixed `amount_home` values without conversion. *Expected Post-Fix*: `Expense.currency_home` updates to `"USD"` when FX is recomputed against `user.home_currency` (mixed-currency frontend summary remains a Known Limitation).
 
 ### `T-19`: Zero-decimal currency mismatch (`IDR`, `HUF`, `CLP`, `ISK`) between split math and UI formatter
 - **Linked Rules**: `R-10`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — EFX-BUG-01]`
 - **Given**: An `EQUAL` split expense of `1000` in `HUF` (3 ways) or `1000` in `IDR` (3 ways).
 - **When**: Backend/frontend compute equal shares and `formatCurrencyAmount` renders them in UI.
-- **Then**: `HUF` splits in whole units (`334, 333, 333`) while `IDR` splits in cents (`333.34, 333.33, 333.33`) yet `formatCurrencyAmount` rounds `IDR` display to `333` (`[TBD]`).
+- **Then**: *Current As-Is*: `HUF` splits in whole units (`334, 333, 333`) while `IDR` splits in cents (`333.34, 333.33, 333.33`) yet `formatCurrencyAmount` rounds `IDR` display to `333`. *Expected Post-Fix*: Split math and UI formatter share one canonical `ZERO_DECIMAL_CURRENCIES` set so split precision matches rendered digits.
 
 ### `T-20`: `ExpenseSplitDraft.reset()` retains `splitType` after quick-add submit
 - **Linked Rules**: `R-16`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — EFX-BUG-07]`
 - **Given**: User submits a shared (`EQUAL` or `EXACT`) expense in `ExpensesPageComponent`.
 - **When**: `splitDraft.reset()` runs after submission.
-- **Then**: `paidByMemberId`, `selectedMemberIds`, and `lockedMemberIds` reset, but `splitType` remains `'EQUAL'`/`'EXACT'` instead of reverting to `'PERSONAL'` (`[TBD]`).
+- **Then**: *Current As-Is*: `paidByMemberId`, `selectedMemberIds`, and `lockedMemberIds` reset, but `splitType` remains `'EQUAL'`/`'EXACT'` instead of reverting to `'PERSONAL'`. *Expected Post-Fix*: `splitDraft.reset()` resets `splitType` back to `'PERSONAL'`.
 
 ---
 
@@ -225,8 +225,8 @@
 - **Then**: Rate-limited `/fx/rate` returns `429` with `Retry-After` header (exempting `admin_emails`); all endpoints include `Cache-Control: no-store`.
 
 ### `T-29`: Ambiguous/unvalidated inputs (`PATCH` `PERSONAL -> EQUAL` without `splits`, `amount_home=0.001` settlement, non-alpha FX codes, `QuickExpenseModal` failure close)
-- **Linked Rules**: `R-03`, `R-10`, `R-12`, `R-16`
-- **Status**: `[TBD]`
-- **Given**: Edge inputs exploiting current As-Is validation gaps.
+- **Linked Rules**: `R-03`, `R-10`, `R-12`, `R-16`, `R-18`
+- **Status**: `[DEFERRED — EFX-BUG-03, EFX-BUG-04, EFX-BUG-05, EFX-BUG-08]`
+- **Given**: Edge inputs exploiting current As-Is validation and error-handling gaps.
 - **When**: (a) `PATCH /expenses/{id}` switches `PERSONAL` to `EQUAL` without `splits`; (b) `POST /settlements` passes `amount_home=0.001`; (c) `GET /fx/rate?from=%20%20%20&to=%20%20%20`; (d) `addExpense` fails in `QuickExpenseModalComponent`.
-- **Then**: Current As-Is behavior returns `200` no-op on (a), saves `0.00` settlement on (b), returns `1.0 identity` on (c), and closes `QuickExpenseModalComponent` as if saved on (d) (`[TBD]`).
+- **Then**: *Current As-Is*: returns `200` no-op on (a), saves `0.00` settlement on (b), returns `1.0 identity` on (c), and closes `QuickExpenseModalComponent` as if saved on (d). *Expected Post-Fix*: reject with `400` on (a), reject quantized `<= 0.00` with `400`/`422` on (b), reject non-`^[A-Za-z]{3}$` codes (and align FX rate limits) on (c), and keep modal open with error feedback without caching rate on (d).

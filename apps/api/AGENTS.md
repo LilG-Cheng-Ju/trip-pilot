@@ -22,6 +22,10 @@ uv sync --frozen --extra dev
 uv run ruff check .
 uv run mypy app tests
 uv run pytest -q
+rm -f ci_alembic.db
 DATABASE_URL="sqlite+aiosqlite:///./ci_alembic.db" uv run alembic upgrade head
 DATABASE_URL="sqlite+aiosqlite:///./ci_alembic.db" uv run alembic check
+DATABASE_URL="sqlite+aiosqlite:///./ci_alembic.db" uv run alembic downgrade base
+DATABASE_URL="sqlite+aiosqlite:///./ci_alembic.db" uv run alembic upgrade head
+rm -f ci_alembic.db
 ```

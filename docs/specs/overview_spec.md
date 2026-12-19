@@ -1,6 +1,6 @@
 # Tripilot System Overview Spec
 
-- **Status**: `Active (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 - **Version Baseline**: `0.13.5-beta` (`apps/api/app/core/config.py`, `apps/web/package.json`)
 - **Primary Sources**: `apps/api/app/main.py`, `apps/api/app/models/`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/workspace.routes.ts`
 
