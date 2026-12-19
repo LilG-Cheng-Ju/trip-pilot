@@ -2,7 +2,7 @@
 
 - **Domain**: `mcp_and_openapi`
 - **Primary Spec**: [mcp_and_openapi_spec.md](./mcp_and_openapi_spec.md)
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 - **Test Suites Inspected**:
   - `apps/api/tests/test_mcp_and_llms.py`
   - `apps/api/tests/test_ops_security.py`
@@ -16,8 +16,8 @@
 
 - **Total Scenarios**: `35` (`T-01`..`T-35`)
 - **`[COVERED]`**: `23` (including partial timeout note on `T-28`)
-- **`[MISSING TEST]`**: `9` (`T-05`, `T-15`..`T-20`, `T-33`, `T-34`)
-- **`[TBD]`**: `3` (`T-21`, `T-22`, `T-35`)
+- **`[MISSING TEST]`**: `11` (`T-05`, `T-15`..`T-20`, `T-22`, `T-33`, `T-34`, `T-35`)
+- **`[DEFERRED — Follow-Up Bug]`**: `1` (`T-21`)
 
 ---
 
@@ -188,19 +188,19 @@
 - **Then**: Stale/oldest keys evict cleanly without unbounded growth; `limit <= 0` never throttles; `abort_probe()` clears the in-flight half-open probe flag so the next probe is not permanently locked out.
 - **Status**: `[MISSING TEST]`
 
-### T-21: Asymmetric MCP Behavior (`get_fx_rate` Default, Pre-Scope Checklist Validation, `create_day_option` Clone, Parity Drift) `[TBD]`
+### T-21: Asymmetric MCP Behavior (`get_fx_rate` Default, Pre-Scope Checklist Validation, `create_day_option` Clone, Parity Drift) `[DEFERRED — MO-BUG-01..04]`
 - **Linked Rules**: `R-04`, `R-10`, `R-11`, `R-12`, `R-14`
 - **Given**: Current As-Is MCP wrappers and docs.
 - **When**: A non-TWD user calls `get_fx_rate("JPY")` without `to_currency`; an under-scoped PAT calls `import_checklist_into_trip(trip_id="t1")` with no sources; `create_day_option` passes both `clone_from_option_id` and `summary_notes`; or `SKILL.md` is compared against `mcp_server.list_tools()`.
-- **Then**: `get_fx_rate` uses `"TWD"` instead of `user.home_currency` and bypasses rate limiting; `import_checklist_into_trip` raises `ToolError` instead of `-32003`; `create_day_option` ignores `summary_notes` and `day_id` mismatch; `SKILL.md` omits 6 MCP tools.
-- **Status**: `[TBD]` (existing behavior matches code; requires product decision on whether to align).
+- **Then**: *Current As-Is*: `get_fx_rate` uses `"TWD"` instead of `user.home_currency` and bypasses rate limiting; `import_checklist_into_trip` raises `ToolError` instead of `-32003`; `create_day_option` ignores `summary_notes` and `day_id` mismatch; `SKILL.md` omits 6 MCP tools. *Expected Post-Fix*: default `to_currency=None` (+ FX rate limit), enforce PAT scope before argument checks, validate `day_id`/support `summary_notes` (+ map `KeyError`/`InvalidOperation`), and restore `/llms.txt` & `SKILL.md` parity.
+- **Status**: `[DEFERRED — MO-BUG-01, MO-BUG-02, MO-BUG-03, MO-BUG-04]`
 
-### T-22: CORS Preflight (`OPTIONS`) Bypass of Request-ID & Security Headers `[TBD]`
+### T-22: CORS Preflight (`OPTIONS`) Bypass of Request-ID & Security Headers `[MISSING TEST]`
 - **Linked Rules**: `R-26`
 - **Given**: `CORSMiddleware` registered outermost in `main.py`.
 - **When**: A browser sends an `OPTIONS` preflight request to `/api/v1/trips` or `/mcp`.
-- **Then**: `CORSMiddleware` handles the response directly without invoking `attach_request_id`, omitting `X-Request-ID` and edge security headers.
-- **Status**: `[TBD]`
+- **Then**: `CORSMiddleware` handles the response directly without invoking `attach_request_id`, omitting `X-Request-ID` and edge security headers (Intentional As-Is).
+- **Status**: `[MISSING TEST]`
 
 ---
 
@@ -303,9 +303,9 @@
 - **Then**: Disallowed/private redirects abort immediately and return `None` (`200 {"title": null}` on `/links/resolve-title`; `422` on `/places/resolve-url`); non-HTML returns `None`; HTML reads stop at `32,768` bytes.
 - **Status**: `[MISSING TEST]`
 
-### T-35: MCP Rate-Limit `ToolError` Masking & DB Rollback on Unhandled Exception `[TBD]`
+### T-35: MCP Rate-Limit `ToolError` Masking & DB Rollback on Unhandled Exception `[MISSING TEST]`
 - **Linked Rules**: `R-05`, `R-06`
 - **Given**: A `PROD` app with `rate_limit_enabled=True`, `rate_limit_places_per_min=1`, or an MCP tool raising an unexpected `RuntimeError` after flushing a DB row.
 - **When**: A non-admin caller invokes `search_places` twice, or triggers the unexpected `RuntimeError`.
-- **Then**: The 2nd `search_places` call returns HTTP `200` with `result.isError == True` (`"Rate limit exceeded..."`) rather than HTTP `429` + `Retry-After`; the unexpected `RuntimeError` rolls back `ctx.db` and returns `"Unexpected server error while executing tool."`.
-- **Status**: `[TBD]` (rollback/masking is As-Is contract; `429` suppression under `/mcp` is flagged `[TBD]`).
+- **Then**: The 2nd `search_places` call returns HTTP `200` with `result.isError == True` (`"Rate limit exceeded..."`) rather than HTTP `429` + `Retry-After` (Intentional As-Is); the unexpected `RuntimeError` rolls back `ctx.db` and returns `"Unexpected server error while executing tool."`.
+- **Status**: `[MISSING TEST]`
