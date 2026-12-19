@@ -2,7 +2,7 @@
 
 - **Domain**: `checklists`
 - **Specification**: [checklists_spec.md](./checklists_spec.md)
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 
 ---
 
@@ -10,8 +10,8 @@
 
 - **Total Scenarios**: `33` (`T-01`..`T-33`)
 - **`[COVERED]`**: `19` (full) + `4` (partial: `T-14`, `T-17`, `T-20`, `T-26`)
-- **`[MISSING TEST]`**: `7` (`T-11`, `T-12`, `T-18`, `T-21`, `T-22`, `T-30`, `T-31`, plus `[TBD]`-flagged `T-28`, `T-29`, `T-33`)
-- **`[TBD]`**: `3` (`T-28`, `T-29`, `T-33`; plus `T-20` & `T-21` ambiguity links)
+- **`[MISSING TEST]`**: `8` (`T-11`, `T-12`, `T-18`, `T-21`, `T-22`, `T-29`, `T-30`, `T-31`, plus partial gaps on `T-14`, `T-17`, `T-26`)
+- **`[DEFERRED — Follow-Up Bug]`**: `2` (`T-28`, `T-33`, plus `CL-BUG-02` note on `T-20`)
 
 ---
 
@@ -154,19 +154,19 @@
 - **When** the earlier async response resolves late
 - **Then** the stale trip load is discarded and the final `is_done` value reflects the latest toggle sequence.
 
-### T-20: Empty checklist first-run prompt vs `STAY` deadline alert visibility `[TBD]`
+### T-20: Empty checklist first-run prompt vs `STAY` deadline alert visibility
 - **Linked Rules**: `R-16`, `R-18`
-- **Status**: `[COVERED]` (partial) — `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts` (`shows a single first-run prompt instead of the hero when the checklist is empty`) covers `totalCount === 0` hiding `.ledger-body`; whether `STAY` `deadlineAlerts` should appear when `totalCount === 0` is `[TBD]`.
+- **Status**: `[COVERED]` (partial) — `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts` (`shows a single first-run prompt instead of the hero when the checklist is empty`) covers `totalCount === 0` hiding `.ledger-body`. *(Follow-Up Bug `CL-BUG-02`: As-Is hides `deadlineAlerts` when empty and excludes them from `urgentCount()`; Expected Post-Fix surfaces `deadlineAlerts` and urgency signal even when `totalCount === 0`.)*
 - **Given** a trip has `STAY` items with `free_cancellation_deadline` and `0` checklist items
 - **When** `TripChecklistPanelComponent` renders
-- **Then** `.first-run` renders instead of `.ledger-body`, so `deadlineAlerts` are hidden and `urgentCount()` remains `0`.
+- **Then** *Current As-Is*: `.first-run` renders instead of `.ledger-body`, hiding `deadlineAlerts` and keeping `urgentCount()` at `0`. *Expected Post-Fix*: `deadlineAlerts` remain visible and urgent `STAY` deadlines light the Prep tab urgency signal.
 
-### T-21: `ChecklistLibraryModalComponent` `save-current` 100-entry truncation & tab-switch selection clearing `[TBD]`
+### T-21: `ChecklistLibraryModalComponent` `save-current` 100-entry truncation & tab-switch selection clearing
 - **Linked Rules**: `R-07`, `R-18`
-- **Status**: `[MISSING TEST]` / `[TBD]`
+- **Status**: `[MISSING TEST]`
 - **Given** a trip with `> 100` checklist items in `save-current` mode, or an `import` modal with checkboxes selected on `Lists & Templates`
 - **When** submitting `save-current` or switching to `Other Trips` tab
-- **Then** `save-current` slices the first 100 entries in `store.items()` order and displays the cap warning; switching tabs clears prior selections.
+- **Then** `save-current` slices the first 100 entries in `store.items()` order and displays the cap warning; switching tabs clears prior selections (Known Limitation).
 
 ### T-22: `ChecklistStore` `reset()` on sign-out, `loadLibrary` locale caching, and `deleteItem` / `createItem` error recovery
 - **Linked Rules**: `R-13`, `R-17`
@@ -214,19 +214,19 @@
 - **When** calling `POST /checklist/import` with `source_trip_id == trip_id`, `preset_ids: ["nope"]`, `saved_list_ids: [valid_id, "missing-id"]`, or empty/whitespace-only sources (`{}` / `{"source_trip_id": "  "}` / `{"preset_ids": [" "]}`)
 - **Then** the API returns `400` (self-import), `404` (unknown preset listing valid IDs, or missing saved list), and `422` / MCP `ToolError` (no source provided).
 
-### T-28: Self-import order quirk on unowned/missing trip `[TBD]`
+### T-28: Self-import order quirk on unowned/missing trip
 - **Linked Rules**: `R-01`, `R-11`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[DEFERRED — CL-BUG-01]`
 - **Given** `trip_id` does not exist or belongs to another user, and `source_trip_id == trip_id`
 - **When** `POST /api/v1/trips/{trip_id}/checklist/import` is called
-- **Then** `import_into_trip` currently returns `400` before ownership check (`404`).
+- **Then** *Current As-Is*: `import_into_trip` returns `400` before ownership check. *Expected Post-Fix*: ownership verification runs first and returns `404`.
 
-### T-29: Cloning a trip with `201..300` unique checklist items fails import cap `[TBD]`
+### T-29: Cloning a trip with `201..300` unique checklist items fails import cap
 - **Linked Rules**: `R-07`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[MISSING TEST]`
 - **Given** owned Trip A has `201` unique checklist items (valid under `300` trip cap)
 - **When** importing `source_trip_id: trip_a` into Trip B
-- **Then** `import_into_trip` rejects with `422` (`Import too large: 201 unique items exceed the 200-item per-import limit`).
+- **Then** `import_into_trip` rejects with `422` (`Import too large: 201 unique items exceed the 200-item per-import limit`) (Known Limitation).
 
 ### T-30: Auth, RBAC (`USER` / suspended), and PAT scope enforcement on checklist REST & MCP
 - **Linked Rules**: `R-02`
@@ -249,9 +249,9 @@
 - **When** Cancel is clicked in the inline confirmation or `createChecklistItem` rejects
 - **Then** no delete API call fires on cancel, and the quick-add draft remains intact on create failure.
 
-### T-33: Concurrent `updateItem` + `toggleItem` race & synchronous edit-close on `409` `[TBD]`
+### T-33: Concurrent `updateItem` + `toggleItem` race & synchronous edit-close on `409`
 - **Linked Rules**: `R-17`, `R-18`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[DEFERRED — CL-BUG-03]`
 - **Given** `ChecklistItemRowComponent` submits an edit that fails with `409 Conflict`, or `ChecklistStore` runs `updateItem` concurrently with `toggleItem` on the same item
 - **When** `handleEditSaved` runs or `updateItem` resolves after an optimistic `toggleItem`
-- **Then** `editingId` closes immediately despite `409` (surfacing error only in the top banner), and `updateItem`'s full-row replacement can overwrite the optimistic `is_done` flag.
+- **Then** *Current As-Is*: `editingId` closes immediately despite `409` (surfacing error only in the top banner), and `updateItem`'s full-row replacement can overwrite the optimistic `is_done` flag. *Expected Post-Fix*: inline editor stays open on `409`, and `ChecklistStore` guards mutations/loads with `mutationSeq` without clobbering `is_done`.
