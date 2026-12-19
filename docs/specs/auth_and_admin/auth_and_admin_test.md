@@ -1,7 +1,7 @@
 # Auth & Admin Test Spec (`auth_and_admin`)
 
 - **Domain**: `auth_and_admin`
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 - **Parent Spec**: [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Primary Test Sources**:
   - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
@@ -13,8 +13,8 @@
 
 - **Total Scenarios**: `44` (`T-01`..`T-44`)
 - **`[COVERED]`**: `22` (full) + `11` (partial: `T-03`, `T-26`, `T-27`, `T-31`, `T-33`, `T-34`, `T-37`, `T-38`, `T-39`, `T-43`, `T-44`)
-- **`[MISSING TEST]`**: `8` (`T-15`, `T-17`, `T-19`, `T-20`, `T-21`, `T-28`, `T-29`, `T-32`, plus partial gaps and `[TBD]`-flagged `T-16`, `T-18`, `T-25`)
-- **`[TBD]`**: `3` (`T-16`, `T-18`, `T-25`)
+- **`[MISSING TEST]`**: `7` (`T-15`, `T-16`, `T-17`, `T-20`, `T-28`, `T-29`, `T-32`, plus partial gaps noted above)
+- **`[DEFERRED — Follow-Up Bug]`**: `4` (`T-18`, `T-19`, `T-21`, `T-25`, plus deferred bug notes on `T-27` and `T-43`)
 
 ---
 
@@ -131,10 +131,10 @@
 
 ### `T-16` — Removing an email from `ADMIN_EMAILS` leaves DB `OWNER` permanent
 - **Linked Rules**: `R-03, R-17`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[MISSING TEST]`
 - **Given** a user previously bootstrapped as `OWNER` via `ADMIN_EMAILS` whose email is subsequently removed from `ADMIN_EMAILS`
 - **When** the user logs in again or another `OWNER` attempts `PATCH /api/v1/admin/users/{id}` to demote them
-- **Then** the user retains `role="OWNER"` on re-login and the Admin API rejects demotion with `403` (`"Cannot modify an OWNER account"`).
+- **Then** the user retains `role="OWNER"` on re-login and the Admin API rejects demotion with `403` (`"Cannot modify an OWNER account"`) (Known Limitation).
 
 ### `T-17` — Login and PAT usage timestamp write throttling
 - **Linked Rules**: `R-04, R-11`
@@ -145,31 +145,31 @@
 
 ### `T-18` — `PATCH /api/v1/me` explicit `null` handling and unvalidated ISO fields
 - **Linked Rules**: `R-09`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[DEFERRED — AA-BUG-02]`
 - **Given** an authenticated `FRIEND`
 - **When** `PATCH /api/v1/me` sends `{"display_name": null}` vs `{"home_country_code": null}`
-- **Then** `display_name` clears to `None` (`200`), whereas explicit `null` on non-nullable `home_country_code` or `home_currency` currently triggers a DB `IntegrityError` (`500`).
+- **Then** `display_name` clears to `None` (`200`); *Current As-Is*: explicit `null` on non-nullable `home_country_code` or `home_currency` triggers DB `IntegrityError` (`500`). *Expected Post-Fix*: reject explicit `null` on non-nullable fields with `422` (and validate ISO alpha format / strip `display_name`).
 
 ### `T-19` — PAT creation with custom expiry/subset scopes, whitespace name, and idempotent delete
 - **Linked Rules**: `R-10, R-12`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[DEFERRED — AA-BUG-02]`
 - **Given** an authenticated human member
-- **When** `POST /api/v1/tokens` receives `name: "   "` `[TBD]` or duplicate `scopes` with `expires_at`, and `DELETE /api/v1/tokens/{id}` is called twice
-- **Then** duplicate scopes deduplicate preserving order, whitespace name is currently accepted `[TBD]`, and repeated `DELETE` returns `204` while updating `revoked_at`.
+- **When** `POST /api/v1/tokens` receives `name: "   "` or duplicate `scopes` with `expires_at`, and `DELETE /api/v1/tokens/{id}` is called twice
+- **Then** duplicate scopes deduplicate preserving order, repeated `DELETE` returns `204` while updating `revoked_at` (Known Limitation); *Current As-Is*: whitespace-only `name` is accepted. *Expected Post-Fix*: reject whitespace-only `name` with `422`.
 
 ### `T-20` — Invite batch bounds, revoking expired invites, and member re-redemption
 - **Linked Rules**: `R-14, R-15`
 - **Status**: `[MISSING TEST]`
 - **Given** `OWNER` and `FRIEND` sessions
-- **When** `POST /api/v1/admin/invites` requests `count=20` vs `count=21` (`422`) and `expires_in_days=366` (`422`), `DELETE /admin/invites/{expired_id}` runs on an expired invite `[TBD]`, and `FRIEND` calls `POST /invites/redeem`
-- **Then** boundary validation enforces `1..20` and `1..365`, expired invite becomes `revoked` (`204`), and `FRIEND` receives `400` (`"Account already has member access"`).
+- **When** `POST /api/v1/admin/invites` requests `count=20` vs `count=21` (`422`) and `expires_in_days=366` (`422`), `DELETE /admin/invites/{expired_id}` runs on an expired invite, and `FRIEND` calls `POST /invites/redeem`
+- **Then** boundary validation enforces `1..20` and `1..365`, expired invite becomes `revoked` (`204`, Intentional As-Is), and `FRIEND` receives `400` (`"Account already has member access"`).
 
 ### `T-21` — Admin user directory sorting, role filter, pagination, and expired PAT count
 - **Linked Rules**: `R-16`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[DEFERRED — AA-BUG-05]`
 - **Given** multiple users across all 4 roles and a user owning both expired and active unrevoked PATs
 - **When** `GET /api/v1/admin/users` filters by `role`, sorts by `role`/`last_login_at`, and paginates with `skip`/`limit`
-- **Then** `sort_by=role&order=asc` orders `OWNER -> ADMIN -> FRIEND -> USER`, `skip`/`limit` slice results, and `active_token_count` includes expired non-revoked tokens `[TBD]`.
+- **Then** `sort_by=role&order=asc` orders `OWNER -> ADMIN -> FRIEND -> USER`, `skip`/`limit` slice results; *Current As-Is*: `active_token_count` includes expired non-revoked tokens. *Expected Post-Fix*: exclude expired PATs from `active_token_count`.
 
 ### `T-22` — Suspending a user preserves PATs across reactivation
 - **Linked Rules**: `R-18`
@@ -194,10 +194,10 @@
 
 ### `T-25` — `AuthStore` suspension detection divergence between `ensureProfileLoaded()` and `loadProfile()`
 - **Linked Rules**: `R-27`
-- **Status**: `[TBD]` (`[MISSING TEST]`)
+- **Status**: `[DEFERRED — AA-BUG-03]`
 - **Given** `GET /api/v1/me` rejects with HTTP `403` `{"detail": "Account has been suspended"}`
 - **When** `ensureProfileLoaded()` vs `loadProfile()` runs
-- **Then** `ensureProfileLoaded()` sets `profile: null, suspended: true`, whereas `loadProfile()` sets `error` without flipping `suspended` `[TBD]`.
+- **Then** *Current As-Is*: `ensureProfileLoaded()` sets `profile: null, suspended: true`, whereas `loadProfile()` sets `error` without flipping `suspended`. *Expected Post-Fix*: both methods set `suspended: true` on `403 suspended`.
 
 ### `T-26` — `AdminStore` sequence guards, `pendingMutations` counter, and invite filter
 - **Linked Rules**: `R-29`
@@ -211,21 +211,21 @@
 - **Status**: `[COVERED]` (theme & regional maps: `apps/web/src/app/features/profile/profile-page.component.spec.ts` :: `switches appearance theme via the 3-segment control with aria-pressed and arrow navigation`, `switches navigation map preference via segmented control and opens supported regions modal`; revoke confirmation flow `[MISSING TEST]`)
 - **Given** `ProfilePageComponent` displaying active tokens
 - **When** the user clicks `Revoke`, confirms in `AppConfirmModalComponent`, or switches theme / regional map preferences
-- **Then** `authStore.revokeToken` executes, `localStorage` preferences persist, and `lastCreatedToken` remains in memory across route changes (`[TBD]`).
+- **Then** `authStore.revokeToken` executes, `localStorage` preferences persist, and `lastCreatedToken` remains in memory across route changes *(Follow-Up Bug `AA-BUG-04`: should clear on leaving `/profile`)*.
 
 ### `T-28` — `SessionCleanupService` clears cache, resets 7 root stores, and navigates to `/login`
 - **Linked Rules**: `R-26`
 - **Status**: `[MISSING TEST]`
 - **Given** populated `OfflineCacheService` entries and hydrated `AnnouncementStore`, `AuthStore`, `ChecklistStore`, `TripStore`, `ItineraryStore`, `ExpenseStore`, and `StatsStore`
 - **When** `SessionCleanupService.signOutAndRedirect()` runs
-- **Then** `AuthSessionService.signOut()` completes, `tripilot.swr.*` and `tripilot.fxRate.*` keys are cleared (while `tripilot:banner_dismissed_info_rev` persists `[TBD]`), all 7 stores reset, and router navigates to `/login`.
+- **Then** `AuthSessionService.signOut()` completes, `tripilot.swr.*` and `tripilot.fxRate.*` keys are cleared (while `tripilot:banner_dismissed_info_rev` persists as a Known Limitation), all 7 stores reset, and router navigates to `/login`.
 
 ### `T-29` — `LoginPageComponent` email auth, error code mapping, and `<4`-char invite fallback
 - **Linked Rules**: `R-25`
 - **Status**: `[MISSING TEST]`
 - **Given** `LoginPageComponent` in Firebase mode
-- **When** submitting invalid/short passwords, encountering `auth/invalid-credential` / `auth/email-already-in-use` / `auth/weak-password` / `auth/popup-closed-by-user`, or opening `/login?invite=ab` with a prior pending invite in `sessionStorage` `[TBD]`
-- **Then** short passwords do not submit, Firebase error codes map to localized i18n copy, and `<4`-char `?invite` falls back to `readPendingInviteCode()` `[TBD]`.
+- **When** submitting invalid/short passwords, encountering `auth/invalid-credential` / `auth/email-already-in-use` / `auth/weak-password` / `auth/popup-closed-by-user`, or opening `/login?invite=ab` with a prior pending invite in `sessionStorage`
+- **Then** short passwords do not submit, Firebase error codes map to localized i18n copy, and `<4`-char `?invite` falls back to `readPendingInviteCode()` (Known Limitation).
 
 ---
 
@@ -327,7 +327,7 @@
 - **Status**: `[COVERED]` (offline unauth redirect only: `apps/web/src/app/core/auth/auth-session.service.spec.ts` :: `redirects to /login when offline cold-start has no persisted offline session`; `USER`/suspended `authGuard`, `inviteGuard`, `adminGuard`, and online non-403 fallback `[MISSING TEST]`)
 - **Given** unauthenticated, `USER`, suspended, `FRIEND`, and `ADMIN`/`OWNER` sessions
 - **When** activating `/trips`, `/invite`, and `/admin` routes
-- **Then** unauthenticated redirects to `/login` (dropping `returnUrl` `[TBD]`), `USER`/suspended redirect to `/invite` on `/trips` & `/admin`, `FRIEND` redirects to `/trips` on `/invite` & `/admin`, and online non-403 `/me` errors currently allow `/trips` `[TBD]`.
+- **Then** unauthenticated redirects to `/login`, `USER`/suspended redirect to `/invite` on `/trips` & `/admin`, `FRIEND` redirects to `/trips` on `/invite` & `/admin`, and online non-403 `/me` errors currently allow `/trips` *(Follow-Up Bug `AA-BUG-03`: should forward safe `returnUrl` and restrict fallback to offline mode)*.
 
 ### `T-44` — `AdminUsersPanelComponent` RBAC action visibility and confirmation modals
 - **Linked Rules**: `R-29`
