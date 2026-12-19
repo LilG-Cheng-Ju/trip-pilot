@@ -2,7 +2,7 @@
 
 - **Spec**: [trips_and_itinerary_spec.md](./trips_and_itinerary_spec.md)
 - **Domain**: `trips_and_itinerary`
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 
 ---
 
@@ -10,8 +10,8 @@
 
 - **Total Scenarios**: `38` (`T-01`..`T-38`)
 - **`[COVERED]`**: `22` (full) + `6` (partial: `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
-- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-28`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
-- **`[TBD]`**: `5` (`T-21`..`T-25`)
+- **`[MISSING TEST]`**: `7` (`T-15`, `T-16`, `T-21`, `T-25`, `T-28`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
+- **`[DEFERRED — Follow-Up Bug]`**: `3` (`T-22`, `T-23`, `T-24`)
 
 ---
 
@@ -161,40 +161,40 @@
 - **When**: Resolving stale promises after newer responses or `reset()`.
 - **Then**: Stale mutations do not overwrite store signals or caches, and `HttpErrorResponse.error.detail` surfaces in `store.error`.
 
-### `T-21` `TripFormModalComponent` 60-day UI cap vs. backend 61-day span & `"open"` TBD mode (`[TBD]`)
+### `T-21` `TripFormModalComponent` 60-day UI cap vs. backend 61-day span & `"open"` TBD mode
 - **Linked Rules**: `R-02`, `R-05`
-- **Status**: `[TBD]`
+- **Status**: `[MISSING TEST]`
 - **Given**: Backend `MAX_TRIP_DATE_SPAN_DAYS = 60` (`61` calendar days allowed on `POST /trips` and `POST /trips/{id}/days`) vs. frontend `TripFormModalComponent` `MAX_TRIP_DURATION_DAYS = 60` and `"open"` date mode.
 - **When**: Creating a 61-day trip via API vs. UI stepper, or creating an `"open"` trip in UI.
-- **Then**: Backend accepts `(end - start).days == 60` (`61` days) and rejects `62` days (`400`/`422`), whereas UI stepper clamps at `60` days and `"open"` submits a `1`-day trip (`end_date == start_date`).
+- **Then**: Backend accepts `(end - start).days == 60` (`61` days) and rejects `62` days (`400`/`422`), whereas UI stepper clamps at `60` days (Known Limitation) and `"open"` submits a `1`-day trip (`end_date == start_date`, Intentional As-Is).
 
-### `T-22` Partial `PATCH /items/{id}` `details` replacement, omitted type-change validation, and UI extra-field stripping (`[TBD]`)
+### `T-22` Partial `PATCH /items/{id}` `details` replacement, omitted type-change validation, and UI extra-field stripping
 - **Linked Rules**: `R-09`, `R-10`, `R-12`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — TI-BUG-01]`
 - **Given**: An item with `details: {"mode": "METRO", "duration_minutes": 10, "operator": "JR"}` or a `FLIGHT` item with auto-resolved coordinates edited in `ItemFormModalComponent`.
 - **When**: Patching `details` partially via REST, changing `type` via `PATCH` without `details`, changing `start_time` via `PATCH`, or editing IATA codes in `ItemFormModalComponent`.
-- **Then**: Backend replaces `details` wholesale, skips details re-validation/enrichment when `details` is omitted, leaves `sort_order` unchanged on `start_time` patch, and `ItemFormModalComponent` drops unexposed `details` keys and preserves stale flight lat/lng on IATA edits.
+- **Then**: *Current As-Is*: backend replaces `details` wholesale, skips details re-validation/enrichment when `details` is omitted, leaves `sort_order` unchanged on `start_time` patch (Known Limitation), and `ItemFormModalComponent` drops unexposed `details` keys and preserves stale flight lat/lng on IATA edits. *Expected Post-Fix*: preserve/merge unexposed `details` keys, re-geocode flights on IATA change (and clear `pinnedPlace` on non-venue switch), and re-validate/enrich on backend `type` change.
 
-### `T-23` Frontend downstream `STAY` route desync & silent `selectChoiceItem` error handling (`[TBD]`)
+### `T-23` Frontend downstream `STAY` route desync & silent `selectChoiceItem` error handling
 - **Linked Rules**: `R-03`, `R-06`, `R-08`, `R-11`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — TI-BUG-02]`
 - **Given**: Multi-day trip in `ItineraryStore` where Day 1 has a `STAY` and Day 2 inherits `departureStay`.
 - **When**: Deleting Day 1 via `deleteDay`, switching Day 1 active plan via `setActiveOption`, failing `selectChoiceItem`, or calling `TripStore.updateTripStatus`.
-- **Then**: Backend cascades downstream route recalculation, but frontend `deleteDay`/`setActiveOption`/`selectChoiceItem` do not refresh downstream `route_segments`, `selectChoiceItem` silently reverts without setting `store.error`, and `TripStore.updateTripStatus` does not sync `trip.<id>` cache.
+- **Then**: *Current As-Is*: backend cascades downstream route recalculation, but frontend `deleteDay`/`setActiveOption`/`selectChoiceItem` do not refresh downstream `route_segments`, `selectChoiceItem` silently reverts without setting `store.error`, and `TripStore.updateTripStatus` does not sync `trip.<id>` cache or rethrow. *Expected Post-Fix*: refresh downstream `route_segments` on cascading `STAY`/promoted-sibling mutations, surface errors in `store.error`, and align `updateTripStatus` cache sync & error propagation with `updateTrip`.
 
-### `T-24` `DayOptionUpdate.label` whitespace stripping & `reorder_items` duplicate IDs (`[TBD]`)
+### `T-24` `DayOptionUpdate.label` whitespace stripping & `reorder_items` duplicate IDs
 - **Linked Rules**: `R-08`, `R-12`
-- **Status**: `[TBD]`
+- **Status**: `[DEFERRED — TI-BUG-03]`
 - **Given**: A `DayOption` with items `[a, b]`.
 - **When**: Sending `PATCH /options/{id}` with `{"label": "   "}` or `POST /options/{id}/items/reorder` with `{"item_ids": ["a", "a", "b"]}`.
-- **Then**: Service `.strip()` produces an empty label `""` despite Pydantic `min_length=1`, and `set(item_ids) == set(existing)` passes duplicate IDs.
+- **Then**: *Current As-Is*: service `.strip()` produces an empty label `""` despite Pydantic `min_length=1`, and `set(item_ids) == set(existing)` passes duplicate IDs. *Expected Post-Fix*: reject blank/whitespace-only labels (`422`) and reject duplicate `item_ids` (`400`/`422`).
 
-### `T-25` `deriveStaySpans` first-stay selection and gap-day merging (`[TBD]`)
+### `T-25` `deriveStaySpans` first-stay selection and gap-day merging
 - **Linked Rules**: `R-21`
-- **Status**: `[TBD]`
+- **Status**: `[MISSING TEST]`
 - **Given**: A 3-day trip where Day 1 and Day 3 select `"Hotel A"` while Day 2 has no `STAY` item (or a 1-day trip with 1 `STAY`).
 - **When**: Computing `deriveStaySpans(trip)`.
-- **Then**: Day 3 merges into Day 1's span across the gap day, and a 1-day stay reports `checkInDate === checkOutDate` with `nights: 1`.
+- **Then**: Day 3 merges into Day 1's span across the gap day, and a 1-day stay reports `checkInDate === checkOutDate` with `nights: 1` (Known Limitation).
 
 ---
 
