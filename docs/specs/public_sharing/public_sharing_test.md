@@ -2,16 +2,16 @@
 
 - **Spec**: [public_sharing_spec.md](./public_sharing_spec.md)
 - **Domain**: `public_sharing`
-- **Status**: `Draft (Reverse-Engineered As-Is)`
+- **Status**: `Approved`
 
 ---
 
 ## Coverage Summary
 
 - **Total Scenarios**: `23` (`T-01`..`T-23`)
-- **`[COVERED]`**: `7` (full) + `3` (partial: `T-16`, `T-22`, `T-23`)
-- **`[MISSING TEST]`**: `9` (`T-08`, `T-09`, `T-12`, `T-13`, `T-18`, plus partial gaps on `T-16`, `T-22`, `T-23` — and `T-10`, `T-11`, `T-14`, `T-15` also lack tests)
-- **`[TBD]`**: `4` (`T-10`, `T-11`, `T-14`, `T-15`)
+- **`[COVERED]`**: `11` (full: `T-01`..`T-07`, `T-17`, `T-19`..`T-21`) + `1` (partial: `T-16`)
+- **`[MISSING TEST]`**: `8` (`T-08`, `T-09`, `T-10`, `T-11`, `T-12`, `T-13`, `T-18`, `T-23`, plus partial gaps on `T-16`, `T-22`)
+- **`[DEFERRED — Follow-Up Bug]`**: `3` (`T-14`, `T-15`, `T-22`)
 
 ---
 
@@ -90,17 +90,17 @@
 
 ### `T-10` Cloning a share whose day has empty `visible_options` scaffolds a default `"Plan A"` option
 - **Linked Rules**: `R-05`, `R-09`
-- **Status**: `[TBD]` `[MISSING TEST]`
+- **Status**: `[MISSING TEST]`
 - **Given**: A `TripDay` whose `active_option_id` is `null` or does not match any `DayOption.id`, shared with `include_backup_options=false`.
 - **When**: Fetching `GET /api/v1/public/trips/{share_token}` and calling `POST /api/v1/shares/{share_token}/clone`.
-- **Then**: `GET` emits `options: []` for that day, while `clone` scaffolds a blank `"Plan A"` `DayOption` and assigns `new_day.active_option_id` to it.
+- **Then**: `GET` emits `options: []` for that day, while `clone` scaffolds a blank `"Plan A"` `DayOption` and assigns `new_day.active_option_id` to it (Known Limitation).
 
 ### `T-11` Cloning excludes `RouteSegment`, `TripChecklistItem`, `TripMember`, `TripSettlement`, and `TripShare` rows while retaining cached distance
 - **Linked Rules**: `R-10`
-- **Status**: `[TBD]` `[MISSING TEST]`
+- **Status**: `[MISSING TEST]`
 - **Given**: A source trip with `RouteSegment`s, `cached_ground_distance_km > 0`, checklist items, companions, settlements, and share links.
 - **When**: Cloning via `POST /api/v1/shares/{share_token}/clone`.
-- **Then**: The cloned trip has zero checklists, companions, settlements, shares, and `route_segments`, while cloned `DayOption.cached_ground_distance_km` retains the source cached value.
+- **Then**: The cloned trip has zero checklists, companions, settlements, shares, and `route_segments`, while cloned `DayOption.cached_ground_distance_km` retains the source cached value (Known Limitation).
 
 ### `T-12` Repeating `DELETE /api/v1/trips/{trip_id}/shares/{share_id}` on an already-revoked share remains idempotent (`204`)
 - **Linked Rules**: `R-07`
@@ -118,17 +118,17 @@
 
 ### `T-14` `TripShareModalComponent` retains unrevoked expired shares in `activeShares` and accepts `createShare` rejection
 - **Linked Rules**: `R-08`, `R-13`
-- **Status**: `[TBD]` `[MISSING TEST]`
+- **Status**: `[DEFERRED — PS-BUG-02]`
 - **Given**: `ItineraryStore.shares()` contains an expired unrevoked `TripShare` (`expires_at` in the past, `revoked_at: null`), or `createShare` rejects.
 - **When**: Rendering `TripShareModalComponent` or clicking Create on API error.
-- **Then**: The expired link still renders in `activeShares`, and `createShare` failure displays `.share-error` (`share.createErr`) while resetting `creating` to `false`.
+- **Then**: *Current As-Is*: the expired link still renders in `activeShares`, and `createShare` failure displays `.share-error` (`share.createErr`) while resetting `creating` to `false`. *Expected Post-Fix*: expired shares are filtered out or explicitly badged as expired.
 
 ### `T-15` `ItinerarySharesFeature` unit coverage for `loadShares`, `createShare`, `revokeShare`, and trip-switch stale state
 - **Linked Rules**: `R-13`
-- **Status**: `[TBD]` `[MISSING TEST]`
+- **Status**: `[DEFERRED — PS-BUG-02]`
 - **Given**: `ItineraryStore` with mocked `TripilotApiService`.
 - **When**: Calling `loadShares`, `createShare`, `revokeShare` (both success and failure), or `loadTrip` for a second trip without `reset()`.
-- **Then**: `createShare` prepends and rethrows errors; `loadShares`/`revokeShare` record errors into `store.error()` without rethrowing; `loadTrip` leaves prior `shares()` intact until reloaded.
+- **Then**: *Current As-Is*: `createShare` prepends and rethrows errors; `loadShares`/`revokeShare` record errors into `store.error()` without rethrowing; `loadTrip` leaves prior `shares()` intact until reloaded. *Expected Post-Fix*: `revokeShare` surfaces errors without closing the modal silently, and `loadTrip` clears prior `shares()` on trip switch.
 
 ---
 
@@ -150,10 +150,10 @@
 
 ### `T-18` Public endpoint IP rate limiting returns `429` with `Retry-After` and omits `Cache-Control: no-store`
 - **Linked Rules**: `R-12`
-- **Status**: `[MISSING TEST]` (partially exercised on sibling `"public"` bucket and `/api/v1/airports/search` in `apps/api/tests/test_ops_security.py::test_rate_limit_and_admin_exemption_across_firebase_and_pat` and `test_api_edge_security_headers_and_cors_allowlist`; direct test on `GET /api/v1/public/trips/{share_token}` is missing)
+- **Status**: `[MISSING TEST]` (partially exercised on sibling `"public"` bucket and `/api/v1/airports/search` in `apps/api/tests/test_ops_security.py::test_rate_limit_and_admin_exemption_across_firebase_and_pat` and `test_api_edge_security_headers_and_cors_allowlist`; direct test on `GET /api/v1/public/trips/{share_token}` is missing; `Cache-Control` tracked by `PS-BUG-01`)
 - **Given**: `APP_ENV=PROD`, `rate_limit_enabled=True`, `rate_limit_public_per_min=2`.
 - **When**: A single client IP sends 3 requests to `GET /api/v1/public/trips/{share_token}` within 60 seconds.
-- **Then**: First 2 requests return `200` (with security headers and no `Cache-Control` header), and the 3rd returns `429` with `Retry-After >= 1`.
+- **Then**: First 2 requests return `200` (with security headers; *Current As-Is*: no `Cache-Control` header — *Expected Post-Fix (`PS-BUG-01`)*: explicit `Cache-Control: no-store` or `private, no-cache`), and the 3rd returns `429` with `Retry-After >= 1`.
 
 ### `T-19` `/gpt-openapi.json` excludes all public-share and trip-share endpoints and schemas
 - **Linked Rules**: `Section 1 Non-Goals`, `Section 3.2`
@@ -178,10 +178,10 @@
 
 ### `T-22` `PublicSharePageComponent` handles empty token, load failure, `401` re-auth, `403` invite redirect, and `500`/`429` clone errors
 - **Linked Rules**: `R-11`
-- **Status**: `[MISSING TEST]` (partially covered for `404` clone error in `apps/web/src/app/features/share/public-share-page.component.spec.ts::copies shared trip into authenticated account, redirects unauthenticated viewers to login, and surfaces clone errors`)
+- **Status**: `[DEFERRED — PS-BUG-03]` (partially covered for `404` clone error in `apps/web/src/app/features/share/public-share-page.component.spec.ts::copies shared trip into authenticated account, redirects unauthenticated viewers to login, and surfaces clone errors`)
 - **Given**: `PublicSharePageComponent` initialized with missing `shareToken`, rejected `getPublicTrip`, or `cloneSharedTrip` failing with `401`, `403`, or `500`/`429`.
 - **When**: Component initializes or authenticated user clicks `Copy to my trips`.
-- **Then**: Empty token sets `share.errInvalid`; failed `getPublicTrip` sets `share.errNotFound`; `401` navigates to `/login?returnUrl=/s/<token>`; `403` navigates to `/invite`; `500`/`429` sets `share.cloneErrGeneric`.
+- **Then**: Empty token sets `share.errInvalid`; *Current As-Is*: any failed `getPublicTrip` sets `share.errNotFound` (*Expected Post-Fix*: reserve `share.errNotFound` for `404` and show a retryable transient error for `429`/`5xx`/network failures); `401` navigates to `/login?returnUrl=/s/<token>`; `403` navigates to `/invite`; `500`/`429` clone errors set `share.cloneErrGeneric`.
 
 ### `T-23` `TripShareCreate` rejects `label` exceeding `80` characters and non-HTTP `attachments`/`google_maps_url` cannot leak through shared items
 - **Linked Rules**: `Section 2.2`, `Section 5`
