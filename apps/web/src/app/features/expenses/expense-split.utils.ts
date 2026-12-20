@@ -3,8 +3,7 @@ import {
   TripMember,
   TripSettlement,
 } from '../../core/models/tripilot.models';
-
-const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'TWD', 'VND', 'HUF', 'CLP', 'ISK']);
+import { ZERO_DECIMAL_CURRENCIES } from '../../core/utils/travel-format.utils';
 
 export interface RebalanceResult {
   amounts: Record<string, number>;

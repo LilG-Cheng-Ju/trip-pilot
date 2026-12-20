@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 
 import { TripilotApiService } from '../api/tripilot-api.service';
 import { OfflineCacheService } from '../cache/offline-cache.service';
+import { FX_PAIR_CACHE_TTL_MS } from '../constants/app-limits';
 import { FxRateResponse } from '../models/tripilot.models';
 import { NetworkStatusService } from '../network/network-status.service';
 import { FxRateResolverService } from './fx-rate-resolver.service';
@@ -37,6 +39,7 @@ describe('FxRateResolverService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
   });
 
@@ -179,5 +182,67 @@ describe('FxRateResolverService', () => {
     const result = await service.resolve('USD', 'PAB');
     expect(result).toEqual({ status: 'live', rate: 1, manualRequired: false });
     expect(service.getCachedRate('USD', 'PAB')).toBe(1);
+  });
+
+  it('expires and prunes cached FX pairs older than FX_PAIR_CACHE_TTL_MS or missing positive updatedAt', async () => {
+    const t0 = 1_700_000_000_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    service.cacheRate('JPY', 'TWD', 0.214);
+    network.isOnline.set(false);
+
+    nowSpy.mockReturnValue(t0 + FX_PAIR_CACHE_TTL_MS);
+    const atBoundary = await service.resolve('JPY', 'TWD');
+    expect(atBoundary).toEqual({
+      status: 'cached',
+      rate: 0.214,
+      manualRequired: false,
+      cachedAt: t0,
+    });
+
+    nowSpy.mockReturnValue(t0 + FX_PAIR_CACHE_TTL_MS + 1);
+    const expired = await service.resolve('JPY', 'TWD');
+    expect(expired).toEqual({
+      status: 'manual_required',
+      rate: null,
+      manualRequired: true,
+    });
+    expect(service.getCachedRate('JPY', 'TWD')).toBeNull();
+    expect(localStorage.getItem('tripilot.fxRate.pairs')).toBeNull();
+
+    localStorage.setItem(
+      'tripilot.fxRate.pairs',
+      JSON.stringify({
+        'EUR->TWD': { rate: 34.5 },
+        'KRW->TWD': { rate: 0.023, updatedAt: 0 },
+        'USD->TWD': { rate: 32.1, updatedAt: -10 },
+      }),
+    );
+    expect(await service.resolve('EUR', 'TWD')).toEqual({
+      status: 'manual_required',
+      rate: null,
+      manualRequired: true,
+    });
+    expect(service.getCachedRate('KRW', 'TWD')).toBeNull();
+    expect(service.getCachedRate('USD', 'TWD')).toBeNull();
+    expect(localStorage.getItem('tripilot.fxRate.pairs')).toBeNull();
+  });
+
+  it('rejects non-alphabetic 3-character currency codes in resolve, getCachedRate, and cacheRate', async () => {
+    for (const [src, dst] of [
+      ['   ', '   '],
+      ['123', '123'],
+      ['A/B', 'TWD'],
+      ['USD', 'TW1'],
+      ['US$', 'TWD'],
+    ] as const) {
+      expect(await service.resolve(src, dst)).toEqual({
+        status: 'manual_required',
+        rate: null,
+        manualRequired: true,
+      });
+      expect(service.getCachedRate(src, dst)).toBeNull();
+      service.cacheRate(src, dst, 30);
+    }
+    expect(localStorage.getItem('tripilot.fxRate.pairs')).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExpenseCategory, ExpenseItem, TripDay, TripMember } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import {
   EXPENSE_CATEGORIES,
@@ -456,7 +457,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
         this.pendingSharedMode.set(false);
       }
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to add companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to add companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -468,7 +469,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     try {
       await this.expenseStore.updateMember(this.tripId(), ev.memberId, { name: ev.name });
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to rename companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to rename companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -480,7 +481,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
     try {
       await this.expenseStore.deleteMember(this.tripId(), memberId);
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to delete companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to delete companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -493,11 +494,15 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   }
 
   protected async handleMarkSettled(transfer: SettlementTransfer): Promise<void> {
-    await this.expenseStore.addSettlement(this.tripId(), {
-      from_member_id: transfer.from.id,
-      to_member_id: transfer.to.id,
-      amount_home: transfer.amountHome,
-    });
+    try {
+      await this.expenseStore.addSettlement(this.tripId(), {
+        from_member_id: transfer.from.id,
+        to_member_id: transfer.to.id,
+        amount_home: transfer.amountHome,
+      });
+    } catch {
+      // Error is recorded on ExpenseStore and rendered in the page error banner.
+    }
   }
 
   protected async handleUndoSettlement(settlementId: string): Promise<void> {
@@ -592,7 +597,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
 
     this.submitting.set(true);
     try {
-      await this.expenseStore.addExpense(this.tripId(), {
+      const added = await this.expenseStore.addExpense(this.tripId(), {
         trip_day_id: chosenDayId,
         itinerary_item_id: linkedItemId,
         title,
@@ -604,7 +609,7 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
         notes: this.notes().trim() || null,
         ...splitPayload,
       });
-      if (!this.expenseStore.error()) {
+      if (added !== false && !this.expenseStore.error()) {
         if (upperCurrency !== home) {
           this.fxResolver.cacheRate(upperCurrency, home, rate);
         }

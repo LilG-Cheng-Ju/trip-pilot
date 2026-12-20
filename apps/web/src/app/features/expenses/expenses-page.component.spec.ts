@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MatSelect, MatSelectChange } from '@angular/material/select';
 import { By } from '@angular/platform-browser';
@@ -70,6 +70,7 @@ describe('ExpensesPageComponent', () => {
   let deleteCalls: string[];
   let memberCalls: Array<{ tripId: string; name: string }>;
   let settlementCalls: Array<{ tripId: string; payload: Record<string, unknown> }>;
+  let settlementError: unknown;
   let fxImpl: (from: string, to: string) => Promise<FxRateResponse>;
   let tripOverride: Partial<TripDetail> | null;
   let routeQueryParams: Record<string, string>;
@@ -83,6 +84,7 @@ describe('ExpensesPageComponent', () => {
     deleteCalls = [];
     memberCalls = [];
     settlementCalls = [];
+    settlementError = null;
     tripOverride = null;
     routeQueryParams = {};
     fxImpl = async (from, to) => ({
@@ -169,6 +171,7 @@ describe('ExpensesPageComponent', () => {
                 ...initialExpense,
                 id: 'exp-2',
                 trip_day_id: (payload['trip_day_id'] as string | null) ?? null,
+                itinerary_item_id: (payload['itinerary_item_id'] as string | null) ?? null,
                 title: String(payload['title']),
                 category: payload['category'] as ExpenseItem['category'],
                 amount_original: String(payload['amount_original']),
@@ -245,6 +248,9 @@ describe('ExpensesPageComponent', () => {
               payload: Record<string, unknown>,
             ): Promise<TripSettlement> => {
               settlementCalls.push({ tripId, payload });
+              if (settlementError) {
+                throw settlementError;
+              }
               const created: TripSettlement = {
                 id: 'settle-1',
                 trip_id: tripId,
@@ -631,6 +637,166 @@ describe('ExpensesPageComponent', () => {
 
     expect(settlementCalls).toHaveLength(1);
     expect(host.querySelector('.all-settled')?.textContent).toContain('Everyone is settled up');
+  });
+
+  it('resets splitType to PERSONAL after quick-add submit and surfaces settlement errors without unhandled rejection', async () => {
+    summaryState = {
+      ...summaryState,
+      members: [
+        {
+          id: 'mem-me',
+          trip_id: 'trip-1',
+          name: 'Me',
+          is_default_self: true,
+          avatar_color: '#0d9488',
+          sort_order: 0,
+          created_at: '2026-10-01T00:00:00Z',
+        },
+        {
+          id: 'mem-1',
+          trip_id: 'trip-1',
+          name: 'Alex',
+          is_default_self: false,
+          avatar_color: '#2563eb',
+          sort_order: 1,
+          created_at: '2026-10-01T00:00:00Z',
+        },
+      ],
+    };
+
+    const fixture = TestBed.createComponent(ExpensesPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const modeBtns = Array.from(
+      host.querySelectorAll('.mode-switch .mode-btn'),
+    ) as HTMLButtonElement[];
+    modeBtns[1].click();
+    fixture.detectChanges();
+
+    const payerChips = Array.from(
+      host.querySelectorAll('.payer-row .member-chip'),
+    ) as HTMLButtonElement[];
+    payerChips[1].click();
+
+    const titleInput = host.querySelector('input[name="title"]') as HTMLInputElement;
+    titleInput.value = 'Shared Taxi';
+    titleInput.dispatchEvent(new Event('input'));
+    const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    amountInput.value = '2000';
+    amountInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const submitBtn = host.querySelector('.quick-card button[type="submit"]') as HTMLButtonElement;
+    submitBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createCalls[0].payload['split_type']).toBe('EQUAL');
+    // After quick-add submit, split mode must reset back to Personal (EFX-BUG-07 / T-20).
+    expect(modeBtns[0].classList.contains('active')).toBe(true);
+    expect(modeBtns[1].classList.contains('active')).toBe(false);
+
+    // Failed settlement creation is caught cleanly and surfaced via ExpenseStore.error() banner (EFX-BUG-08).
+    settlementError = new HttpErrorResponse({
+      status: 500,
+      statusText: 'Internal Server Error',
+      url: '/api/v1/trips/trip-1/settlements',
+      error: { detail: 'Settlement service unavailable' },
+    });
+
+    const settleBtn = host.querySelector('.settle-btn') as HTMLButtonElement;
+    settleBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(settlementCalls).toHaveLength(1);
+    expect(host.querySelector('.error-banner[role="alert"]')?.textContent).toContain(
+      'Settlement service unavailable',
+    );
+  });
+
+  it('unlinks filtered itinerary_item_id in Quick Add when user picks a different day', async () => {
+    routeQueryParams = { itemId: 'item-day1' };
+    const baseTrip = makeTripDetail();
+    tripOverride = {
+      days: [
+        {
+          ...baseTrip.days[0],
+          options: [
+            {
+              id: 'opt-1',
+              trip_day_id: 'day-1',
+              label: 'Plan A',
+              sort_order: 0,
+              summary_notes: null,
+              cached_ground_distance_km: 0,
+              cached_distance_is_approx: false,
+              items: [
+                {
+                  id: 'item-day1',
+                  day_option_id: 'opt-1',
+                  type: 'SPOT',
+                  sort_order: 0,
+                  title: 'Senso-ji',
+                  start_time: null,
+                  end_time: null,
+                  timezone: null,
+                  address: null,
+                  latitude: null,
+                  longitude: null,
+                  google_maps_url: null,
+                  notes: null,
+                  details: {},
+                  choice_group_id: null,
+                  is_selected: true,
+                },
+              ],
+              route_segments: [],
+            },
+          ],
+        },
+        baseTrip.days[1],
+      ],
+    };
+
+    const fixture = TestBed.createComponent(ExpensesPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const daySelect = fixture.debugElement.query(
+      By.css('mat-select[name="tripDayId"]'),
+    ).componentInstance as MatSelect;
+    expect(daySelect.value).toBe('day-1');
+
+    daySelect.selectionChange.emit(new MatSelectChange(daySelect, 'day-2'));
+    const titleInput = host.querySelector('input[name="title"]') as HTMLInputElement;
+    titleInput.value = 'Day 2 Souvenir';
+    titleInput.dispatchEvent(new Event('input'));
+    const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    amountInput.value = '1500';
+    amountInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('.quick-card button[type="submit"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0].payload).toEqual(
+      expect.objectContaining({
+        trip_day_id: 'day-2',
+        itinerary_item_id: null,
+      }),
+    );
   });
 
   it('shows inline offline status without disabled-button tooltips and supports tablist arrow navigation', async () => {

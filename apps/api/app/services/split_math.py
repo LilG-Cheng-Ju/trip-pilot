@@ -15,7 +15,7 @@ AVATAR_PALETTE: tuple[str, ...] = (SELF_AVATAR_COLOR, *COMPANION_PALETTE)
 
 # Currencies normally spent in whole integer units when splitting equally.
 ZERO_DECIMAL_CURRENCIES: frozenset[str] = frozenset(
-    {"JPY", "KRW", "TWD", "VND", "HUF", "CLP", "ISK"}
+    {"JPY", "KRW", "TWD", "VND", "IDR", "HUF", "CLP", "ISK"}
 )
 
 CENT = Decimal("0.01")

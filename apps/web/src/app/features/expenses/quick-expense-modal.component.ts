@@ -28,6 +28,7 @@ import {
   TripMember,
 } from '../../core/models/tripilot.models';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
+import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import {
   EXPENSE_CATEGORIES,
   expenseCategoryKey,
@@ -75,6 +76,20 @@ interface QuickExpenseSnapshot {
       [dirty]="isDirty()"
       (closed)="closed.emit()"
     >
+      @if (expenseStore.error(); as err) {
+        <div class="error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button
+            type="button"
+            class="error-dismiss"
+            [attr.aria-label]="'common.close' | t"
+            (click)="expenseStore.clearError()"
+          >
+            <span class="ms-icon sm" aria-hidden="true">close</span>
+          </button>
+        </div>
+      }
+
       @if (item(); as stop) {
         <div class="linked-banner">
           <span class="ms-icon sm" aria-hidden="true">pin_drop</span>
@@ -484,7 +499,7 @@ export class QuickExpenseModalComponent {
   readonly saved = output<void>();
 
   private readonly fxResolver = inject(FxRateResolverService);
-  private readonly expenseStore = inject(ExpenseStore);
+  protected readonly expenseStore = inject(ExpenseStore);
   protected readonly i18n = inject(I18nService);
 
   protected readonly categories = EXPENSE_CATEGORIES;
@@ -591,6 +606,7 @@ export class QuickExpenseModalComponent {
       const stop = this.item();
       const id = this.tripId();
       untracked(() => {
+        this.expenseStore.clearError();
         if (id && this.expenseStore.summary()?.trip_id !== id) {
           void this.expenseStore.loadExpenses(id);
         }
@@ -671,7 +687,7 @@ export class QuickExpenseModalComponent {
         this.pendingSharedMode.set(false);
       }
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to add companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to add companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -683,7 +699,7 @@ export class QuickExpenseModalComponent {
     try {
       await this.expenseStore.updateMember(this.tripId(), ev.memberId, { name: ev.name });
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to rename companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to rename companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -695,7 +711,7 @@ export class QuickExpenseModalComponent {
     try {
       await this.expenseStore.deleteMember(this.tripId(), memberId);
     } catch (err) {
-      this.memberError.set(err instanceof Error ? err.message : 'Failed to delete companion');
+      this.memberError.set(extractApiErrorMessage(err, 'Failed to delete companion'));
     } finally {
       this.memberBusy.set(false);
     }
@@ -806,7 +822,7 @@ export class QuickExpenseModalComponent {
     );
     this.submitting.set(true);
     try {
-      await this.expenseStore.addExpense(this.tripId(), {
+      const added = await this.expenseStore.addExpense(this.tripId(), {
         trip_day_id: this.tripDayId(),
         itinerary_item_id: this.item()?.id ?? null,
         title,
@@ -818,6 +834,9 @@ export class QuickExpenseModalComponent {
         notes: this.notes().trim() || null,
         ...splitPayload,
       });
+      if (added === false || this.expenseStore.error()) {
+        return;
+      }
       if (upperCurrency !== home) {
         this.fxResolver.cacheRate(upperCurrency, home, rate);
       }

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 
 import { TripilotApiService } from '../api/tripilot-api.service';
-import { ISO_CURRENCY_CODE_LENGTH } from '../constants/app-limits';
+import { FX_PAIR_CACHE_TTL_MS } from '../constants/app-limits';
 import { NetworkStatusService } from '../network/network-status.service';
 import { roundFxRate } from '../utils/travel-format.utils';
 
@@ -21,8 +21,9 @@ interface CachedFxEntry {
 
 // Uses the tripilot.fxRate. prefix so OfflineCacheService.clearAll() wipes it on sign-out.
 const FX_CACHE_STORAGE_KEY = 'tripilot.fxRate.pairs';
+const ISO_CURRENCY_CODE_RE = /^[A-Z]{3}$/;
 
-/** Resolves cross-currency FX rates with local caching and explicit manual-entry detection. */
+/** Resolves cross-currency FX rates with TTL-bounded local caching and explicit manual-entry detection. */
 @Injectable({ providedIn: 'root' })
 export class FxRateResolverService {
   private readonly api = inject(TripilotApiService);
@@ -31,10 +32,7 @@ export class FxRateResolverService {
   async resolve(fromCurrency: string, toCurrency: string): Promise<FxRateResolution> {
     const src = fromCurrency.trim().toUpperCase();
     const dst = toCurrency.trim().toUpperCase();
-    if (
-      src.length !== ISO_CURRENCY_CODE_LENGTH ||
-      dst.length !== ISO_CURRENCY_CODE_LENGTH
-    ) {
+    if (!ISO_CURRENCY_CODE_RE.test(src) || !ISO_CURRENCY_CODE_RE.test(dst)) {
       return { status: 'manual_required', rate: null, manualRequired: true };
     }
     if (src === dst) {
@@ -77,7 +75,7 @@ export class FxRateResolverService {
   getCachedRate(fromCurrency: string, toCurrency: string): number | null {
     const src = fromCurrency.trim().toUpperCase();
     const dst = toCurrency.trim().toUpperCase();
-    if (!src || !dst) {
+    if (!ISO_CURRENCY_CODE_RE.test(src) || !ISO_CURRENCY_CODE_RE.test(dst)) {
       return null;
     }
     if (src === dst) {
@@ -90,18 +88,19 @@ export class FxRateResolverService {
     const src = fromCurrency.trim().toUpperCase();
     const dst = toCurrency.trim().toUpperCase();
     if (
-      src.length !== ISO_CURRENCY_CODE_LENGTH ||
-      dst.length !== ISO_CURRENCY_CODE_LENGTH ||
+      !ISO_CURRENCY_CODE_RE.test(src) ||
+      !ISO_CURRENCY_CODE_RE.test(dst) ||
       src === dst ||
       !Number.isFinite(rate) ||
       rate <= 0
     ) {
       return;
     }
-    const map = this.readCacheMap();
+    const now = Date.now();
+    const map = this.readValidCacheMap(now);
     map[this.pairKey(src, dst)] = {
       rate: roundFxRate(rate),
-      updatedAt: Date.now(),
+      updatedAt: now,
     };
     this.writeCacheMap(map);
   }
@@ -111,29 +110,64 @@ export class FxRateResolverService {
   }
 
   private readCachedEntry(src: string, dst: string): CachedFxEntry | null {
-    const entry = this.readCacheMap()[this.pairKey(src, dst)];
-    if (
-      !entry ||
-      typeof entry.rate !== 'number' ||
-      !Number.isFinite(entry.rate) ||
-      entry.rate <= 0
-    ) {
+    const map = this.readValidCacheMap(Date.now());
+    const entry = map[this.pairKey(src, dst)];
+    if (!entry) {
       return null;
     }
     return {
       rate: roundFxRate(entry.rate),
-      updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : 0,
+      updatedAt: entry.updatedAt,
     };
   }
 
-  private readCacheMap(): Record<string, CachedFxEntry> {
+  private isValidCachedEntry(entry: unknown, now: number): entry is CachedFxEntry {
+    if (!entry || typeof entry !== 'object') {
+      return false;
+    }
+    const { rate, updatedAt } = entry as Partial<CachedFxEntry>;
+    return (
+      typeof rate === 'number' &&
+      Number.isFinite(rate) &&
+      rate > 0 &&
+      typeof updatedAt === 'number' &&
+      Number.isFinite(updatedAt) &&
+      updatedAt > 0 &&
+      now - updatedAt <= FX_PAIR_CACHE_TTL_MS
+    );
+  }
+
+  private readValidCacheMap(now: number): Record<string, CachedFxEntry> {
     try {
       const raw = localStorage.getItem(FX_CACHE_STORAGE_KEY);
       if (!raw) {
         return {};
       }
       const parsed = JSON.parse(raw) as unknown;
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, CachedFxEntry>) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        localStorage.removeItem(FX_CACHE_STORAGE_KEY);
+        return {};
+      }
+      const clean: Record<string, CachedFxEntry> = {};
+      let pruned = false;
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (this.isValidCachedEntry(value, now)) {
+          clean[key] = {
+            rate: roundFxRate(value.rate),
+            updatedAt: value.updatedAt,
+          };
+        } else {
+          pruned = true;
+        }
+      }
+      if (pruned) {
+        if (Object.keys(clean).length === 0) {
+          localStorage.removeItem(FX_CACHE_STORAGE_KEY);
+        } else {
+          this.writeCacheMap(clean);
+        }
+      }
+      return clean;
     } catch {
       return {};
     }

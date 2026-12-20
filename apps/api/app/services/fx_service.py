@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import math
+import re
 import time
 from typing import Protocol
 
@@ -12,6 +13,7 @@ from app.core.http_client import request_with_resilience
 OPEN_ER_API_URL = "https://open.er-api.com/v6/latest/{base}"
 DEFAULT_TTL_SECONDS = FX_CACHE_TTL_SECONDS
 MAX_FX_CACHE_CURRENCIES = 64
+_ISO_CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
 logger = logging.getLogger(__name__)
 
 class FxRateUnavailableError(RuntimeError):
@@ -101,6 +103,10 @@ class OpenErApiProvider:
         """Return (rate, source, cached) for 1 from_currency -> to_currency."""
         src = from_currency.strip().upper()
         dst = to_currency.strip().upper()
+        if not _ISO_CURRENCY_RE.fullmatch(src) or not _ISO_CURRENCY_RE.fullmatch(
+            dst
+        ):
+            raise ValueError("Currency codes must be 3-letter ISO alpha codes")
         if src == dst:
             return 1.0, "identity", True
 

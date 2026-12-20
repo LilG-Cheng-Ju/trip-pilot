@@ -323,6 +323,7 @@ export const MESSAGES_EN = {
   'fx.refresh': 'Refresh live rate',
   'fx.loading': 'Fetching live rate...',
   'fx.liveHint': 'Live rate',
+  'fx.savedHint': 'Saved rate',
   'fx.fallbackHint': 'Offline rate',
   'fx.cachedHint': 'Cached rate',
   'fx.unavailableHint': 'Live FX unavailable offline — enter the exchange rate manually.',

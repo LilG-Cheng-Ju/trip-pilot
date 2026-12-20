@@ -34,6 +34,19 @@
     />
   </header>
 
+  @if (store.error(); as err) {
+    <div class="error-banner" role="alert">
+      <span>{{ err }}</span>
+      <button
+        type="button"
+        class="pill-btn"
+        (click)="store.loadStats(store.selectedYear(), store.selectedScope())"
+      >
+        {{ 'common.retry' | t }}
+      </button>
+    </div>
+  }
+
   @if (store.loading() && !store.stats()) {
     <div class="stats-skeleton" role="status" aria-busy="true">
       <span class="sr-only">{{ 'common.loading' | t }}</span>
@@ -400,17 +413,6 @@
           </div>
         }
       </section>
-    </div>
-  } @else if (store.error(); as err) {
-    <div class="error-banner" role="alert">
-      <span>{{ err }}</span>
-      <button
-        type="button"
-        class="pill-btn"
-        (click)="store.loadStats(store.selectedYear(), store.selectedScope())"
-      >
-        {{ 'common.retry' | t }}
-      </button>
     </div>
   }
 </div>

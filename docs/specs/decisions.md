@@ -22,7 +22,7 @@ Concise registry of high-stakes, non-obvious architectural trade-offs verified a
 - **Context**: Floating-point arithmetic introduces penny drift across multi-currency splits and travel totals, and companion expenses can double-count user spending on personal dashboards.
 - **Decision**:
   - Monetary columns use `Numeric(12, 2)` and rates use `Numeric(12, 6)` (`Decimal` in Python).
-  - `apps/api/app/services/split_math.py` rounds equal splits to `1` unit for zero-decimal currencies (`JPY`, `KRW`, `TWD`, `VND`, `HUF`, `CLP`, `ISK`) when the total has no fractional cents, and `0.01` otherwise; remainder units are distributed deterministically to leading participants, and `amount_home` splits use Hamilton's largest-remainder allocation so split rows always sum to `Expense.amount_home`.
+  - `apps/api/app/services/split_math.py` rounds equal splits to `1` unit for zero-decimal currencies (`JPY`, `KRW`, `TWD`, `VND`, `IDR`, `HUF`, `CLP`, `ISK`) when the total has no fractional cents, and `0.01` otherwise; remainder units are distributed deterministically to leading participants, and `amount_home` splits use Hamilton's largest-remainder allocation so split rows always sum to `Expense.amount_home`.
   - `apps/api/app/services/stats_service.py` computes `total_spend` strictly from the user's `"Me"` (`is_default_self`) share (or personal non-companion expenses), never charging another companion's share to the user's annual/lifetime totals.
 - **Consequences**: Ledger balances and expense totals reconcile to the exact cent/yen across backend, frontend, and stats aggregations.
 

@@ -2,8 +2,9 @@
 
 import asyncio
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -221,8 +222,8 @@ class ExpenseService:
                 detail="paid_by_member_id does not belong to this trip",
             )
 
-        expense.split_type = split_type.value
         if split_type == ExpenseSplitType.PERSONAL:
+            expense.split_type = split_type.value
             if expense.splits:
                 expense.splits.clear()
                 await self.db.flush()
@@ -275,6 +276,7 @@ class ExpenseService:
             expense.amount_original,
         )
 
+        expense.split_type = split_type.value
         # Flush deletions first to avoid violating uq_expense_splits_expense_member.
         if expense.splits:
             expense.splits.clear()
@@ -413,11 +415,19 @@ class ExpenseService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Settlement members must belong to this trip",
             )
+        quantized_amount = payload.amount_home.quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if quantized_amount <= Decimal("0.00"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Settlement amount_home must be at least 0.01",
+            )
         settlement = TripSettlement(
             trip_id=trip_id,
             from_member_id=payload.from_member_id,
             to_member_id=payload.to_member_id,
-            amount_home=payload.amount_home.quantize(Decimal("0.01")),
+            amount_home=quantized_amount,
             currency_home=user.home_currency,
             settled_at=payload.settled_at or datetime.now(UTC),
             notes=payload.notes,
@@ -509,7 +519,12 @@ class ExpenseService:
         )
 
     async def create_expense(
-        self, trip_id: str, user: User, payload: ExpenseCreate
+        self,
+        trip_id: str,
+        user: User,
+        payload: ExpenseCreate,
+        *,
+        live_fx_guard: Callable[[], None] | None = None,
     ) -> ExpenseResponse:
         await self._ensure_trip_owned(trip_id, user.id)
         await self._validate_expense_links(
@@ -532,6 +547,8 @@ class ExpenseService:
             elif payload.currency_original.upper() == user.home_currency.upper():
                 resolved_rate = Decimal("1.000000")
             else:
+                if live_fx_guard is not None:
+                    live_fx_guard()
                 raw_rate, _, _ = await get_fx_provider().get_rate(
                     payload.currency_original, user.home_currency
                 )
@@ -581,7 +598,12 @@ class ExpenseService:
         return ExpenseResponse.model_validate(created)
 
     async def update_expense(
-        self, expense_id: str, user: User, payload: ExpenseUpdate
+        self,
+        expense_id: str,
+        user: User,
+        payload: ExpenseUpdate,
+        *,
+        live_fx_guard: Callable[[], None] | None = None,
     ) -> ExpenseResponse:
         expense = await self.db.scalar(
             select(Expense)
@@ -623,22 +645,30 @@ class ExpenseService:
         if "category" in updates:
             updates["category"] = updates["category"].value
         if (
-            "currency_original" in updates
-            and "exchange_rate" not in updates
+            "exchange_rate" not in updates
             and "amount_home" not in updates
-            and (
-                updates["currency_original"].upper()
-                != expense.currency_original.upper()
-            )
+            and ("currency_original" in updates or "amount_original" in updates)
         ):
-            next_currency = updates["currency_original"].upper()
-            if next_currency == user.home_currency.upper():
-                updates["exchange_rate"] = Decimal("1.000000")
-            else:
-                raw_rate, _, _ = await get_fx_provider().get_rate(
-                    next_currency, user.home_currency
-                )
-                updates["exchange_rate"] = Decimal(str(raw_rate))
+            effective_currency = str(
+                updates.get("currency_original", expense.currency_original)
+            ).upper()
+            currency_changed = (
+                "currency_original" in updates
+                and effective_currency != expense.currency_original.upper()
+            )
+            home_currency_stale = (
+                str(expense.currency_home).upper() != user.home_currency.upper()
+            )
+            if currency_changed or home_currency_stale:
+                if effective_currency == user.home_currency.upper():
+                    updates["exchange_rate"] = Decimal("1.000000")
+                else:
+                    if live_fx_guard is not None:
+                        live_fx_guard()
+                    raw_rate, _, _ = await get_fx_provider().get_rate(
+                        effective_currency, user.home_currency
+                    )
+                    updates["exchange_rate"] = Decimal(str(raw_rate))
 
         amount_changed = any(
             k in updates
@@ -663,14 +693,12 @@ class ExpenseService:
                     detail="amount_home produces a non-positive exchange_rate",
                 )
             expense.exchange_rate = derived_rate
-        elif (
-            "amount_original" in updates
-            or "exchange_rate" in updates
-            or "currency_original" in updates
-        ):
+            expense.currency_home = user.home_currency
+        elif amount_changed:
             expense.amount_home = (
                 expense.amount_original * expense.exchange_rate
             ).quantize(Decimal("0.01"))
+            expense.currency_home = user.home_currency
 
         next_split_type = (
             ExpenseSplitType(split_type_provided)
@@ -691,35 +719,23 @@ class ExpenseService:
             or "paid_by_member_id" in updates
             or amount_changed
         ):
-            existing_inputs = [
-                ExpenseSplitInput(
-                    member_id=s.member_id, amount_original=s.amount_original
-                )
-                for s in expense.splits
-            ]
-            if next_split_type == ExpenseSplitType.PERSONAL or existing_inputs:
-                split_payload = (
-                    existing_inputs
-                    if next_split_type != ExpenseSplitType.PERSONAL
-                    else None
-                )
-                await self._apply_splits(
-                    expense,
-                    expense.trip_id,
-                    next_split_type,
-                    split_payload,
-                    expense.paid_by_member_id,
-                )
-            elif (
-                "paid_by_member_id" in updates
-                and expense.paid_by_member_id is not None
-            ):
-                member_ids = await self._load_trip_member_ids(expense.trip_id)
-                if expense.paid_by_member_id not in member_ids:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="paid_by_member_id does not belong to this trip",
+            existing_inputs = (
+                [
+                    ExpenseSplitInput(
+                        member_id=s.member_id, amount_original=s.amount_original
                     )
+                    for s in expense.splits
+                ]
+                if next_split_type != ExpenseSplitType.PERSONAL
+                else None
+            )
+            await self._apply_splits(
+                expense,
+                expense.trip_id,
+                next_split_type,
+                existing_inputs,
+                expense.paid_by_member_id,
+            )
 
         await self.db.commit()
         updated = await self.db.scalar(

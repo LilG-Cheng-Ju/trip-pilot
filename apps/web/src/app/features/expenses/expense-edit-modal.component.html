@@ -106,6 +106,8 @@
         <span class="fx-hint cached">{{ 'fx.cachedHint' | t }}</span>
       } @else if (fxStatus() === 'live') {
         <span class="fx-hint">{{ 'fx.liveHint' | t }}</span>
+      } @else if (fxStatus() === 'saved') {
+        <span class="fx-hint">{{ 'fx.savedHint' | t }}</span>
       }
     </div>
 

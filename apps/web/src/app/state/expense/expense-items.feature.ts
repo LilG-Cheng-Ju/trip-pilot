@@ -29,12 +29,13 @@ export function withExpenseItems() {
           await reloadTripExpenses(store, api, cache, store._runtime, tripId);
         },
 
-        async addExpense(tripId: string, payload: CreateExpensePayload): Promise<void> {
+        async addExpense(tripId: string, payload: CreateExpensePayload): Promise<boolean> {
           const seq = ++store._runtime.mutationSeq;
+          patchState(store, { error: null });
           try {
             const created = await api.createExpense(tripId, payload);
             if (seq !== store._runtime.mutationSeq) {
-              return;
+              return false;
             }
             const current = store.summary();
             if (current && current.trip_id === tripId) {
@@ -43,12 +44,14 @@ export function withExpenseItems() {
             } else {
               await reloadTripExpenses(store, api, cache, store._runtime, tripId);
             }
+            return !store.error();
           } catch (err) {
             if (seq === store._runtime.mutationSeq) {
               patchState(store, {
                 error: extractApiErrorMessage(err, 'Failed to add expense'),
               });
             }
+            return false;
           }
         },
 

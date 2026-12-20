@@ -47,27 +47,6 @@ export class OfflineCacheService {
     }
   }
 
-  getFxRate(currency: string): number | null {
-    try {
-      const raw = localStorage.getItem(`${FX_RATE_PREFIX}${currency.trim().toUpperCase()}`);
-      const parsed = raw ? Number(raw) : NaN;
-      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-
-  setFxRate(currency: string, rate: number): void {
-    if (!Number.isFinite(rate) || rate <= 0) {
-      return;
-    }
-    try {
-      localStorage.setItem(`${FX_RATE_PREFIX}${currency.trim().toUpperCase()}`, String(rate));
-    } catch {
-      // Ignore storage access errors.
-    }
-  }
-
   /** Clear all cached Tripilot SWR data and FX rates (used on sign-out). */
   clearAll(): void {
     try {

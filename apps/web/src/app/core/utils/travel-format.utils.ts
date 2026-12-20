@@ -637,50 +637,12 @@ export interface SimpleStayPin {
   lng: number;
 }
 
-const USD_REFERENCE_RATES: Record<string, number> = {
-  USD: 1,
-  TWD: 32.5,
-  JPY: 154,
-  KRW: 1390,
-  EUR: 0.94,
-  CNY: 7.24,
-  GBP: 0.79,
-  THB: 34.5,
-  SGD: 1.34,
-  HKD: 7.78,
-  CHF: 0.88,
-  AUD: 1.53,
-  CAD: 1.39,
-  VND: 25400,
-  IDR: 15800,
-  MYR: 4.45,
-  PHP: 58,
-};
-
 /** Round FX rates to 4 decimals (or 4 sig figs for micro-currencies like VND/IDR). */
 export function roundFxRate(rate: number): number {
   if (!Number.isFinite(rate) || rate <= 0) {
     return 1;
   }
   return rate >= 0.01 ? Number(rate.toFixed(4)) : Number(rate.toPrecision(4));
-}
-
-/** Estimate an approximate cross-rate when both live FX and cached rates are unavailable. */
-export function estimateOfflineFxRate(fromCurrency: string, toCurrency: string): number | null {
-  const src = fromCurrency.trim().toUpperCase();
-  const dst = toCurrency.trim().toUpperCase();
-  if (!src || !dst) {
-    return null;
-  }
-  if (src === dst) {
-    return 1;
-  }
-  const srcPerUsd = USD_REFERENCE_RATES[src];
-  const dstPerUsd = USD_REFERENCE_RATES[dst];
-  if (!srcPerUsd || !dstPerUsd) {
-    return null;
-  }
-  return roundFxRate(dstPerUsd / srcPerUsd);
 }
 
 /** Convert a geolocated STAY item into a map stay pin payload. */
@@ -1067,7 +1029,17 @@ export function buildMapRoutePath(
   return coords;
 }
 
-const ZERO_DECIMAL_CURRENCIES = new Set(['TWD', 'JPY', 'KRW', 'VND', 'IDR']);
+/** Canonical zero-decimal ISO 4217 currencies shared across split math and UI formatters. */
+export const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([
+  'JPY',
+  'KRW',
+  'TWD',
+  'VND',
+  'IDR',
+  'HUF',
+  'CLP',
+  'ISK',
+]);
 const DEFAULT_NUMBER_LOCALE = 'en';
 
 function resolveNumberLocale(locale?: string): string {

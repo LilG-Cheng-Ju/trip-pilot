@@ -1,12 +1,23 @@
 """Pydantic schemas for actual trip expenses and category breakdowns."""
 
+import re
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.constants import ISO_CURRENCY_CODE_LENGTH, MAX_NOTES_LENGTH
 from app.models.enums import ExpenseCategory, ExpenseSplitType
+
+_ISO_CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
+
+
+def normalize_currency_code(value: str) -> str:
+    """Trim, uppercase, and enforce a strict 3-letter ASCII alpha currency code."""
+    cleaned = value.strip().upper()
+    if not _ISO_CURRENCY_RE.fullmatch(cleaned):
+        raise ValueError("Currency code must be a 3-letter ISO alpha code")
+    return cleaned
 
 
 class TripMemberCreate(BaseModel):
@@ -71,6 +82,14 @@ class TripSettlementCreate(BaseModel):
     settled_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
 
+    @field_validator("amount_home")
+    @classmethod
+    def _validate_quantized_amount_home(cls, value: Decimal) -> Decimal:
+        quantized = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if quantized <= Decimal("0.00"):
+            raise ValueError("amount_home must round to at least 0.01")
+        return quantized
+
 
 class TripSettlementResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -92,7 +111,9 @@ class ExpenseCreate(BaseModel):
     category: ExpenseCategory = ExpenseCategory.OTHER
     amount_original: Decimal = Field(gt=Decimal("0"))
     currency_original: str = Field(
-        min_length=ISO_CURRENCY_CODE_LENGTH, max_length=ISO_CURRENCY_CODE_LENGTH
+        min_length=ISO_CURRENCY_CODE_LENGTH,
+        max_length=ISO_CURRENCY_CODE_LENGTH,
+        pattern=r"^[A-Za-z]{3}$",
     )
     exchange_rate: Decimal | None = Field(default=None, gt=Decimal("0"))
     amount_home: Decimal | None = Field(default=None, gt=Decimal("0"))
@@ -103,10 +124,12 @@ class ExpenseCreate(BaseModel):
     split_type: ExpenseSplitType = ExpenseSplitType.PERSONAL
     splits: list[ExpenseSplitInput] | None = None
 
-    @field_validator("currency_original")
+    @field_validator("currency_original", mode="before")
     @classmethod
-    def _upper_currency(cls, value: str) -> str:
-        return value.upper()
+    def _upper_currency(cls, value: object) -> object:
+        if isinstance(value, str):
+            return normalize_currency_code(value)
+        return value
 
 
 class ExpenseUpdate(BaseModel):
@@ -119,6 +142,7 @@ class ExpenseUpdate(BaseModel):
         default=None,
         min_length=ISO_CURRENCY_CODE_LENGTH,
         max_length=ISO_CURRENCY_CODE_LENGTH,
+        pattern=r"^[A-Za-z]{3}$",
     )
     exchange_rate: Decimal | None = Field(default=None, gt=Decimal("0"))
     amount_home: Decimal | None = Field(default=None, gt=Decimal("0"))
@@ -129,10 +153,14 @@ class ExpenseUpdate(BaseModel):
     split_type: ExpenseSplitType | None = None
     splits: list[ExpenseSplitInput] | None = None
 
-    @field_validator("currency_original")
+    @field_validator("currency_original", mode="before")
     @classmethod
-    def _upper_currency(cls, value: str | None) -> str | None:
-        return value.upper() if value is not None else None
+    def _upper_currency(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return normalize_currency_code(value)
+        return value
 
 
 class ExpenseResponse(BaseModel):

@@ -7,10 +7,13 @@ import {
   ApiTokenCreated,
   ApiTokenItem,
   DayOption,
+  ExpenseItem,
   ItineraryItem,
   TripDay,
   TripDetail,
   TripExpensesSummary,
+  TripMember,
+  TripSettlement,
   UserProfile,
 } from '../core/models/tripilot.models';
 import { AnnouncementStore } from './announcement.store';
@@ -205,6 +208,10 @@ describe('SignalStore sequence guards and API error extraction', () => {
       createExpense: vi.fn(),
       updateExpense: vi.fn(),
       deleteExpense: vi.fn(),
+      createTripMember: vi.fn(),
+      updateTripMember: vi.fn(),
+      deleteTripMember: vi.fn(),
+      createTripSettlement: vi.fn(),
       deleteTripSettlement: vi.fn(),
     };
 
@@ -605,5 +612,121 @@ describe('SignalStore sequence guards and API error extraction', () => {
     );
     await expenseStore.deleteSettlement('trip-1', 'set-1');
     expect(expenseStore.error()).toBe('Settlement already locked');
+  });
+
+  it('ExpenseStore records extracted API error details on addMember, updateMember, deleteMember, and addSettlement', async () => {
+    const expenseStore = TestBed.inject(ExpenseStore);
+    apiMock['listExpenses'].mockResolvedValueOnce(makeExpenseSummary());
+    await expenseStore.loadExpenses('trip-1');
+
+    apiMock['createTripMember'].mockRejectedValueOnce(makeHttpError('Companion name invalid', 400));
+    await expect(expenseStore.addMember('trip-1', { name: '' })).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    );
+    expect(expenseStore.error()).toBe('Companion name invalid');
+
+    apiMock['updateTripMember'].mockRejectedValueOnce(makeHttpError('Companion rename denied', 403));
+    await expect(
+      expenseStore.updateMember('trip-1', 'm-1', { name: 'Updated' }),
+    ).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(expenseStore.error()).toBe('Companion rename denied');
+
+    apiMock['deleteTripMember'].mockRejectedValueOnce(
+      makeHttpError('Cannot delete referenced companion', 409),
+    );
+    await expect(expenseStore.deleteMember('trip-1', 'm-1')).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    );
+    expect(expenseStore.error()).toBe('Cannot delete referenced companion');
+
+    apiMock['createTripSettlement'].mockRejectedValueOnce(
+      makeHttpError('Settlement amount must exceed zero', 422),
+    );
+    await expect(
+      expenseStore.addSettlement('trip-1', {
+        from_member_id: 'm-1',
+        to_member_id: 'm-2',
+        amount_home: 0,
+      }),
+    ).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(expenseStore.error()).toBe('Settlement amount must exceed zero');
+
+    // Stale rejections after reset() must not write error state.
+    const pendingAddMember = deferred<TripMember>();
+    const pendingSettlement = deferred<TripSettlement>();
+    apiMock['createTripMember'].mockReturnValueOnce(pendingAddMember.promise);
+    apiMock['createTripSettlement'].mockReturnValueOnce(pendingSettlement.promise);
+
+    const pMember = expenseStore.addMember('trip-1', { name: 'Alex' });
+    const pSettle = expenseStore.addSettlement('trip-1', {
+      from_member_id: 'm-1',
+      to_member_id: 'm-2',
+      amount_home: 100,
+    });
+    expenseStore.reset();
+
+    pendingAddMember.reject(makeHttpError('Stale member error', 500));
+    pendingSettlement.reject(makeHttpError('Stale settlement error', 500));
+    await expect(pMember).rejects.toBeInstanceOf(HttpErrorResponse);
+    await expect(pSettle).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(expenseStore.error()).toBeNull();
+  });
+
+  it('ExpenseStore discards stale loadExpenses across trip switches and mid-flight reset()', async () => {
+    const expenseStore = TestBed.inject(ExpenseStore);
+
+    const pendingTrip1 = deferred<TripExpensesSummary>();
+    const pendingTrip2 = deferred<TripExpensesSummary>();
+    apiMock['listExpenses']
+      .mockReturnValueOnce(pendingTrip1.promise)
+      .mockReturnValueOnce(pendingTrip2.promise);
+
+    const pLoad1 = expenseStore.loadExpenses('trip-1');
+    const pLoad2 = expenseStore.loadExpenses('trip-2');
+
+    pendingTrip2.resolve(makeExpenseSummary({ trip_id: 'trip-2', total_home_amount: '950.00' }));
+    await pLoad2;
+    expect(expenseStore.summary()?.trip_id).toBe('trip-2');
+
+    // Resolving older trip-1 load afterwards must not overwrite trip-2 summary.
+    pendingTrip1.resolve(makeExpenseSummary({ trip_id: 'trip-1', total_home_amount: '200.00' }));
+    await pLoad1;
+    expect(expenseStore.summary()?.trip_id).toBe('trip-2');
+    expect(expenseStore.summary()?.total_home_amount).toBe('950.00');
+
+    // Mid-flight reset() discards loadExpenses, addExpense, updateExpense, and deleteSettlement commits/rollbacks.
+    const pendingLoad = deferred<TripExpensesSummary>();
+    const pendingAdd = deferred<ExpenseItem>();
+    const pendingUpdate = deferred<ExpenseItem>();
+    const pendingDelSettlement = deferred<void>();
+    apiMock['listExpenses'].mockReturnValueOnce(pendingLoad.promise);
+    apiMock['createExpense'].mockReturnValueOnce(pendingAdd.promise);
+    apiMock['updateExpense'].mockReturnValueOnce(pendingUpdate.promise);
+    apiMock['deleteTripSettlement'].mockReturnValueOnce(pendingDelSettlement.promise);
+
+    const pLoad = expenseStore.loadExpenses('trip-2');
+    const pAdd = expenseStore.addExpense('trip-2', {
+      title: 'Stale Coffee',
+      category: 'FOOD',
+      amount_original: 500,
+      currency_original: 'JPY',
+      exchange_rate: 0.2,
+    });
+    const pUpdate = expenseStore.updateExpense('trip-2', 'exp-1', { title: 'Stale Update' });
+    const pDelSettle = expenseStore.deleteSettlement('trip-2', 'set-1');
+
+    expenseStore.reset();
+
+    pendingLoad.resolve(makeExpenseSummary({ trip_id: 'trip-2' }));
+    pendingAdd.resolve(makeExpenseSummary().items[0]);
+    pendingUpdate.resolve(makeExpenseSummary().items[0]);
+    pendingDelSettlement.reject(makeHttpError('Stale delete settlement failed', 500));
+
+    await pLoad;
+    expect(await pAdd).toBe(false);
+    await pUpdate;
+    await pDelSettle;
+    expect(expenseStore.summary()).toBeNull();
+    expect(expenseStore.error()).toBeNull();
   });
 });

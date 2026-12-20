@@ -29,22 +29,32 @@ export function withExpenseMembers() {
       ) => ({
         async addMember(tripId: string, payload: CreateTripMemberPayload): Promise<TripMember> {
           const seq = ++store._runtime.mutationSeq;
-          const created = await api.createTripMember(tripId, payload);
-          if (seq !== store._runtime.mutationSeq) {
+          patchState(store, { error: null });
+          try {
+            const created = await api.createTripMember(tripId, payload);
+            if (seq !== store._runtime.mutationSeq) {
+              return created;
+            }
+            const current = store.summary();
+            const existingMembers = current?.members ?? [];
+            if (current && current.trip_id === tripId && existingMembers.length > 0) {
+              const next = rebuildExpenseSummary(current, current.items, [
+                ...existingMembers,
+                created,
+              ]);
+              commitExpenseSummary(store, cache, tripId, next);
+            } else {
+              await reloadTripExpenses(store, api, cache, store._runtime, tripId);
+            }
             return created;
+          } catch (err) {
+            if (seq === store._runtime.mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to add companion'),
+              });
+            }
+            throw err;
           }
-          const current = store.summary();
-          const existingMembers = current?.members ?? [];
-          if (current && current.trip_id === tripId && existingMembers.length > 0) {
-            const next = rebuildExpenseSummary(current, current.items, [
-              ...existingMembers,
-              created,
-            ]);
-            commitExpenseSummary(store, cache, tripId, next);
-          } else {
-            await reloadTripExpenses(store, api, cache, store._runtime, tripId);
-          }
-          return created;
         },
 
         async updateMember(
@@ -53,38 +63,58 @@ export function withExpenseMembers() {
           payload: UpdateTripMemberPayload,
         ): Promise<TripMember> {
           const seq = ++store._runtime.mutationSeq;
-          const updated = await api.updateTripMember(memberId, payload);
-          if (seq !== store._runtime.mutationSeq) {
+          patchState(store, { error: null });
+          try {
+            const updated = await api.updateTripMember(memberId, payload);
+            if (seq !== store._runtime.mutationSeq) {
+              return updated;
+            }
+            const current = store.summary();
+            if (current && current.trip_id === tripId) {
+              const nextMembers = (current.members ?? []).map((m) =>
+                m.id === memberId ? updated : m,
+              );
+              const next = rebuildExpenseSummary(current, current.items, nextMembers);
+              commitExpenseSummary(store, cache, tripId, next);
+            }
             return updated;
+          } catch (err) {
+            if (seq === store._runtime.mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to update companion'),
+              });
+            }
+            throw err;
           }
-          const current = store.summary();
-          if (current && current.trip_id === tripId) {
-            const nextMembers = (current.members ?? []).map((m) =>
-              m.id === memberId ? updated : m,
-            );
-            const next = rebuildExpenseSummary(current, current.items, nextMembers);
-            commitExpenseSummary(store, cache, tripId, next);
-          }
-          return updated;
         },
 
         async deleteMember(tripId: string, memberId: string): Promise<void> {
           const seq = ++store._runtime.mutationSeq;
-          await api.deleteTripMember(memberId);
-          if (seq !== store._runtime.mutationSeq) {
-            return;
-          }
-          const current = store.summary();
-          if (current && current.trip_id === tripId) {
-            const nextMembers = (current.members ?? []).filter((m) => m.id !== memberId);
-            const next = rebuildExpenseSummary(current, current.items, nextMembers);
-            cache.set(`expenses.${tripId}`, next);
-            patchState(store, {
-              summary: next,
-              selectedMemberId:
-                store.selectedMemberId() === memberId ? null : store.selectedMemberId(),
-              error: null,
-            });
+          patchState(store, { error: null });
+          try {
+            await api.deleteTripMember(memberId);
+            if (seq !== store._runtime.mutationSeq) {
+              return;
+            }
+            const current = store.summary();
+            if (current && current.trip_id === tripId) {
+              const nextMembers = (current.members ?? []).filter((m) => m.id !== memberId);
+              const next = rebuildExpenseSummary(current, current.items, nextMembers);
+              cache.set(`expenses.${tripId}`, next);
+              patchState(store, {
+                summary: next,
+                selectedMemberId:
+                  store.selectedMemberId() === memberId ? null : store.selectedMemberId(),
+                error: null,
+              });
+            }
+          } catch (err) {
+            if (seq === store._runtime.mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to delete companion'),
+              });
+            }
+            throw err;
           }
         },
 
@@ -93,22 +123,32 @@ export function withExpenseMembers() {
           payload: CreateTripSettlementPayload,
         ): Promise<TripSettlement> {
           const seq = ++store._runtime.mutationSeq;
-          const created = await api.createTripSettlement(tripId, payload);
-          if (seq !== store._runtime.mutationSeq) {
+          patchState(store, { error: null });
+          try {
+            const created = await api.createTripSettlement(tripId, payload);
+            if (seq !== store._runtime.mutationSeq) {
+              return created;
+            }
+            const current = store.summary();
+            if (current && current.trip_id === tripId) {
+              const nextSettlements = [created, ...(current.settlements ?? [])];
+              const next = rebuildExpenseSummary(
+                current,
+                current.items,
+                current.members ?? [],
+                nextSettlements,
+              );
+              commitExpenseSummary(store, cache, tripId, next);
+            }
             return created;
+          } catch (err) {
+            if (seq === store._runtime.mutationSeq) {
+              patchState(store, {
+                error: extractApiErrorMessage(err, 'Failed to record settlement'),
+              });
+            }
+            throw err;
           }
-          const current = store.summary();
-          if (current && current.trip_id === tripId) {
-            const nextSettlements = [created, ...(current.settlements ?? [])];
-            const next = rebuildExpenseSummary(
-              current,
-              current.items,
-              current.members ?? [],
-              nextSettlements,
-            );
-            commitExpenseSummary(store, cache, tripId, next);
-          }
-          return created;
         },
 
         async deleteSettlement(tripId: string, settlementId: string): Promise<void> {

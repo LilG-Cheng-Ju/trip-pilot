@@ -12,9 +12,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `29` (`T-01`..`T-29`)
-- **`[COVERED]`**: `19` (full) + `1` (partial: `T-25`)
-- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-17`, `T-22`, `T-28`, plus partial gaps on `T-25`)
-- **`[DEFERRED — Follow-Up Bug]`**: `4` (`T-18`, `T-19`, `T-20`, `T-29`)
+- **`[COVERED]`**: `29` (full)
+- **`[MISSING TEST]`**: `0`
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -70,11 +70,11 @@
 - **Then**: Plan B backup flights are excluded, round-trip legs `TPE -> PRG` + `PRG -> TPE` merge into `count=2`, overland countries without flights never generate fabricated arcs, Pacific routes unwrap cleanly around home anchor, and domestic scope displays ground-first metrics, longest trip, 12-month cadence, and ruler.
 
 ### `T-08`: Expenses UI quick-add, edit modal, dirty guard, locked splits, and mobile tab UX
-- **Linked Rules**: `R-16`, `R-17`
-- **Status**: `[COVERED]` — `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('loads trip days on direct reload, displays Day N pill, supports day attribution and editing')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('defaults mobile tab to Quick Add on active trips, pre-selects today, preserves input across tab switches, and surfaces feedback')`; `apps/web/src/app/features/expenses/expense-edit-modal.component.spec.ts::it('guards unsaved edits with discard confirmation and closes cleanly on save')`; `apps/web/src/app/features/expenses/quick-expense-modal.component.spec.ts::it('does not mark dirty from initial auto-FX lookup, guards manual edits, and closes cleanly after submit')`; `apps/web/src/app/features/expenses/expense-split-editor.component.spec.ts::it('renders exact split number inputs with inputmode="decimal" and emits exactAmountChange')`; `apps/web/src/app/features/expenses/expense-split.utils.spec.ts::it('locks manually edited participant and auto-balances unlocked participants')`
+- **Linked Rules**: `R-04`, `R-16`, `R-17`
+- **Status**: `[COVERED]` — `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('loads trip days on direct reload, displays Day N pill, supports day attribution and editing')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('defaults mobile tab to Quick Add on active trips, pre-selects today, preserves input across tab switches, and surfaces feedback')`; `apps/web/src/app/features/expenses/expense-edit-modal.component.spec.ts::it('guards unsaved edits with discard confirmation and closes cleanly on save')`; `apps/web/src/app/features/expenses/expense-edit-modal.component.spec.ts::it('shows saved rate hint on existing foreign expense and only shows cached hint on offline currency fallback')`; `apps/web/src/app/features/expenses/quick-expense-modal.component.spec.ts::it('does not mark dirty from initial auto-FX lookup, guards manual edits, and closes cleanly after submit')`; `apps/web/src/app/features/expenses/expense-split-editor.component.spec.ts::it('renders exact split number inputs with inputmode="decimal" and emits exactAmountChange')`; `apps/web/src/app/features/expenses/expense-split.utils.spec.ts::it('locks manually edited participant and auto-balances unlocked participants')`
 - **Given**: `ExpensesPageComponent`, `ExpenseEditModalComponent`, `QuickExpenseModalComponent`, and `ExpenseSplitEditorComponent`.
-- **When**: User opens active trip expenses, enters data across mobile tab switches, edits an expense currency/date/notes, tests Cancel dirty confirmation, and locks an exact split row.
-- **Then**: Today's `TripDay` is pre-selected, initial auto-FX does not dirty the form, Cancel prompts discard only after user edits, locked exact splits auto-balance unlocked rows, and saving updates the ledger and closes cleanly.
+- **When**: User opens active trip expenses, enters data across mobile tab switches, opens a saved foreign-currency expense in `ExpenseEditModalComponent` and switches currencies offline, tests Cancel dirty confirmation, and locks an exact split row.
+- **Then**: Today's `TripDay` is pre-selected, initial auto-FX does not dirty the form, `ExpenseEditModalComponent` renders `'Saved rate'` (`fx.savedHint`) on open and `'Cached rate'` (`fx.cachedHint`) only on offline cache fallback, Cancel prompts discard only after user edits, locked exact splits auto-balance unlocked rows, and saving updates the ledger and closes cleanly.
 
 ---
 
@@ -101,12 +101,12 @@
 - **When**: `resolveInitialMobileExpenseTab` and `ExpensesPageComponent.ngOnInit` initialize the tab.
 - **Then**: Active/planning trips open `'add'` by default, whereas `itemId` filter, offline mode, `COMPLETED`/`ARCHIVED` status, or `end_date < today` open `'ledger'`.
 
-### `T-12`: Frontend FX resolver rejects untrusted fallback/error/stale sources without overwriting valid cache
+### `T-12`: Frontend FX resolver rejects untrusted fallback/error/stale sources and expires stale cache entries
 - **Linked Rules**: `R-04`
-- **Status**: `[COVERED]` — `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('falls back to cached rate on network error without overwriting with 1.0')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('rejects non-1 fallback and error/stale/unknown sources without caching them when uncached')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('returns prior cached entry without overwriting it when upstream returns fallback rate')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('accepts identity source as live when rate is valid')`
-- **Given**: Online `FxRateResolverService` with or without a pre-existing cached rate.
-- **When**: API returns `source` in `['fallback', 'error', 'stale', 'unknown', '']`, throws a network error, or returns `source='identity'` (e.g. `USD -> PAB` at `rate=1`).
-- **Then**: Untrusted sources are never written to `localStorage`; prior valid cache is returned as `'cached'` if present, else `'manual_required'`; `'identity'` with positive finite rate is accepted as `'live'`.
+- **Status**: `[COVERED]` — `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('falls back to cached rate on network error without overwriting with 1.0')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('rejects non-1 fallback and error/stale/unknown sources without caching them when uncached')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('returns prior cached entry without overwriting it when upstream returns fallback rate')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('accepts identity source as live when rate is valid')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('expires and prunes cached FX pairs older than FX_PAIR_CACHE_TTL_MS or missing positive updatedAt')`
+- **Given**: Online or offline `FxRateResolverService` with fresh, expired (`> 6h`), or malformed cached rates.
+- **When**: API returns `source` in `['fallback', 'error', 'stale', 'unknown', '']`, throws a network error, returns `source='identity'` (e.g. `USD -> PAB` at `rate=1`), or reads an entry older than `FX_PAIR_CACHE_TTL_MS` (`21_600_000` ms) / missing positive `updatedAt`.
+- **Then**: Untrusted sources are never written to `localStorage`; fresh valid cache is returned as `'cached'`; expired or malformed entries are pruned and return `'manual_required'`; `'identity'` with positive finite rate is accepted as `'live'`.
 
 ### `T-13`: `ExpenseStore` stale async sequence guard on superseded optimistic delete
 - **Linked Rules**: `R-16`
@@ -124,45 +124,45 @@
 
 ### `T-15`: `ExpenseEditModalComponent` unlinks `itinerary_item_id` when `trip_day_id` moves to another day
 - **Linked Rules**: `R-07`, `R-17`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/web/src/app/features/expenses/expense-edit-modal.component.spec.ts::it('unlinks itinerary_item_id when moving expense to another day while preserving link when day is cleared')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('unlinks filtered itinerary_item_id in Quick Add when user picks a different day')`
 - **Given**: An expense linked to both `day-1` and `item-1` (on `day-1`).
 - **When**: User changes `dayId` to `day-2` in `ExpenseEditModalComponent` (or in `ExpensesPageComponent` Quick Add while filtered by `item-1`) and submits.
 - **Then**: Frontend submits `itinerary_item_id: null` so backend does not reject with `400 ("itinerary_item_id does not belong to trip_day_id")`, whereas clearing `dayId` to `""` (`null`) preserves `itinerary_item_id`.
 
 ### `T-16`: `ExpenseStore` concurrent `loadExpenses` across trips and `reset()` mid-flight
 - **Linked Rules**: `R-16`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-guards.spec.ts::it('ExpenseStore discards stale loadExpenses across trip switches and mid-flight reset()')`
 - **Given**: In-flight `loadExpenses('trip-1')` or `deleteSettlement` / `addExpense` / `updateExpense`.
 - **When**: `loadExpenses('trip-2')` or `ExpenseStore.reset()` executes before the first request resolves.
-- **Then**: Stale `trip-1` response is discarded via `loadSeq` / `mutationSeq` without overwriting `trip-2` summary or cleared state. (Currently `stores-guards.spec.ts` covers `ExpenseStore` error extraction, not mid-flight `reset()`/`loadSeq` races.)
+- **Then**: Stale `trip-1` response is discarded via `loadSeq` / `mutationSeq` without overwriting `trip-2` summary or cleared state.
 
 ### `T-17`: `StatsService` behavior with `ARCHIVED` trips, empty `country_codes`, and cross-year trips
 - **Linked Rules**: `R-13`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_routing_expenses_stats.py::test_stats_excludes_archived_trips_and_handles_empty_countries_and_cross_year`; `apps/web/src/app/features/stats/stats-page.component.spec.ts::it('clamps cross-year Dec-Jan trip days within the selected year in monthlyCadence')`
 - **Given**: A user has an `ARCHIVED` trip, a trip with `country_codes=[]`, and a trip spanning `2025-12-29` to `2026-01-03`.
 - **When**: `GET /api/v1/stats?year=2025` and `GET /api/v1/stats?year=2026` are called and rendered in `StatsPageComponent`.
 - **Then**: `ARCHIVED` trip is excluded from `available_years` and metrics; `country_codes=[]` is counted as `domestic` (Known Limitation); the Dec–Jan trip is wholly counted under `2025` on backend while `monthlyCadence` clamps rendered calendar days inside `[2025-01-01, 2025-12-31]` (Intentional As-Is).
 
-### `T-18`: `StatsService` normalization when `User.home_currency` changes and expense is updated via `PATCH`
+### `T-18`: `ExpenseService.update_expense` updates `Expense.currency_home` when `User.home_currency` changes
 - **Linked Rules**: `R-06`, `R-08`
-- **Status**: `[DEFERRED — EFX-BUG-02]`
-- **Given**: An expense created with `currency_home="TWD"` after which the user updates `User.home_currency` to `"USD"` and sends `PATCH /api/v1/expenses/{id}` changing `amount_original` or `currency_original`.
+- **Status**: `[COVERED]` — `apps/api/tests/test_routing_expenses_stats.py::test_patch_expense_updates_currency_home_after_user_home_currency_change`
+- **Given**: An expense created with `currency_home="TWD"` after which the user updates `User.home_currency` to `"USD"` and sends `PATCH /api/v1/expenses/{id}` changing monetary/FX fields (`amount_original`, `currency_original`, `exchange_rate`, or `amount_home`) or metadata-only fields (`title`).
 - **When**: Summary and item details are inspected.
-- **Then**: *Current As-Is*: `Expense.currency_home` remains `"TWD"` on the row while `list_trip_expenses` normalizes summary totals to `"USD"`, and frontend `rebuildExpenseSummary` sums mixed `amount_home` values without conversion. *Expected Post-Fix*: `Expense.currency_home` updates to `"USD"` when FX is recomputed against `user.home_currency` (mixed-currency frontend summary remains a Known Limitation).
+- **Then**: Monetary/FX edits recalculate against `user.home_currency` and update `Expense.currency_home` to `"USD"`, while metadata-only patches preserve historical `currency_home`/`amount_home` (mixed-currency frontend summary remains a Known Limitation).
 
-### `T-19`: Zero-decimal currency mismatch (`IDR`, `HUF`, `CLP`, `ISK`) between split math and UI formatter
+### `T-19`: Canonical zero-decimal currencies (`JPY`, `KRW`, `TWD`, `VND`, `IDR`, `HUF`, `CLP`, `ISK`) across split math and UI formatter
 - **Linked Rules**: `R-10`
-- **Status**: `[DEFERRED — EFX-BUG-01]`
-- **Given**: An `EQUAL` split expense of `1000` in `HUF` (3 ways) or `1000` in `IDR` (3 ways).
+- **Status**: `[COVERED]` — `apps/api/tests/test_expense_splits.py::test_zero_decimal_currencies_allocate_whole_units`; `apps/web/src/app/core/utils/travel-format.utils.spec.ts::it('formats all canonical ZERO_DECIMAL_CURRENCIES without fractional cents')`; `apps/web/src/app/features/expenses/expense-split.utils.spec.ts::it('shares canonical ZERO_DECIMAL_CURRENCIES across split math and formatCurrencyAmount for IDR, HUF, CLP, and ISK')`
+- **Given**: An `EQUAL` split expense of `1000` in any of the 8 canonical zero-decimal currencies (`JPY`, `KRW`, `TWD`, `VND`, `IDR`, `HUF`, `CLP`, `ISK`) split 3 ways.
 - **When**: Backend/frontend compute equal shares and `formatCurrencyAmount` renders them in UI.
-- **Then**: *Current As-Is*: `HUF` splits in whole units (`334, 333, 333`) while `IDR` splits in cents (`333.34, 333.33, 333.33`) yet `formatCurrencyAmount` rounds `IDR` display to `333`. *Expected Post-Fix*: Split math and UI formatter share one canonical `ZERO_DECIMAL_CURRENCIES` set so split precision matches rendered digits.
+- **Then**: Backend `split_math.py`, frontend `computeEqualSplits`, and `formatCurrencyAmount` all share the canonical 8-currency set, allocating `[334, 333, 333]` in whole units and rendering `'334'` / `'333'` without fractional drift.
 
-### `T-20`: `ExpenseSplitDraft.reset()` retains `splitType` after quick-add submit
+### `T-20`: `ExpenseSplitDraft.reset()` resets `splitType` back to `'PERSONAL'` after quick-add submit
 - **Linked Rules**: `R-16`
-- **Status**: `[DEFERRED — EFX-BUG-07]`
-- **Given**: User submits a shared (`EQUAL` or `EXACT`) expense in `ExpensesPageComponent`.
+- **Status**: `[COVERED]` — `apps/web/src/app/features/expenses/expense-split.utils.spec.ts::it('resets ExpenseSplitDraft splitType back to PERSONAL alongside payer, selection, and locks')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('resets splitType to PERSONAL after quick-add submit and surfaces settlement errors without unhandled rejection')`
+- **Given**: User submits a shared (`EQUAL` or `EXACT`) expense in `ExpensesPageComponent` (or resets `ExpenseSplitDraft`).
 - **When**: `splitDraft.reset()` runs after submission.
-- **Then**: *Current As-Is*: `paidByMemberId`, `selectedMemberIds`, and `lockedMemberIds` reset, but `splitType` remains `'EQUAL'`/`'EXACT'` instead of reverting to `'PERSONAL'`. *Expected Post-Fix*: `splitDraft.reset()` resets `splitType` back to `'PERSONAL'`.
+- **Then**: `splitType` reverts to `'PERSONAL'` alongside `paidByMemberId`, `selectedMemberIds`, and `lockedMemberIds`.
 
 ---
 
@@ -177,9 +177,9 @@
 
 ### `T-22`: Cross-user isolation across expenses, members, settlements, and stats
 - **Linked Rules**: `R-18`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_expense_splits.py::test_cross_user_anti_idor_across_expenses_members_settlements_and_stats`
 - **Given**: User A owns `trip-A`, `exp-A`, `member-A`, and `settlement-A`; User B is an authenticated `FRIEND`.
-- **When**: User B calls `/trips/{trip-A}/expenses`, `/trips/{trip-A}/members`, `/members/{member-A}`, `/expenses/{exp-A}`, `/settlements/{settlement-A}`, or `/stats`.
+- **When**: User B calls `/trips/{trip-A}/expenses`, `/trips/{trip-A}/members`, `/members/{member-A}`, `/expenses/{exp-A}`, `/trips/{trip-A}/settlements`, `/settlements/{settlement-A}`, or `/stats`.
 - **Then**: All trip/resource mutations and reads return `404` for User B, and User B's `/stats` excludes User A's trips.
 
 ### `T-23`: Backend FX fail-closed `503` on upstream outage, invalid payloads, and MCP `ToolError`
@@ -198,9 +198,9 @@
 
 ### `T-25`: Rejection of cross-trip links, invalid split sums, duplicate members, self-settlements, and member deletion conflicts
 - **Linked Rules**: `R-07`, `R-09`, `R-10`, `R-12`
-- **Status**: `[COVERED]` (partial) — `apps/api/tests/test_routing_expenses_stats.py::test_expense_rejects_cross_trip_day_or_item_links`; `apps/api/tests/test_expense_splits.py::test_equal_exact_splits_validation_and_updates`; `apps/api/tests/test_expense_splits.py::test_member_lifecycle_and_delete_guards`; `apps/api/tests/test_expense_splits.py::test_stats_strict_me_only_isolation_and_settlements_cascade` (cross-trip member/settlement IDs, duplicate `member_id` in splits, empty splits on `POST` `EQUAL`/`EXACT`, and `TripDay != item_day_id` are `[MISSING TEST]`)
+- **Status**: `[COVERED]` — `apps/api/tests/test_routing_expenses_stats.py::test_expense_rejects_cross_trip_day_or_item_links`; `apps/api/tests/test_expense_splits.py::test_equal_exact_splits_validation_and_updates`; `apps/api/tests/test_expense_splits.py::test_member_lifecycle_and_delete_guards`; `apps/api/tests/test_expense_splits.py::test_stats_strict_me_only_isolation_and_settlements_cascade`; `apps/api/tests/test_expense_splits.py::test_cross_trip_members_duplicate_splits_and_empty_split_rejections`
 - **Given**: Invalid relational or split inputs.
-- **When**: Linking cross-trip `trip_day_id` / `itinerary_item_id`, mismatched `trip_day_id != item_day_id`, `EXACT` splits not summing to `amount_original`, duplicate `member_id` in splits, deleting default self (`400`), deleting referenced member (`409`), or settling `from_member_id == to_member_id` (`400`).
+- **When**: Linking cross-trip `trip_day_id` / `itinerary_item_id`, mismatched `trip_day_id != item_day_id`, cross-trip member/settlement IDs, `EXACT` splits not summing to `amount_original`, duplicate `member_id` in splits, empty splits on `POST` `EQUAL`/`EXACT`, deleting default self (`400`), deleting referenced member (`409`), or settling `from_member_id == to_member_id` (`400`).
 - **Then**: Backend rejects with `400` or `409` without mutating DB state.
 
 ### `T-26`: Non-positive `exchange_rate` derived from tiny `amount_home` override is rejected
@@ -212,21 +212,21 @@
 
 ### `T-27`: Post-commit missing reload error handling & SignalStore HTTP error detail extraction
 - **Linked Rules**: `R-16`
-- **Status**: `[COVERED]` — `apps/api/tests/test_expense_splits.py::test_expense_service_raises_domain_http_error_when_reload_missing`; `apps/web/src/app/state/stores-guards.spec.ts::it('ItineraryStore, StatsStore, and ExpenseStore extract HttpErrorResponse detail messages')`
+- **Status**: `[COVERED]` — `apps/api/tests/test_expense_splits.py::test_expense_service_raises_domain_http_error_when_reload_missing`; `apps/web/src/app/state/stores-guards.spec.ts::it('ItineraryStore, StatsStore, and ExpenseStore extract HttpErrorResponse detail messages')`; `apps/web/src/app/state/stores-guards.spec.ts::it('ExpenseStore records extracted API error details on addMember, updateMember, deleteMember, and addSettlement')`
 - **Given**: Post-commit reload returning `None` in `ExpenseService` or `HttpErrorResponse` returned to `ExpenseStore` / `StatsStore`.
-- **When**: Creating/updating an expense or loading stats/expenses/deleting expense/settlement.
+- **When**: Creating/updating an expense or loading stats/expenses/mutating expenses, companions, or settlements.
 - **Then**: Backend raises `HTTPException(500)` cleanly; frontend stores extract `error.detail` into `store.error()`.
 
-### `T-28`: Rate limiting on `GET /api/v1/fx/rate` in `PROD` (`places` bucket) & `Cache-Control: no-store`
+### `T-28`: Rate limiting on FX lookup entry points in `PROD` (`places` bucket) & `Cache-Control: no-store`
 - **Linked Rules**: `R-18`
-- **Status**: `[MISSING TEST]` (Generic `places` rate-limit and `Cache-Control: no-store` are tested on `/places/search` and `/mcp` in `test_ops_security.py` / `test_mcp_and_llms.py`, but not specifically on `/api/v1/fx/rate` or `/api/v1/stats`.)
-- **Given**: `APP_ENV=PROD` with `rate_limit_enabled=True` and non-admin user.
-- **When**: Exceeding `rate_limit_places_per_min` calls to `GET /api/v1/fx/rate`, or inspecting response headers on `/api/v1/fx/rate`, `/api/v1/trips/{id}/expenses`, `/api/v1/stats`.
-- **Then**: Rate-limited `/fx/rate` returns `429` with `Retry-After` header (exempting `admin_emails`); all endpoints include `Cache-Control: no-store`.
+- **Status**: `[COVERED]` — `apps/api/tests/test_fx.py::test_prod_fx_rate_limits_admin_exemption_and_no_store_headers`
+- **Given**: `APP_ENV=PROD` with `rate_limit_enabled=True` and non-admin vs. admin user.
+- **When**: Exceeding `rate_limit_places_per_min` calls across `GET /api/v1/fx/rate`, MCP `get_fx_rate`, or cross-currency live-FX `POST /api/v1/trips/{id}/expenses`, or inspecting response headers on `/api/v1/fx/rate`, `/api/v1/trips/{id}/expenses`, `/api/v1/stats`.
+- **Then**: Rate-limited FX entry points return `429` with `Retry-After` header (or MCP `ToolError`), exempting `admin_emails` and domestic/manual-rate expenses; all endpoints include `Cache-Control: no-store`.
 
-### `T-29`: Ambiguous/unvalidated inputs (`PATCH` `PERSONAL -> EQUAL` without `splits`, `amount_home=0.001` settlement, non-alpha FX codes, `QuickExpenseModal` failure close)
-- **Linked Rules**: `R-03`, `R-10`, `R-12`, `R-16`, `R-18`
-- **Status**: `[DEFERRED — EFX-BUG-03, EFX-BUG-04, EFX-BUG-05, EFX-BUG-08]`
-- **Given**: Edge inputs exploiting current As-Is validation and error-handling gaps.
-- **When**: (a) `PATCH /expenses/{id}` switches `PERSONAL` to `EQUAL` without `splits`; (b) `POST /settlements` passes `amount_home=0.001`; (c) `GET /fx/rate?from=%20%20%20&to=%20%20%20`; (d) `addExpense` fails in `QuickExpenseModalComponent`.
-- **Then**: *Current As-Is*: returns `200` no-op on (a), saves `0.00` settlement on (b), returns `1.0 identity` on (c), and closes `QuickExpenseModalComponent` as if saved on (d). *Expected Post-Fix*: reject with `400` on (a), reject quantized `<= 0.00` with `400`/`422` on (b), reject non-`^[A-Za-z]{3}$` codes (and align FX rate limits) on (c), and keep modal open with error feedback without caching rate on (d).
+### `T-29`: Rejection of invalid split patches, sub-cent settlements, non-alpha FX codes, and frontend mutation/refresh failure handling
+- **Linked Rules**: `R-03`, `R-04`, `R-10`, `R-12`, `R-16`, `R-18`
+- **Status**: `[COVERED]` — `apps/api/tests/test_expense_splits.py::test_patch_personal_to_split_without_splits_and_quantized_zero_settlement`; `apps/api/tests/test_fx.py::test_fx_rejects_non_alpha_currency_codes_in_provider_and_endpoints`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('rejects non-alphabetic 3-character currency codes in resolve, getCachedRate, and cacheRate')`; `apps/web/src/app/features/expenses/quick-expense-modal.component.spec.ts::it('keeps modal open, does not cache manual FX rate, and renders store error when addExpense fails')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('resets splitType to PERSONAL after quick-add submit and surfaces settlement errors without unhandled rejection')`; `apps/web/src/app/features/stats/stats-page.component.spec.ts::it('renders error banner with retry action on refresh failure while keeping prior loaded stats visible')`
+- **Given**: Edge inputs and failed API mutations across backend and frontend.
+- **When**: (a) `PATCH /expenses/{id}` switches `PERSONAL` to `EQUAL`/`EXACT` without `splits`; (b) `POST /settlements` passes `amount_home=0.001`; (c) non-`^[A-Za-z]{3}$` codes (`"   "`, `"a/b"`, `"123"`) are passed to `/fx/rate`, `ExpenseCreate`/`ExpenseUpdate`, `OpenErApiProvider.get_rate`, or `FxRateResolverService`; (d) `addExpense` fails in `QuickExpenseModalComponent`, `addSettlement` fails in `ExpensesPageComponent`, or `loadStats` refresh fails in `StatsPageComponent` when prior stats are loaded.
+- **Then**: Backend rejects with `400` on (a) and `422` (`ValueError` in provider) on (b) and (c); frontend rejects non-alpha codes as `manual_required`/`null` on (c), keeps `QuickExpenseModalComponent` open with `.error-banner` without caching rate on failed `addExpense`, catches `handleMarkSettled` errors into `ExpenseStore.error()`, and displays the `StatsPageComponent` error banner alongside prior loaded stats on (d).

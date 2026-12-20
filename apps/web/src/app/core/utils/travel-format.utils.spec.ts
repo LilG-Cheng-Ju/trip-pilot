@@ -14,7 +14,6 @@ import {
   buildNaverMapNavigation,
   buildPinOrderMap,
   decodePolyline,
-  estimateOfflineFxRate,
   extractItemAttachments,
   formatCurrencyAmount,
   formatDateWithWeekday,
@@ -27,6 +26,7 @@ import {
   OpenNaverMapOptions,
   removeItemWithChoicePromotion,
   roundFxRate,
+  ZERO_DECIMAL_CURRENCIES,
 } from './travel-format.utils';
 
 function makeItem(overrides: Partial<ItineraryItem>): ItineraryItem {
@@ -263,13 +263,21 @@ describe('travel-format.utils', () => {
     expect(roundFxRate(Number.NaN)).toBe(1);
   });
 
-  it('estimates approximate offline cross-rates and returns null for unknown codes', () => {
-    expect(estimateOfflineFxRate('JPY', 'JPY')).toBe(1);
-    const jpyToTwd = estimateOfflineFxRate('JPY', 'TWD');
-    expect(jpyToTwd).not.toBeNull();
-    expect(jpyToTwd!).toBeGreaterThan(0.15);
-    expect(jpyToTwd!).toBeLessThan(0.3);
-    expect(estimateOfflineFxRate('XXX', 'TWD')).toBeNull();
+  it('formats all canonical ZERO_DECIMAL_CURRENCIES without fractional cents', () => {
+    expect(Array.from(ZERO_DECIMAL_CURRENCIES).sort()).toEqual([
+      'CLP',
+      'HUF',
+      'IDR',
+      'ISK',
+      'JPY',
+      'KRW',
+      'TWD',
+      'VND',
+    ]);
+    for (const code of ZERO_DECIMAL_CURRENCIES) {
+      expect(formatCurrencyAmount('333.33', code)).toBe('333');
+    }
+    expect(formatCurrencyAmount('333.33', 'USD')).toBe('333.33');
   });
 
   it('builds ordered map pins and pinOrder map skipping STAY items', () => {

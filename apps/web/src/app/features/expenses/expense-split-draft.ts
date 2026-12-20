@@ -96,6 +96,7 @@ export class ExpenseSplitDraft {
 
   /** Reset split mode back to personal defaults after quick-add submission. */
   reset(members: readonly TripMember[], totalOriginal = 0, currency = 'TWD'): void {
+    this.splitType.set('PERSONAL');
     this.knownMemberIds = new Set(members.map((m) => m.id));
     const selfId =
       members.find((m) => m.is_default_self)?.id ?? members[0]?.id ?? null;

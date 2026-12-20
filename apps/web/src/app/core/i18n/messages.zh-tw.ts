@@ -324,6 +324,7 @@ export const MESSAGES_ZH_TW: Record<TranslationKey, string> = {
   'fx.refresh': '更新即時匯率',
   'fx.loading': '查詢匯率中...',
   'fx.liveHint': '即時匯率',
+  'fx.savedHint': '已儲存匯率',
   'fx.fallbackHint': '離線參考匯率',
   'fx.cachedHint': '使用快取匯率',
   'fx.unavailableHint': '離線無法取得即時匯率，請手動輸入匯率。',

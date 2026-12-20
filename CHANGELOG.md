@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.7-beta (2026-12-20) — 分帳幣別精準度與匯率快取穩定性優化
+*Split Currency Precision & FX Reliability*
+
+- 統一無小數幣別的分帳與金額顯示規則，均分帳目不再出現分差
+- 新增本機匯率快取時效並區分已儲存匯率標示，變更本國幣別後自動同步
+- 改善快速記帳、旅伴結清與統計頁的錯誤提示，儲存失敗時保留表單內容
+
 ## v0.13.6-beta (2026-12-20) — 帳號金鑰防護與分享連結穩定性強化
 *Account Token Security & Share Reliability*
 

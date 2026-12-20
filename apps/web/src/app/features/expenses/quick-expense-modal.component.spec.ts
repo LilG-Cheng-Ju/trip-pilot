@@ -1,6 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
+import { FxRateResolverService } from '../../core/fx/fx-rate-resolver.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ExpenseItem, FxRateResponse } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
@@ -9,6 +11,7 @@ import { QuickExpenseModalComponent } from './quick-expense-modal.component';
 
 describe('QuickExpenseModalComponent', () => {
   let getExchangeRateImpl: (from: string, to: string) => Promise<FxRateResponse>;
+  let createExpenseImpl: (tripId: string, payload: unknown) => Promise<ExpenseItem>;
   let createExpensePayloads: Array<{ tripId: string; payload: unknown }>;
 
   beforeEach(async () => {
@@ -21,6 +24,25 @@ describe('QuickExpenseModalComponent', () => {
       source: 'open_er_api',
       cached: false,
     });
+    createExpenseImpl = async (tripId: string, payload: unknown): Promise<ExpenseItem> => {
+      createExpensePayloads.push({ tripId, payload });
+      return {
+        id: 'exp-1',
+        trip_id: tripId,
+        trip_day_id: 'day-2',
+        itinerary_item_id: null,
+        title: 'Ramen',
+        category: 'FOOD',
+        amount_original: '1000',
+        currency_original: 'JPY',
+        exchange_rate: '0.215',
+        amount_home: '215.00',
+        currency_home: 'TWD',
+        paid_at: '2026-10-02T12:00:00Z',
+        payment_method: null,
+        notes: null,
+      };
+    };
 
     await TestBed.configureTestingModule({
       imports: [QuickExpenseModalComponent],
@@ -36,25 +58,8 @@ describe('QuickExpenseModalComponent', () => {
               by_category: {},
               items: [],
             }),
-            createExpense: async (tripId: string, payload: unknown): Promise<ExpenseItem> => {
-              createExpensePayloads.push({ tripId, payload });
-              return {
-                id: 'exp-1',
-                trip_id: tripId,
-                trip_day_id: 'day-2',
-                itinerary_item_id: null,
-                title: 'Ramen',
-                category: 'FOOD',
-                amount_original: '1000',
-                currency_original: 'JPY',
-                exchange_rate: '0.215',
-                amount_home: '215.00',
-                currency_home: 'TWD',
-                paid_at: '2026-10-02T12:00:00Z',
-                payment_method: null,
-                notes: null,
-              };
-            },
+            createExpense: (tripId: string, payload: unknown) =>
+              createExpenseImpl(tripId, payload),
           },
         },
       ],
@@ -228,5 +233,66 @@ describe('QuickExpenseModalComponent', () => {
 
     expect(host.querySelector('.dirty-guard-dialog')).toBeNull();
     expect(closedCount).toBe(2);
+  });
+
+  it('keeps modal open, does not cache manual FX rate, and renders store error when addExpense fails', async () => {
+    TestBed.inject(NetworkStatusService).isOnline.set(false);
+    createExpenseImpl = async (tripId: string, payload: unknown) => {
+      createExpensePayloads.push({ tripId, payload });
+      throw new HttpErrorResponse({
+        status: 500,
+        statusText: 'Internal Server Error',
+        url: '/api/v1/trips/trip-1/expenses',
+        error: { detail: 'Database write failed' },
+      });
+    };
+
+    const fixture = TestBed.createComponent(QuickExpenseModalComponent);
+    fixture.componentRef.setInput('tripId', 'trip-1');
+    fixture.componentRef.setInput('tripDayId', 'day-1');
+    fixture.componentRef.setInput('defaultCurrency', 'JPY');
+    fixture.componentRef.setInput('homeCurrency', 'TWD');
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    let savedCount = 0;
+    let closedCount = 0;
+    fixture.componentInstance.saved.subscribe(() => {
+      savedCount += 1;
+    });
+    fixture.componentInstance.closed.subscribe(() => {
+      closedCount += 1;
+    });
+
+    const titleInput = host.querySelector('input[name="title"]') as HTMLInputElement;
+    titleInput.value = 'Failed Dinner';
+    titleInput.dispatchEvent(new Event('input'));
+    const amountInput = host.querySelector('input[name="amount"]') as HTMLInputElement;
+    amountInput.value = '4000';
+    amountInput.dispatchEvent(new Event('input'));
+    const rateInput = host.querySelector('input[name="exchangeRate"]') as HTMLInputElement;
+    rateInput.value = '0.225';
+    rateInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createExpensePayloads).toHaveLength(1);
+    expect(savedCount).toBe(0);
+    expect(closedCount).toBe(0);
+    expect(TestBed.inject(FxRateResolverService).getCachedRate('JPY', 'TWD')).toBeNull();
+    expect(host.querySelector('.error-banner[role="alert"]')?.textContent).toContain(
+      'Database write failed',
+    );
+    expect((host.querySelector('input[name="title"]') as HTMLInputElement).value).toBe(
+      'Failed Dinner',
+    );
   });
 });

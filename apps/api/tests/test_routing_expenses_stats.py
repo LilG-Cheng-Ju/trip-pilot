@@ -328,10 +328,70 @@ async def test_expense_rejects_cross_trip_day_or_item_links(
             "category": "FOOD",
             "amount_original": "100.00",
             "currency_original": "JPY",
+            "exchange_rate": "0.21",
             "itinerary_item_id": trip_b_item["id"],
         },
     )
     assert bad_item.status_code == 400
+
+    # Same-trip Day 1 item linked with trip_day_id=Day 2 is rejected with 400 (T-25).
+    two_day_trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Two Day Link Check",
+                "country_codes": ["TW"],
+                "start_date": "2026-10-10",
+                "end_date": "2026-10-11",
+            },
+        )
+    ).json()
+    day1 = two_day_trip["days"][0]
+    day2 = two_day_trip["days"][1]
+    day1_item = (
+        await api_client.post(
+            f"/api/v1/options/{day1['active_option_id']}/items",
+            headers=dev_headers,
+            json={"type": "FOOD", "title": "Day 1 Dinner"},
+        )
+    ).json()
+
+    mismatched_create = await api_client.post(
+        f"/api/v1/trips/{two_day_trip['id']}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Mismatched Day/Item",
+            "category": "FOOD",
+            "amount_original": "250.00",
+            "currency_original": "TWD",
+            "trip_day_id": day2["id"],
+            "itinerary_item_id": day1_item["id"],
+        },
+    )
+    assert mismatched_create.status_code == 400
+    assert "does not belong to trip_day_id" in mismatched_create.json()["detail"]
+
+    # Omitting trip_day_id while linking a same-trip itinerary_item_id is permitted,
+    # whereas patching trip_day_id to Day 2 while keeping Day 1's item is rejected.
+    item_only_exp = await api_client.post(
+        f"/api/v1/trips/{two_day_trip['id']}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Item-Only Link",
+            "category": "FOOD",
+            "amount_original": "250.00",
+            "currency_original": "TWD",
+            "itinerary_item_id": day1_item["id"],
+        },
+    )
+    assert item_only_exp.status_code == 201
+    mismatched_patch = await api_client.patch(
+        f"/api/v1/expenses/{item_only_exp.json()['id']}",
+        headers=dev_headers,
+        json={"trip_day_id": day2["id"]},
+    )
+    assert mismatched_patch.status_code == 400
 
 
 @pytest.mark.asyncio
@@ -1041,3 +1101,180 @@ async def test_stats_excludes_unlanded_future_flights_from_flight_routes(
     assert stats["flight_count"] == 1
     assert stats["total_flight_distance_km"] > 2000.0
     assert stats["flight_routes"] == []
+
+
+@pytest.mark.asyncio
+async def test_patch_expense_updates_currency_home_after_user_home_currency_change(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """EFX-BUG-02 / T-18: PATCH recalculating FX updates Expense.currency_home."""
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Home Currency Switch Trip",
+                "country_codes": ["JP"],
+                "start_date": "2026-09-01",
+                "end_date": "2026-09-02",
+                "default_currency": "JPY",
+            },
+        )
+    ).json()
+
+    created = (
+        await api_client.post(
+            f"/api/v1/trips/{trip['id']}/expenses",
+            headers=dev_headers,
+            json={
+                "title": "Sushi",
+                "category": "FOOD",
+                "amount_original": "1000.00",
+                "currency_original": "JPY",
+                "exchange_rate": "0.21",
+            },
+        )
+    ).json()
+    assert created["currency_home"] == "TWD"
+    assert created["amount_home"] == "210.00"
+
+    # Switch user's home currency from TWD to USD.
+    me_patch = await api_client.patch(
+        "/api/v1/me",
+        headers=dev_headers,
+        json={"home_currency": "USD"},
+    )
+    assert me_patch.status_code == 200
+
+    # Non-monetary PATCH preserves historical currency_home and amount_home.
+    title_only = (
+        await api_client.patch(
+            f"/api/v1/expenses/{created['id']}",
+            headers=dev_headers,
+            json={"title": "Omakase Sushi"},
+        )
+    ).json()
+    assert title_only["currency_home"] == "TWD"
+    assert title_only["amount_home"] == "210.00"
+
+    # Patching amount_original after home_currency changed re-fetches JPY->USD FX
+    # and updates currency_home to USD instead of leaving stale TWD.
+    with patch(
+        "app.services.fx_service.OpenErApiProvider.get_rate",
+        new=AsyncMock(return_value=(0.0065, "open_er_api", False)),
+    ):
+        updated_amt = await api_client.patch(
+            f"/api/v1/expenses/{created['id']}",
+            headers=dev_headers,
+            json={"amount_original": "2000.00"},
+        )
+    assert updated_amt.status_code == 200
+    amt_body = updated_amt.json()
+    assert amt_body["currency_home"] == "USD"
+    assert Decimal(amt_body["exchange_rate"]) == Decimal("0.0065")
+    assert amt_body["amount_home"] == "13.00"
+
+    # Patching currency_original after another home_currency change updates it too.
+    await api_client.patch(
+        "/api/v1/me",
+        headers=dev_headers,
+        json={"home_currency": "EUR"},
+    )
+    with patch(
+        "app.services.fx_service.OpenErApiProvider.get_rate",
+        new=AsyncMock(return_value=(0.92, "open_er_api", False)),
+    ):
+        updated_curr = await api_client.patch(
+            f"/api/v1/expenses/{created['id']}",
+            headers=dev_headers,
+            json={"currency_original": "USD", "amount_original": "50.00"},
+        )
+    assert updated_curr.status_code == 200
+    curr_body = updated_curr.json()
+    assert curr_body["currency_original"] == "USD"
+    assert curr_body["currency_home"] == "EUR"
+    assert curr_body["amount_home"] == "46.00"
+
+    summary = (
+        await api_client.get(
+            f"/api/v1/trips/{trip['id']}/expenses", headers=dev_headers
+        )
+    ).json()
+    assert summary["home_currency"] == "EUR"
+    assert summary["total_home_amount"] == "46.00"
+    assert summary["items"][0]["currency_home"] == "EUR"
+
+
+@pytest.mark.asyncio
+async def test_stats_excludes_archived_trips_and_handles_empty_countries_and_cross_year(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """T-17: ARCHIVED trips excluded; empty country_codes domestic; cross-year."""
+    archived = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Archived 2024 Trip",
+                "country_codes": ["JP"],
+                "start_date": "2024-04-01",
+                "end_date": "2024-04-03",
+            },
+        )
+    ).json()
+    await api_client.patch(
+        f"/api/v1/trips/{archived['id']}",
+        headers=dev_headers,
+        json={"status": "ARCHIVED"},
+    )
+
+    await api_client.post(
+        "/api/v1/trips",
+        headers=dev_headers,
+        json={
+            "title": "Unclassified Weekend",
+            "country_codes": [],
+            "start_date": "2025-06-01",
+            "end_date": "2025-06-02",
+        },
+    )
+    cross_year = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "NYE Tokyo Countdown",
+                "country_codes": ["JP"],
+                "start_date": "2025-12-29",
+                "end_date": "2026-01-03",
+            },
+        )
+    ).json()
+    await api_client.post(
+        f"/api/v1/trips/{cross_year['id']}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "NYE Soba",
+            "category": "FOOD",
+            "amount_original": "1200.00",
+            "currency_original": "TWD",
+        },
+    )
+
+    stats_2025 = (
+        await api_client.get("/api/v1/stats?year=2025", headers=dev_headers)
+    ).json()
+    assert 2024 not in stats_2025["available_years"]
+    assert stats_2025["available_years"] == [2025]
+    assert stats_2025["total_trips"] == 2
+    assert stats_2025["domestic_trips"] == 1
+    assert stats_2025["international_trips"] == 1
+    assert stats_2025["total_travel_days"] == 8
+    assert stats_2025["total_spend_home"] == "1200.00"
+
+    stats_2026 = (
+        await api_client.get("/api/v1/stats?year=2026", headers=dev_headers)
+    ).json()
+    assert stats_2026["total_trips"] == 0
+    assert stats_2026["total_travel_days"] == 0
+    assert stats_2026["total_spend_home"] == "0.00"

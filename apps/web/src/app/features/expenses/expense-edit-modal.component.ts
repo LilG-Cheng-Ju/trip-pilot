@@ -37,6 +37,8 @@ import { ExpenseStore } from '../../state/expense.store';
 import { ExpenseSplitDraft } from './expense-split-draft';
 import { ExpenseSplitEditorComponent } from './expense-split-editor.component';
 
+export type ExpenseEditFxStatus = FxResolutionStatus | 'saved';
+
 /** Modal dialog for editing an existing expense, including live FX conversion and day link. */
 @Component({
   selector: 'app-expense-edit-modal',
@@ -88,7 +90,7 @@ export class ExpenseEditModalComponent {
     return Number.isFinite(n) && n > 0 ? n : null;
   });
   protected readonly fetchingRate = signal(false);
-  protected readonly fxStatus = signal<FxResolutionStatus>('same');
+  protected readonly fxStatus = signal<ExpenseEditFxStatus>('same');
   protected readonly manualRateRequired = signal(false);
   protected readonly rateError = signal(false);
   protected readonly category = signal<ExpenseCategory>('FOOD');
@@ -174,7 +176,9 @@ export class ExpenseEditModalComponent {
         this.exchangeRateText.set(
           Number.isFinite(numericRate) && numericRate > 0 ? String(roundFxRate(numericRate)) : '',
         );
-        this.fxStatus.set(upperCurrency === this.homeCurrency() ? 'same' : 'cached');
+        this.fxStatus.set(
+          upperCurrency === this.homeCurrency().trim().toUpperCase() ? 'same' : 'saved',
+        );
         this.manualRateRequired.set(false);
         this.rateError.set(false);
         this.category.set(exp.category);

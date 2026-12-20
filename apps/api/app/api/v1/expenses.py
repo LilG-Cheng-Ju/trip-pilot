@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthContext, require_scope
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.rate_limit import enforce_user_rate_limit
 from app.schemas.expense import (
     ExpenseCreate,
     ExpenseResponse,
@@ -25,6 +27,7 @@ router = APIRouter(tags=["expenses"])
 ReadExpensesAuth = Annotated[AuthContext, Depends(require_scope("expenses:read"))]
 WriteExpensesAuth = Annotated[AuthContext, Depends(require_scope("expenses:write"))]
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 @router.get("/trips/{trip_id}/members", response_model=list[TripMemberResponse])
@@ -121,8 +124,16 @@ async def create_expense(
     payload: ExpenseCreate,
     auth_ctx: WriteExpensesAuth,
     db: DbSession,
+    settings: SettingsDep,
 ) -> ExpenseResponse:
-    return await ExpenseService(db).create_expense(trip_id, auth_ctx.user, payload)
+    return await ExpenseService(db).create_expense(
+        trip_id,
+        auth_ctx.user,
+        payload,
+        live_fx_guard=lambda: enforce_user_rate_limit(
+            auth_ctx, settings, bucket="places"
+        ),
+    )
 
 
 @router.patch("/expenses/{expense_id}", response_model=ExpenseResponse)
@@ -131,9 +142,15 @@ async def update_expense(
     payload: ExpenseUpdate,
     auth_ctx: WriteExpensesAuth,
     db: DbSession,
+    settings: SettingsDep,
 ) -> ExpenseResponse:
     return await ExpenseService(db).update_expense(
-        expense_id, auth_ctx.user, payload
+        expense_id,
+        auth_ctx.user,
+        payload,
+        live_fx_guard=lambda: enforce_user_rate_limit(
+            auth_ctx, settings, bucket="places"
+        ),
     )
 
 

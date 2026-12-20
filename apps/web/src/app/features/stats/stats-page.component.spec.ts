@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -282,5 +282,81 @@ describe('StatsPageComponent', () => {
 
     expect(host.querySelectorAll('.hero-geo-arc').length).toBe(0);
     expect(host.querySelector('.hero-ruler')).not.toBeNull();
+  });
+
+  it('renders error banner with retry action on refresh failure while keeping prior loaded stats visible', async () => {
+    const fixture = TestBed.createComponent(StatsPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.logbook-hero')).not.toBeNull();
+    expect(host.querySelector('.error-banner')).toBeNull();
+
+    getStatsSpy.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        statusText: 'Service Unavailable',
+        url: '/api/v1/stats',
+        error: { detail: 'Stats refresh failed' },
+      }),
+    );
+
+    const store = TestBed.inject(StatsStore);
+    await store.loadStats(2025, 'international');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const banner = host.querySelector('.error-banner[role="alert"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('Stats refresh failed');
+    // Prior loaded dashboard spread remains visible beneath the error banner.
+    expect(host.querySelector('.dashboard-body')).not.toBeNull();
+    expect(host.querySelector('.logbook-hero')).not.toBeNull();
+
+    const retryBtn = banner?.querySelector('button.pill-btn') as HTMLButtonElement;
+    retryBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('.error-banner')).toBeNull();
+  });
+
+  it('clamps cross-year Dec-Jan trip days within the selected year in monthlyCadence', async () => {
+    getStatsSpy.mockResolvedValueOnce({
+      ...makeStats(2025, 'domestic'),
+      total_trips: 1,
+      domestic_trips: 1,
+      total_travel_days: 6,
+      trips: [
+        {
+          id: 'trip-cross-year',
+          title: 'Alishan New Year',
+          start_date: '2025-12-29',
+          end_date: '2026-01-03',
+          days: 6,
+          country_codes: ['TW'],
+          is_international: false,
+          spend_home: '9000',
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(StatsPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const activeCols = Array.from(host.querySelectorAll('.month-col.active'));
+    expect(activeCols).toHaveLength(1);
+    expect(activeCols[0].querySelector('.month-num')?.textContent?.trim()).toBe('12');
+    // 2025-12-29..2025-12-31 = 3 calendar days inside 2025 (2026-01-01..03 clamped out).
+    expect(activeCols[0].querySelector('.month-days')?.textContent?.trim()).toBe('3');
   });
 });

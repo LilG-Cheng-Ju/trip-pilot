@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { ExpenseItem, TripMember, TripSettlement } from '../../core/models/tripilot.models';
+import { formatCurrencyAmount, ZERO_DECIMAL_CURRENCIES } from '../../core/utils/travel-format.utils';
+import { ExpenseSplitDraft } from './expense-split-draft';
 import {
   computeEqualSplits,
   computeMemberLedgerStats,
@@ -43,6 +45,40 @@ describe('expense-split.utils', () => {
   it('distributes JPY remainders in whole units cleanly', () => {
     const shares = computeEqualSplits(1000, ['me', 'alice', 'bob'], 'JPY');
     expect(shares).toEqual({ me: 334, alice: 333, bob: 333 });
+  });
+
+  it('shares canonical ZERO_DECIMAL_CURRENCIES across split math and formatCurrencyAmount for IDR, HUF, CLP, and ISK', () => {
+    for (const code of ZERO_DECIMAL_CURRENCIES) {
+      const shares = computeEqualSplits(1000, ['me', 'alice', 'bob'], code);
+      expect(shares).toEqual({ me: 334, alice: 333, bob: 333 });
+      expect(formatCurrencyAmount(shares['me'], code)).toBe('334');
+      expect(formatCurrencyAmount(shares['alice'], code)).toBe('333');
+    }
+    expect(computeEqualSplits(1000.5, ['me', 'alice'], 'IDR')).toEqual({
+      me: 500.25,
+      alice: 500.25,
+    });
+  });
+
+  it('resets ExpenseSplitDraft splitType back to PERSONAL alongside payer, selection, and locks', () => {
+    const draft = new ExpenseSplitDraft();
+    draft.syncMembers(MEMBERS);
+    draft.setSplitType('EXACT', 1000, 'TWD', MEMBERS);
+    draft.paidByMemberId.set('alice');
+    draft.updateExactAmount('me', 400, 1000, 'TWD');
+    expect(draft.splitType()).toBe('EXACT');
+    expect(draft.lockedMemberIds().has('me')).toBe(true);
+
+    draft.reset(MEMBERS, 0, 'TWD');
+    expect(draft.splitType()).toBe('PERSONAL');
+    expect(draft.paidByMemberId()).toBe('me');
+    expect(draft.selectedMemberIds()).toEqual(['me', 'alice', 'bob']);
+    expect(draft.lockedMemberIds().size).toBe(0);
+    expect(draft.buildPayload(500, 'TWD', true)).toEqual({
+      paid_by_member_id: null,
+      split_type: 'PERSONAL',
+      splits: [],
+    });
   });
 
   it('distributes USD remainders to 2 decimals cleanly', () => {

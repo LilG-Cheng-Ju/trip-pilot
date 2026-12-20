@@ -19,6 +19,7 @@ from app.core.constants import (
     PLACES_DEFAULT_LIMIT,
     PLACES_MAX_LIMIT,
 )
+from app.core.rate_limit import enforce_user_rate_limit
 from app.models.enums import ExpenseCategory, ExpenseSplitType
 from app.schemas.expense import (
     ExpenseCreate,
@@ -30,6 +31,7 @@ from app.schemas.expense import (
     TripMemberUpdate,
     TripSettlementCreate,
     TripSettlementResponse,
+    normalize_currency_code,
 )
 from app.services.airport_service import search_airports as svc_search_airports
 from app.services.expense_service import ExpenseService
@@ -145,7 +147,7 @@ async def add_expense(
             title=title,
             category=ExpenseCategory(category),
             amount_original=Decimal(str(amount_original)),
-            currency_original=currency_original.upper(),
+            currency_original=currency_original,
             exchange_rate=(
                 Decimal(str(exchange_rate))
                 if exchange_rate is not None
@@ -161,7 +163,12 @@ async def add_expense(
             splits=_parse_mcp_splits(splits),
         )
         created = await ExpenseService(ctx.db).create_expense(
-            trip_id, ctx.auth_ctx.user, payload
+            trip_id,
+            ctx.auth_ctx.user,
+            payload,
+            live_fx_guard=lambda: enforce_user_rate_limit(
+                ctx.auth_ctx, ctx.settings, bucket="places"
+            ),
         )
         return json_text(dump_model(ExpenseResponse, created))
 
@@ -193,7 +200,7 @@ async def update_expense(
             "amount_original": Decimal(str(amount_original))
             if amount_original is not None
             else None,
-            "currency_original": currency_original.upper()
+            "currency_original": currency_original
             if currency_original is not None
             else None,
             "exchange_rate": Decimal(str(exchange_rate))
@@ -215,7 +222,12 @@ async def update_expense(
         if paid_by_member_id is not None:
             patch["paid_by_member_id"] = paid_by_member_id or None
         updated = await ExpenseService(ctx.db).update_expense(
-            expense_id, ctx.auth_ctx.user, ExpenseUpdate(**patch)
+            expense_id,
+            ctx.auth_ctx.user,
+            ExpenseUpdate(**patch),
+            live_fx_guard=lambda: enforce_user_rate_limit(
+                ctx.auth_ctx, ctx.settings, bucket="places"
+            ),
         )
         return json_text(dump_model(ExpenseResponse, updated))
 
@@ -318,9 +330,11 @@ async def get_fx_rate(
     to_currency: str = "TWD",
 ) -> str:
     """Get the cached live exchange rate between two ISO-4217 currency codes."""
-    async with tool_session("expenses:read") as ctx:
-        src = from_currency.upper()
-        dst = (to_currency or ctx.auth_ctx.user.home_currency).upper()
+    async with tool_session("expenses:read", rate_limit_bucket="places") as ctx:
+        src = normalize_currency_code(from_currency)
+        dst = normalize_currency_code(
+            to_currency or ctx.auth_ctx.user.home_currency
+        )
         rate, source, cached = await get_fx_provider().get_rate(src, dst)
         return json_text(
             {

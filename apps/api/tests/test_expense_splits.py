@@ -1,16 +1,32 @@
 """Integration and unit tests for companion splitting, settlements, and stats."""
 
+from collections.abc import AsyncGenerator
 from decimal import Decimal
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
+from app.core.config import Settings, get_settings
+from app.core.database import Base, configure_sqlite_foreign_keys, get_db
+from app.core.rate_limit import reset_rate_limiters
+from app.main import create_app
 from app.models import ExpenseSplitType, User
-from app.schemas.expense import ExpenseCategory, ExpenseCreate, ExpenseUpdate
+from app.schemas.expense import (
+    ExpenseCategory,
+    ExpenseCreate,
+    ExpenseUpdate,
+    TripSettlementCreate,
+)
 from app.services.expense_service import ExpenseService
 from app.services.split_math import (
+    ZERO_DECIMAL_CURRENCIES,
     allocate_equal_original,
     allocate_proportional_home,
 )
@@ -373,3 +389,399 @@ async def test_expense_service_raises_domain_http_error_when_reload_missing() ->
     with pytest.raises(HTTPException) as update_exc:
         await service.update_expense("exp-1", user, update_payload)
     assert update_exc.value.status_code == 500
+
+
+def test_zero_decimal_currencies_allocate_whole_units() -> None:
+    """EFX-BUG-01 / T-19: Canonical 8 zero-decimal currencies split in whole units."""
+    expected_codes = frozenset(
+        {"JPY", "KRW", "TWD", "VND", "IDR", "HUF", "CLP", "ISK"}
+    )
+    assert expected_codes == ZERO_DECIMAL_CURRENCIES
+
+    for code in expected_codes:
+        shares = allocate_equal_original(
+            Decimal("1000"), ["m1", "m2", "m3"], code
+        )
+        assert shares == {
+            "m1": Decimal("334.00"),
+            "m2": Decimal("333.00"),
+            "m3": Decimal("333.00"),
+        }
+        assert sum(shares.values()) == Decimal("1000.00")
+
+    # Fractional input on a zero-decimal currency still falls back cleanly to cents.
+    idr_fractional = allocate_equal_original(
+        Decimal("1000.50"), ["m1", "m2"], "IDR"
+    )
+    assert idr_fractional == {
+        "m1": Decimal("500.25"),
+        "m2": Decimal("500.25"),
+    }
+
+
+@pytest.mark.asyncio
+async def test_patch_personal_to_split_without_splits_and_quantized_zero_settlement(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """EFX-BUG-03 / EFX-BUG-04 / T-29a,b: Reject empty split PATCH & 0.001 settle."""
+    trip_id = await _create_trip(api_client, dev_headers)
+    friend = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/members",
+            headers=dev_headers,
+            json={"name": "Alice"},
+        )
+    ).json()
+    members = (
+        await api_client.get(f"/api/v1/trips/{trip_id}/members", headers=dev_headers)
+    ).json()
+    me_id = members[0]["id"]
+
+    personal_exp = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/expenses",
+            headers=dev_headers,
+            json={
+                "title": "Solo Coffee",
+                "category": "FOOD",
+                "amount_original": "150",
+                "currency_original": "TWD",
+                "split_type": "PERSONAL",
+            },
+        )
+    ).json()
+
+    # T-29a: Switching PERSONAL -> EQUAL/EXACT without splits must fail with 400.
+    for bad_patch in (
+        {"split_type": "EQUAL"},
+        {"split_type": "EXACT"},
+        {"split_type": "EQUAL", "splits": None},
+    ):
+        resp = await api_client.patch(
+            f"/api/v1/expenses/{personal_exp['id']}",
+            headers=dev_headers,
+            json=bad_patch,
+        )
+        assert resp.status_code == 400
+        assert "at least one participant" in resp.json()["detail"]
+
+    summary = (
+        await api_client.get(f"/api/v1/trips/{trip_id}/expenses", headers=dev_headers)
+    ).json()
+    assert summary["items"][0]["split_type"] == "PERSONAL"
+
+    # T-29b: Settlements that quantize to 0.00 in home currency are rejected with 422.
+    for sub_cent in ("0.001", "0.004"):
+        bad_settle = await api_client.post(
+            f"/api/v1/trips/{trip_id}/settlements",
+            headers=dev_headers,
+            json={
+                "from_member_id": me_id,
+                "to_member_id": friend["id"],
+                "amount_home": sub_cent,
+            },
+        )
+        assert bad_settle.status_code == 422
+
+    # Defensive service-level check also rejects unvalidated sub-cent settlement DTOs.
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=MagicMock(id=trip_id))
+    db.scalars = AsyncMock(
+        return_value=MagicMock(
+            all=MagicMock(return_value=[me_id, friend["id"]])
+        )
+    )
+    bypassed_dto = TripSettlementCreate.model_construct(
+        from_member_id=me_id,
+        to_member_id=friend["id"],
+        amount_home=Decimal("0.001"),
+        settled_at=None,
+        notes=None,
+    )
+    user = User(id="u-1", email="u@example.test", home_currency="TWD")
+    with pytest.raises(HTTPException) as svc_exc:
+        await ExpenseService(db).create_trip_settlement(
+            trip_id, user, bypassed_dto
+        )
+    assert svc_exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_cross_trip_members_duplicate_splits_and_empty_split_rejections(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """T-25: Reject cross-trip members/settlements, duplicate & empty splits."""
+    trip_a = await _create_trip(api_client, dev_headers)
+    trip_b = await _create_trip(api_client, dev_headers)
+
+    friend_a = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_a}/members",
+            headers=dev_headers,
+            json={"name": "Alice A"},
+        )
+    ).json()
+    friend_b = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_b}/members",
+            headers=dev_headers,
+            json={"name": "Bob B"},
+        )
+    ).json()
+    members_a = (
+        await api_client.get(f"/api/v1/trips/{trip_a}/members", headers=dev_headers)
+    ).json()
+    me_a = members_a[0]["id"]
+
+    # Cross-trip paid_by_member_id is rejected with 400.
+    cross_payer = await api_client.post(
+        f"/api/v1/trips/{trip_a}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Cross Payer",
+            "category": "FOOD",
+            "amount_original": "300",
+            "currency_original": "TWD",
+            "paid_by_member_id": friend_b["id"],
+            "split_type": "PERSONAL",
+        },
+    )
+    assert cross_payer.status_code == 400
+
+    # Cross-trip split participant is rejected with 400.
+    cross_split = await api_client.post(
+        f"/api/v1/trips/{trip_a}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Cross Split",
+            "category": "FOOD",
+            "amount_original": "300",
+            "currency_original": "TWD",
+            "paid_by_member_id": me_a,
+            "split_type": "EQUAL",
+            "splits": [{"member_id": me_a}, {"member_id": friend_b["id"]}],
+        },
+    )
+    assert cross_split.status_code == 400
+
+    # Duplicate member_id in splits is rejected with 400.
+    dup_split = await api_client.post(
+        f"/api/v1/trips/{trip_a}/expenses",
+        headers=dev_headers,
+        json={
+            "title": "Duplicate Split",
+            "category": "FOOD",
+            "amount_original": "300",
+            "currency_original": "TWD",
+            "paid_by_member_id": me_a,
+            "split_type": "EQUAL",
+            "splits": [{"member_id": me_a}, {"member_id": me_a}],
+        },
+    )
+    assert dup_split.status_code == 400
+    assert "Duplicate member_id" in dup_split.json()["detail"]
+
+    # Empty splits on POST EQUAL and EXACT are rejected with 400.
+    for split_mode, splits_val in (("EQUAL", []), ("EXACT", None)):
+        empty_split = await api_client.post(
+            f"/api/v1/trips/{trip_a}/expenses",
+            headers=dev_headers,
+            json={
+                "title": f"Empty {split_mode}",
+                "category": "FOOD",
+                "amount_original": "300",
+                "currency_original": "TWD",
+                "paid_by_member_id": me_a,
+                "split_type": split_mode,
+                "splits": splits_val,
+            },
+        )
+        assert empty_split.status_code == 400
+
+    # Cross-trip settlement member is rejected with 400.
+    cross_settle = await api_client.post(
+        f"/api/v1/trips/{trip_a}/settlements",
+        headers=dev_headers,
+        json={
+            "from_member_id": friend_a["id"],
+            "to_member_id": friend_b["id"],
+            "amount_home": "100.00",
+        },
+    )
+    assert cross_settle.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_cross_user_anti_idor_across_expenses_members_settlements_and_stats(
+) -> None:
+    """T-22: User B gets 404 on User A expense/member/settlement rows & clean stats."""
+    prod_settings = Settings(
+        app_env="PROD",
+        allowed_emails="user-a@example.test,user-b@example.test",
+        rate_limit_enabled=False,
+    )
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    app = create_app(settings_override=prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    def _verify_token(token: str) -> dict[str, str]:
+        if token == "tok-a":
+            return {"uid": "uid-user-a", "email": "user-a@example.test"}
+        return {"uid": "uid-user-b", "email": "user-b@example.test"}
+
+    headers_a = {"Authorization": "Bearer tok-a"}
+    headers_b = {"Authorization": "Bearer tok-b"}
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            with (
+                patch("app.core.auth._ensure_firebase_initialized"),
+                patch(
+                    "app.core.auth.firebase_auth.verify_id_token",
+                    side_effect=_verify_token,
+                ),
+            ):
+                trip_a = await _create_trip(client, headers_a)
+                friend_a = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/members",
+                        headers=headers_a,
+                        json={"name": "Companion A"},
+                    )
+                ).json()
+                members_a = (
+                    await client.get(
+                        f"/api/v1/trips/{trip_a}/members", headers=headers_a
+                    )
+                ).json()
+                me_a = members_a[0]["id"]
+
+                exp_a = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/expenses",
+                        headers=headers_a,
+                        json={
+                            "title": "User A Dinner",
+                            "category": "FOOD",
+                            "amount_original": "800",
+                            "currency_original": "TWD",
+                        },
+                    )
+                ).json()
+                settle_a = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/settlements",
+                        headers=headers_a,
+                        json={
+                            "from_member_id": me_a,
+                            "to_member_id": friend_a["id"],
+                            "amount_home": "200.00",
+                        },
+                    )
+                ).json()
+
+                # User B must receive 404 across every trip/entity read and mutation.
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_a}/expenses", headers=headers_b
+                    )
+                ).status_code == 404
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/expenses",
+                        headers=headers_b,
+                        json={
+                            "title": "Injected",
+                            "category": "FOOD",
+                            "amount_original": "100",
+                            "currency_original": "TWD",
+                        },
+                    )
+                ).status_code == 404
+                assert (
+                    await client.patch(
+                        f"/api/v1/expenses/{exp_a['id']}",
+                        headers=headers_b,
+                        json={"title": "Tampered"},
+                    )
+                ).status_code == 404
+                assert (
+                    await client.delete(
+                        f"/api/v1/expenses/{exp_a['id']}", headers=headers_b
+                    )
+                ).status_code == 404
+
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_a}/members", headers=headers_b
+                    )
+                ).status_code == 404
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/members",
+                        headers=headers_b,
+                        json={"name": "Intruder"},
+                    )
+                ).status_code == 404
+                assert (
+                    await client.patch(
+                        f"/api/v1/members/{friend_a['id']}",
+                        headers=headers_b,
+                        json={"name": "Tampered"},
+                    )
+                ).status_code == 404
+                assert (
+                    await client.delete(
+                        f"/api/v1/members/{friend_a['id']}", headers=headers_b
+                    )
+                ).status_code == 404
+
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_a}/settlements",
+                        headers=headers_b,
+                        json={
+                            "from_member_id": me_a,
+                            "to_member_id": friend_a["id"],
+                            "amount_home": "50.00",
+                        },
+                    )
+                ).status_code == 404
+                assert (
+                    await client.delete(
+                        f"/api/v1/settlements/{settle_a['id']}", headers=headers_b
+                    )
+                ).status_code == 404
+
+                # User B's stats completely exclude User A's trip and spending.
+                stats_b = (
+                    await client.get("/api/v1/stats", headers=headers_b)
+                ).json()
+                assert stats_b["total_trips"] == 0
+                assert stats_b["total_spend_home"] == "0.00"
+                assert stats_b["trips"] == []
+
+                # User A's ledger remains intact.
+                summary_a = (
+                    await client.get(
+                        f"/api/v1/trips/{trip_a}/expenses", headers=headers_a
+                    )
+                ).json()
+                assert summary_a["total_home_amount"] == "800.00"
+                assert len(summary_a["settlements"]) == 1
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()

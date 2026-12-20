@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.6-beta",
+  "version": "0.13.7-beta",
   "date": "2026-12-20",
   "title": {
-    "zh-TW": "帳號金鑰防護與分享連結穩定性強化",
-    "en": "Account Token Security & Share Reliability"
+    "zh-TW": "分帳幣別精準度與匯率快取穩定性優化",
+    "en": "Split Currency Precision & FX Reliability"
   },
   "changes": {
     "zh-TW": [
-      "離開個人設定頁後自動清除一次性金鑰，並隱藏已過期的金鑰紀錄",
-      "未登入開啟受保護頁面時保留原網址，登入成功後自動導回原頁面",
-      "公開分享頁區分失效連結與網路異常並提供重試，避免快取舊資料"
+      "統一無小數幣別的分帳與金額顯示規則，均分帳目不再出現分差",
+      "新增本機匯率快取時效並區分已儲存匯率標示，變更本國幣別後自動同步",
+      "改善快速記帳、旅伴結清與統計頁的錯誤提示，儲存失敗時保留表單內容"
     ],
     "en": [
-      "Clears one-time API tokens when leaving Settings and hides expired access tokens",
-      "Preserves your destination page across sign-in redirects so you land right back after login",
-      "Distinguishes revoked share links from temporary network errors with one-tap retry and fresh responses"
+      "Unifies zero-decimal currency splitting and display formatting so equal shares match to the unit",
+      "Expires stale local FX rates after six hours and keeps home-currency edits accurately synced",
+      "Preserves quick-add drafts on save errors and surfaces companion settlement and stats alerts clearly"
     ]
   }
 };

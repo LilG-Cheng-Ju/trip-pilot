@@ -14,6 +14,8 @@ export const DEFAULT_TRIP_DURATION_DAYS = 4;
 
 export const MIN_PASSWORD_LENGTH = 6;
 export const ISO_CURRENCY_CODE_LENGTH = 3;
+/** 6-hour client FX pair cache TTL matching backend FX_CACHE_TTL_SECONDS (21600s). */
+export const FX_PAIR_CACHE_TTL_MS = 21_600_000;
 
 export const COPY_FEEDBACK_DURATION_MS = 1600;
 export const SHARE_COPY_FEEDBACK_DURATION_MS = 1800;
