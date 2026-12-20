@@ -382,7 +382,7 @@ interface QuickExpenseSnapshot {
       display: flex;
       align-items: center;
       gap: 4px;
-      height: 39px;
+      height: 40px;
       padding: 0 6px 0 11px;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-sm);
@@ -392,18 +392,28 @@ interface QuickExpenseSnapshot {
       border-color: var(--color-primary);
       box-shadow: 0 0 0 3px var(--color-primary-tint);
     }
-    .rate-box input {
+    .rate-box input,
+    .field.has-error .rate-box input {
       width: 100%;
+      height: 100%;
       min-width: 0;
+      padding: 0;
       border: none;
+      border-radius: 0;
       background: transparent;
       color: var(--color-text-primary);
       font: inherit;
       /* Prevent iOS Safari auto-zoom on <16px inputs; desktop scales down at 640px. */
       font-size: 1rem;
       outline: none;
+      box-shadow: none;
       -moz-appearance: textfield;
       appearance: textfield;
+    }
+    .rate-box input:focus,
+    .rate-box input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
     .rate-box input::-webkit-outer-spin-button,
     .rate-box input::-webkit-inner-spin-button {

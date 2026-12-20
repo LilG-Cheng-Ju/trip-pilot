@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.9-beta (2026-12-20) — AI 助理工具對齊與安全防護強化
+*AI Assistant Parity & Security Hardening*
+
+- 透過 AI 助理查詢匯率時，自動預設轉換為你設定的本國幣別
+- 支援由 AI 助理直接補充每日備選方案的摘要備註，並強化方案檢核
+- 補齊公開操作指南的 48 項工具與雲端連結清單，串接助理更一致
+
 ## v0.13.8-beta (2026-12-20) — 行程細節同步與行前清單提醒強化
 *Itinerary Sync & Prep Alert Polish*
 

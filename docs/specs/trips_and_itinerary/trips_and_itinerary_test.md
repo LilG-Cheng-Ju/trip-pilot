@@ -9,8 +9,8 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `38` (`T-01`..`T-38`)
-- **`[COVERED]`**: `28` (full) + `4` (partial: `T-02`, `T-17`, `T-31`, `T-33`)
-- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-21`, `T-25`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-31`, `T-33`)
+- **`[COVERED]`**: `29` (full) + `3` (partial: `T-02`, `T-17`, `T-33`)
+- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-21`, `T-25`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-33`)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
@@ -237,10 +237,10 @@
 
 ### `T-31` SSRF protection blocks private/metadata IPs, DNS rebinding, and disallowed redirect hosts on Maps & cloud links
 - **Linked Rules**: `R-17`, `R-19`
-- **Status**: `[COVERED]` — `apps/api/tests/test_places_and_choices.py::test_places_search_and_resolve_url_endpoints`, `apps/api/tests/test_links.py::test_resolve_link_title_requires_auth_and_rejects_ssrf`, `apps/api/tests/test_ops_security.py::test_ensure_public_url_target_blocks_private_addresses` *(Note: multi-hop redirect to non-Google / private host in `resolve_google_maps_url` and `fetch_cloud_link_title` graceful `200 { title: null }` on non-HTML/redirect-off-allowlist are `[MISSING TEST]`)*.
-- **Given**: Requests to `/places/resolve-url` and `/links/resolve-title` targeting `http://169.254.169.254/...`, private/loopback IPs (`127.0.0.1`, `10.0.0.1`, `::1`), or DNS resolving to `192.168.1.10`.
-- **When**: Calling endpoints or `ensure_public_url_target`.
-- **Then**: `/places/resolve-url` returns `422`, `/links/resolve-title` returns `400` for non-whitelisted hosts, and `ensure_public_url_target` raises `ValueError`.
+- **Status**: `[COVERED]` — `apps/api/tests/test_places_and_choices.py::test_places_search_and_resolve_url_endpoints`, `apps/api/tests/test_places_and_choices.py::test_resolve_google_maps_url_blocks_unsafe_redirect_hops`, `apps/api/tests/test_links.py::test_resolve_link_title_requires_auth_and_rejects_ssrf`, `apps/api/tests/test_links.py::test_resolve_link_title_blocks_unsafe_redirect_hops`, `apps/api/tests/test_links.py::test_resolve_link_title_skips_non_html_and_caps_oversized_streams`, `apps/api/tests/test_ops_security.py::test_ensure_public_url_target_blocks_private_addresses`
+- **Given**: Requests to `/places/resolve-url` and `/links/resolve-title` targeting `http://169.254.169.254/...`, private/loopback IPs (`127.0.0.1`, `10.0.0.1`, `::1`), DNS resolving to `192.168.1.10` / `10.0.0.8`, allowed hosts returning `302` to private/metadata/non-whitelisted targets, or cloud links returning non-HTML (`application/pdf`) or oversized (`> 32,768`-byte) HTML streams.
+- **When**: Calling endpoints, `resolve_google_maps_url`, `fetch_cloud_link_title`, or `ensure_public_url_target`.
+- **Then**: `/places/resolve-url` returns `422` (and aborts unsafe redirect hops without requesting them), `/links/resolve-title` returns `400` for non-whitelisted initial hosts and `200 {"title": null}` for unsafe redirect hops, non-HTML responses, or titles past `32,768` bytes, and `ensure_public_url_target` raises `ValueError`.
 
 ### `T-32` Rate limiting (`429` + `Retry-After`) on `places`, `links`, and `airports`, with admin/DEV exemption
 - **Linked Rules**: `R-16`, `R-18`, `R-19`

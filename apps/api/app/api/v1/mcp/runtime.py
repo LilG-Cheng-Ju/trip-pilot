@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from decimal import InvalidOperation
 from typing import Any, Literal
 
 from fastapi import HTTPException, Request, Response
@@ -14,6 +15,7 @@ from mcp import MCPError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message
 
@@ -139,12 +141,26 @@ async def tool_session(
         yield ctx
     except MCPError:
         raise
+    except ToolError:
+        await ctx.db.rollback()
+        raise
     except HTTPException as exc:
         await ctx.db.rollback()
         raise ToolError(str(exc.detail)) from exc
     except FxRateUnavailableError as exc:
         await ctx.db.rollback()
         raise ToolError(str(exc)) from exc
+    except ValidationError as exc:
+        await ctx.db.rollback()
+        raise ToolError(str(exc)) from exc
+    except InvalidOperation as exc:
+        await ctx.db.rollback()
+        detail = str(exc).strip() or "Invalid numeric decimal value."
+        raise ToolError(f"Invalid decimal value: {detail}") from exc
+    except KeyError as exc:
+        await ctx.db.rollback()
+        missing = exc.args[0] if exc.args else str(exc)
+        raise ToolError(f"Missing required field: {missing}") from exc
     except ValueError as exc:
         await ctx.db.rollback()
         raise ToolError(str(exc)) from exc

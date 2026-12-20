@@ -170,17 +170,39 @@ async def create_day_option(
 ) -> str:
     """Create a new Plan B / alternative day option (blank or cloned) on a day."""
     async with tool_session("trips:write") as ctx:
+        user_id = ctx.auth_ctx.user.id
         trip_svc = TripService(ctx.db)
         if clone_from_option_id:
+            day = await trip_svc.repo.get_day_for_user(day_id, user_id)
+            if day is None:
+                raise ValueError("Trip day not found")
+            source = await trip_svc.repo.get_option_for_user(
+                clone_from_option_id, user_id
+            )
+            if source is None:
+                raise ValueError("Day option not found")
+            if source.trip_day_id != day.id:
+                raise ValueError(
+                    "clone_from_option_id does not belong to this day"
+                )
+            notes_patch = (
+                DayOptionUpdate(summary_notes=summary_notes)
+                if summary_notes is not None
+                else None
+            )
             opt = await trip_svc.clone_day_option(
                 clone_from_option_id,
-                ctx.auth_ctx.user.id,
+                user_id,
                 DayOptionCloneRequest(label=label),
             )
+            if notes_patch is not None:
+                opt = await trip_svc.update_day_option(
+                    opt.id, user_id, notes_patch
+                )
         else:
             opt = await trip_svc.add_day_option(
                 day_id,
-                ctx.auth_ctx.user.id,
+                user_id,
                 DayOptionCreate(label=label, summary_notes=summary_notes),
             )
         return json_text(dump_model(DayOptionResponse, opt))
@@ -197,11 +219,18 @@ async def clone_day_option(option_id: str, label: str) -> str:
 
 
 @mcp_server.tool()
-async def rename_day_option(option_id: str, label: str) -> str:
-    """Rename an existing day option (e.g. rename Plan A to 'Sunny Outdoor')."""
+async def rename_day_option(
+    option_id: str,
+    label: str,
+    summary_notes: str | None = None,
+) -> str:
+    """Rename an existing day option and optionally update its summary_notes."""
     async with tool_session("trips:write") as ctx:
+        fields: dict[str, Any] = {"label": label}
+        if summary_notes is not None:
+            fields["summary_notes"] = summary_notes
         opt = await TripService(ctx.db).update_day_option(
-            option_id, ctx.auth_ctx.user.id, DayOptionUpdate(label=label)
+            option_id, ctx.auth_ctx.user.id, DayOptionUpdate(**fields)
         )
         return json_text(dump_model(DayOptionResponse, opt))
 

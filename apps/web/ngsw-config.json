@@ -70,22 +70,22 @@
     }
   ],
   "appData": {
-    "version": "0.13.8-beta",
+    "version": "0.13.9-beta",
     "date": "2026-12-20",
     "title": {
-      "zh-TW": "行程細節同步與行前清單提醒強化",
-      "en": "Itinerary Sync & Prep Alert Polish"
+      "zh-TW": "AI 助理工具對齊與安全防護強化",
+      "en": "AI Assistant Parity & Security Hardening"
     },
     "changes": {
       "zh-TW": [
-        "編輯行程時完整保留進階欄位，修改航班代碼後自動重新定位機場座標",
-        "切換住宿方案或刪除天數後自動更新跨日路線，地圖連線保持即時同步",
-        "行前清單為空時仍顯示飯店免費取消期限提醒，編輯衝突時保留原輸入"
+        "透過 AI 助理查詢匯率時，自動預設轉換為你設定的本國幣別",
+        "支援由 AI 助理直接補充每日備選方案的摘要備註，並強化方案檢核",
+        "補齊公開操作指南的 48 項工具與雲端連結清單，串接助理更一致"
       ],
       "en": [
-        "Preserves extra itinerary fields on edits and refreshes airport pins when flight codes change",
-        "Refreshes multi-day map routes automatically after switching hotel plans or deleting itinerary days",
-        "Shows hotel cancellation deadlines on empty prep checklists and keeps inline edits on conflicts"
+        "Defaults AI assistant exchange-rate lookups directly to your configured home currency",
+        "Lets AI assistants update day-plan summary notes while validating cloned plan targets",
+        "Aligns public AI guides across all 48 assistant tools and supported cloud link hosts"
       ]
     }
   }

@@ -110,13 +110,20 @@ def _parse_mcp_splits(
 ) -> list[ExpenseSplitInput] | None:
     if raw_splits is None:
         return None
-    return [
-        ExpenseSplitInput(
-            member_id=str(item["member_id"]),
-            amount_original=Decimal(str(item.get("amount_original", 0))),
+    parsed: list[ExpenseSplitInput] = []
+    for item in raw_splits:
+        if not isinstance(item, dict) or "member_id" not in item:
+            raise KeyError("member_id")
+        raw_amount = item.get("amount_original", 0)
+        parsed.append(
+            ExpenseSplitInput(
+                member_id=str(item["member_id"]),
+                amount_original=Decimal(
+                    "0" if raw_amount is None else str(raw_amount)
+                ),
+            )
         )
-        for item in raw_splits
-    ]
+    return parsed
 
 
 @mcp_server.tool()
@@ -327,14 +334,18 @@ async def delete_trip_settlement(settlement_id: str) -> str:
 @mcp_server.tool()
 async def get_fx_rate(
     from_currency: str,
-    to_currency: str = "TWD",
+    to_currency: str | None = None,
 ) -> str:
-    """Get the cached live exchange rate between two ISO-4217 currency codes."""
+    """Get the cached live exchange rate between two ISO-4217 currency codes.
+
+    Defaults `to_currency` to the authenticated user's `home_currency` when omitted.
+    """
     async with tool_session("expenses:read", rate_limit_bucket="places") as ctx:
         src = normalize_currency_code(from_currency)
-        dst = normalize_currency_code(
-            to_currency or ctx.auth_ctx.user.home_currency
+        target_currency = (
+            (to_currency or "").strip() or ctx.auth_ctx.user.home_currency
         )
+        dst = normalize_currency_code(target_currency)
         rate, source, cached = await get_fx_provider().get_rate(src, dst)
         return json_text(
             {

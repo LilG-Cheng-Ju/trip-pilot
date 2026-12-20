@@ -614,3 +614,76 @@ async def test_public_trip_share_cache_control_headers_and_ip_rate_limit() -> No
         await engine.dispose()  # type: ignore[attr-defined]
 
 
+@pytest.mark.asyncio
+async def test_public_discovery_endpoints_share_ip_rate_limit_bucket() -> None:
+    prod_settings = Settings(
+        app_env="PROD",
+        rate_limit_enabled=True,
+        rate_limit_public_per_min=2,
+    )
+    client, engine, session = await _build_prod_test_client(prod_settings)
+    await session.close()
+    try:
+        async with client:
+            first = await client.get("/gpt-openapi.json")
+            second = await client.get("/llms.txt")
+            third = await client.get("/api/v1/airports/search?q=TPE")
+
+            assert first.status_code == 200
+            assert second.status_code == 200
+            assert third.status_code == 429
+            assert int(third.headers["Retry-After"]) >= 1
+
+            # Verify /gpt-openapi.json and /llms.txt directly return 429 + Retry-After.
+            reset_rate_limiters()
+            assert (
+                await client.get("/api/v1/airports/search?q=TPE")
+            ).status_code == 200
+            assert (await client.get("/llms.txt")).status_code == 200
+
+            gpt_blocked = await client.get("/gpt-openapi.json")
+            assert gpt_blocked.status_code == 429
+            assert int(gpt_blocked.headers["Retry-After"]) >= 1
+
+            llms_blocked = await client.get("/llms.txt")
+            assert llms_blocked.status_code == 429
+            assert int(llms_blocked.headers["Retry-After"]) >= 1
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_dev_docs_csp_relaxation_vs_public_discovery_headers() -> None:
+    dev_settings = Settings(
+        app_env="DEV",
+        rate_limit_enabled=False,
+    )
+    client, engine, session = await _build_prod_test_client(dev_settings)
+    await session.close()
+    try:
+        async with client:
+            for docs_path in ("/api/v1/docs", "/api/v1/redoc"):
+                docs_resp = await client.get(docs_path)
+                assert docs_resp.status_code == 200
+                assert (
+                    docs_resp.headers["Content-Security-Policy"]
+                    == "frame-ancestors 'none'"
+                )
+                assert docs_resp.headers["Cache-Control"] == "no-store"
+                assert docs_resp.headers["X-Content-Type-Options"] == "nosniff"
+                assert docs_resp.headers["X-Frame-Options"] == "DENY"
+
+            for discovery_path in ("/llms.txt", "/gpt-openapi.json"):
+                disc_resp = await client.get(discovery_path)
+                assert disc_resp.status_code == 200
+                assert (
+                    disc_resp.headers["Content-Security-Policy"]
+                    == "default-src 'none'; frame-ancestors 'none'"
+                )
+                assert "Cache-Control" not in disc_resp.headers
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()  # type: ignore[attr-defined]
+
+

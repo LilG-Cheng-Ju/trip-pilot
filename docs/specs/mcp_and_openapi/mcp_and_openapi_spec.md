@@ -71,7 +71,7 @@ Provide an in-process, stateless Streamable HTTP Remote MCP server (`POST /mcp`)
 ### 3.1 HTTP Endpoints
 | Method & Path | Auth & Rate Limit | `include_in_schema` / `PROD` Availability | Response Contract |
 |---|---|---|---|
-| `POST /mcp` | `require_member_auth` (`HTTP 401`/`403`); per-tool PAT scopes (`-32003`); user bucket `"places"` on 3 tools | In `DEV` schema (`router`); enabled in `DEV` & `PROD` | Stateless Streamable HTTP JSON-RPC 2.0 (`200`, `400`, `202`); `Cache-Control: no-store` |
+| `POST /mcp` | `require_member_auth` (`HTTP 401`/`403`); per-tool PAT scopes (`-32003`); user bucket `"places"` on 4 tools | In `DEV` schema (`router`); enabled in `DEV` & `PROD` | Stateless Streamable HTTP JSON-RPC 2.0 (`200`, `400`, `202`); `Cache-Control: no-store` |
 | `GET /gpt-openapi.json` | Public; `limit_public_endpoint("public")` (`60/min` per IP) | `include_in_schema=False`; enabled in `DEV` & `PROD` | OpenAPI JSON filtered to 30 `/api/v1/*` operations, `HTTPBearer` security, pruned schemas (41 models) |
 | `GET /llms.txt` | Public; `limit_public_endpoint("public")` (`60/min` per IP) | In `DEV` schema (`discovery_router`); enabled in `DEV` & `PROD` | `text/plain` English AI guide documenting `POST /mcp`, 48 MCP tools, `/gpt-openapi.json`, key REST routes |
 | `GET /healthz` | Unauthenticated; unthrottled | In `DEV` schema; enabled in `DEV` & `PROD` | `200 {"status": "ok", "service": "tripilot-api"}` (`+"env": "DEV"` when `is_dev`) |
@@ -95,22 +95,22 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 | `tools_trips.py` | `create_trip` | `trips:write` | — | `TripService.create_trip` |
 | `tools_trips.py` | `update_trip` | `trips:write` | — | `TripService.update_trip` (`None` fields omitted) |
 | `tools_trips.py` | `delete_trip` | `trips:write` | — | `TripService.delete_trip` -> `{"deleted": true, "trip_id"}` |
-| `tools_trips.py` | `append_day` | `trips:write` | — | `TripService.append_day` *(missing from `SKILL.md`)* |
+| `tools_trips.py` | `append_day` | `trips:write` | — | `TripService.append_day` |
 | `tools_trips.py` | `update_day_title` | `trips:write` | — | `TripService.update_day` (`title`, `notes`) |
-| `tools_trips.py` | `delete_trip_day` | `trips:write` | — | `TripService.delete_day` *(missing from `SKILL.md`)* |
-| `tools_trips.py` | `create_day_option` | `trips:write` | — | `clone_day_option` if `clone_from_option_id` else `add_day_option` *(`MO-BUG-03`)* |
+| `tools_trips.py` | `delete_trip_day` | `trips:write` | — | `TripService.delete_day` |
+| `tools_trips.py` | `create_day_option` | `trips:write` | — | `clone_day_option` (validates `day_id` membership + optional `summary_notes`) if `clone_from_option_id` else `add_day_option` |
 | `tools_trips.py` | `clone_day_option` | `trips:write` | — | `TripService.clone_day_option` |
-| `tools_trips.py` | `rename_day_option` | `trips:write` | — | `TripService.update_day_option` (`label` only; omits `summary_notes`; *`MO-BUG-03`*) |
+| `tools_trips.py` | `rename_day_option` | `trips:write` | — | `TripService.update_day_option` (`label`, optional `summary_notes`) |
 | `tools_trips.py` | `delete_day_option` | `trips:write` | — | `TripService.delete_day_option` |
 | `tools_trips.py` | `set_active_option` | `trips:write` | — | `TripService.set_active_option` |
 | `tools_trips.py` | `recalculate_option_route` | `trips:write` | — | `TripService.recalculate_option_route` |
 | `tools_trips.py` | `list_trip_shares` | `trips:read` | — | `TripService.list_shares` *(excluded from `/gpt-openapi.json`)* |
 | `tools_trips.py` | `create_trip_share` | `trips:write` | — | `TripService.create_share` (`parse_iso_datetime` for `expires_at`) |
 | `tools_trips.py` | `revoke_trip_share` | `trips:write` | — | `TripService.revoke_share` -> `{"revoked": true, "share_id"}` |
-| `tools_itinerary.py` | `add_itinerary_item` | `trips:write` | — | `TripService.add_item` *(missing from `SKILL.md`)* |
-| `tools_itinerary.py` | `add_item_by_date` | `trips:write` | — | MCP-only date/option-label resolver -> `add_item` *(missing from `SKILL.md`)* |
+| `tools_itinerary.py` | `add_itinerary_item` | `trips:write` | — | `TripService.add_item` |
+| `tools_itinerary.py` | `add_item_by_date` | `trips:write` | — | MCP-only date/option-label resolver -> `add_item` |
 | `tools_itinerary.py` | `update_itinerary_item` | `trips:write` | — | `TripService.update_item` (flat optional args; `None` omitted; *Known Limitation `R-11`*) |
-| `tools_itinerary.py` | `delete_itinerary_item` | `trips:write` | — | `TripService.delete_item` *(missing from `SKILL.md`)* |
+| `tools_itinerary.py` | `delete_itinerary_item` | `trips:write` | — | `TripService.delete_item` |
 | `tools_itinerary.py` | `select_choice_item` | `trips:write` | — | `TripService.select_choice_item` |
 | `tools_itinerary.py` | `reorder_itinerary_items` | `trips:write` | — | `TripService.reorder_items` |
 | `tools_itinerary.py` | `move_itinerary_item` | `trips:write` | — | `TripService.move_item` (`target_option_id` or `target_date` + `option_label`) |
@@ -120,12 +120,12 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 | `tools_checklists.py` | `delete_checklist_item` | `trips:write` | — | `ChecklistService.delete_item` |
 | `tools_checklists.py` | `list_saved_checklists` | `trips:read` | — | Combines `list_saved_lists` + `list_builtin_presets(lang)` (`include_items` toggle) |
 | `tools_checklists.py` | `create_saved_checklist` | `trips:write` | — | `ChecklistService.create_saved_list` |
-| `tools_checklists.py` | `update_saved_checklist` | `trips:write` | — | `ChecklistService.update_saved_list` (validates args before scope check; *`MO-BUG-02`*) |
+| `tools_checklists.py` | `update_saved_checklist` | `trips:write` | — | `ChecklistService.update_saved_list` (validates args after `trips:write` scope check) |
 | `tools_checklists.py` | `delete_saved_checklist` | `trips:write` | — | `ChecklistService.delete_saved_list` |
-| `tools_checklists.py` | `import_checklist_into_trip` | `trips:write` | — | `ChecklistService.import_into_trip` (validates args before scope check; *`MO-BUG-02`*) |
+| `tools_checklists.py` | `import_checklist_into_trip` | `trips:write` | — | `ChecklistService.import_into_trip` (validates args after `trips:write` scope check) |
 | `tools_utilities.py` | `search_places` | `trips:read` | `"places"` | `get_place_search_provider().search` (`limit` clamped `1..10`) |
 | `tools_utilities.py` | `resolve_google_maps_url` | `trips:read` | `"places"` | `places.resolve_google_maps_url` (raises `ValueError` -> `ToolError` on `None`) |
-| `tools_utilities.py` | `search_airports` | `trips:read` | — | `airport_service.search_airports` (`limit` `1..30`; *missing from `SKILL.md` — `MO-BUG-04`*) |
+| `tools_utilities.py` | `search_airports` | `trips:read` | — | `airport_service.search_airports` (`limit` `1..30`) |
 | `tools_utilities.py` | `resolve_link_title` | `trips:read` | `"places"` | `fetch_cloud_link_title` -> `{"title": ...}` |
 | `tools_utilities.py` | `list_expenses` | `expenses:read` | — | `ExpenseService.list_trip_expenses` |
 | `tools_utilities.py` | `add_expense` | `expenses:write` | — | `ExpenseService.create_expense` (omitted `exchange_rate` triggers live FX) |
@@ -136,7 +136,7 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 | `tools_utilities.py` | `delete_trip_member` | `expenses:write` | — | `ExpenseService.delete_trip_member` |
 | `tools_utilities.py` | `add_trip_settlement` | `expenses:write` | — | `ExpenseService.create_trip_settlement` |
 | `tools_utilities.py` | `delete_trip_settlement` | `expenses:write` | — | `ExpenseService.delete_trip_settlement` |
-| `tools_utilities.py` | `get_fx_rate` | `expenses:read` | — | `get_fx_provider().get_rate`; defaults `to_currency="TWD"` *(`MO-BUG-01`)* |
+| `tools_utilities.py` | `get_fx_rate` | `expenses:read` | `"places"` | `get_fx_provider().get_rate`; `to_currency` defaults to `None` -> `user.home_currency` |
 | `tools_utilities.py` | `get_travel_stats` | `stats:read` | — | `StatsService.get_travel_stats(year, scope)` |
 
 ---
@@ -147,8 +147,8 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 - **R-01** (`mcp/runtime.py`): `POST /mcp` runs in-process over official MCP Streamable HTTP (`StreamableHTTPSessionManager(..., json_response=True, stateless=True)`). When FastAPI lifespan has started, requests dispatch through the active lifespan session manager; otherwise `dispatch_stateless_mcp` creates an ephemeral `StreamableHTTPSessionManager` per request. Module-global session management and import-time `mcp_server` version binding intentionally target single-process deployment.
 - **R-02** (`mcp/__init__.py`): `POST /mcp` requires `require_member_auth`, returning HTTP `401` for missing/invalid tokens and HTTP `403` for suspended or uninvited `USER` accounts before any JSON-RPC dispatch. Authorized requests bind `McpRequestContext(auth_ctx, db, settings)` in `mcp_ctx` and reset it in `finally`.
 - **R-03** (`mcp/runtime.py`): Every tool opens `tool_session(scope, ...)`; if `not ctx.auth_ctx.has_scope(scope)`, `tool_session` raises `MCPError(code=-32003, message=f"Missing required scope: {scope}")`, serialized as HTTP `200` JSON-RPC `error.code == -32003`.
-- **R-04** (`mcp/tools_checklists.py`): `update_saved_checklist` and `import_checklist_into_trip` validate required argument presence *before* entering `tool_session("trips:write")`, so missing-argument calls fail with `ToolError` prior to scope checking. *(Follow-Up Bug `MO-BUG-02`: argument validation should occur after `tool_session("trips:write")` scope enforcement so under-scoped PATs receive `-32003`; see Section 6.)*
-- **R-05** (`mcp/runtime.py`): Inside `tool_session`, `MCPError` propagates unchanged; `HTTPException`, `FxRateUnavailableError`, and `ValueError` invoke `await ctx.db.rollback()` and raise `ToolError` (`result.isError = True`) carrying the error message; any other `Exception` invokes `await ctx.db.rollback()`, logs the traceback, and raises `ToolError("Unexpected server error while executing tool.")`. *(Follow-Up Bug `MO-BUG-03`: `KeyError` and `decimal.InvalidOperation` currently collapse into the generic server error instead of validation errors; see Section 6.)*
+- **R-04** (`mcp/tools_checklists.py`): `update_saved_checklist` and `import_checklist_into_trip` validate required argument presence *inside* `tool_session("trips:write")`, so under-scoped PATs always receive JSON-RPC `-32003` (`Missing required scope: trips:write`) before argument `ToolError` checks.
+- **R-05** (`mcp/runtime.py`): Inside `tool_session`, `MCPError` propagates unchanged; `ToolError`, `HTTPException`, `FxRateUnavailableError`, Pydantic `ValidationError`, `decimal.InvalidOperation`, `KeyError`, and `ValueError` invoke `await ctx.db.rollback()` and raise descriptive `ToolError` (`result.isError = True`); any other `Exception` invokes `await ctx.db.rollback()`, logs the traceback, and raises `ToolError("Unexpected server error while executing tool.")`.
 - **R-06** (`mcp/runtime.py`, `core/rate_limit.py`): When `rate_limit_bucket` is set on `tool_session`, `enforce_user_rate_limit` raises `HTTPException(429)` on overflow, which `tool_session` intentionally intercepts and maps to HTTP `200` `ToolError` (stripping status `429` and `Retry-After`) per JSON-RPC tool-error convention.
 - **R-07** (`mcp/runtime.py`): Streamable HTTP transport rejects malformed JSON bodies with HTTP `400` (`error.code == -32700`), rejects JSON-RPC batch arrays with HTTP `400` (`error.code == -32602`), and returns HTTP `202` for JSON-RPC notifications such as `notifications/initialized`.
 - **R-08** (`mcp/runtime.py`): Tool results serialize via `json_text` (`json.dumps(..., ensure_ascii=False, indent=2, default=str)`). `parse_iso_datetime` maps blank strings to `None`, 10-char `YYYY-MM-DD` strings to UTC midnight (`00:00:00+00:00`), and naive ISO datetimes to UTC.
@@ -158,12 +158,12 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 - **R-10** (`mcp/tools_trips.py`, `mcp/tools_itinerary.py`):
   - `get_trip` filters `days` by `day_index` when provided, raising `ValueError` if absent.
   - `add_item_by_date` and `move_itinerary_item` resolve `target_date` (`YYYY-MM-DD`) and optional case-insensitive `option_label` (defaulting to `active_option_id`).
-  - `create_day_option` delegates to `clone_day_option` when `clone_from_option_id` is truthy without verifying `clone_from_option_id` belongs to `day_id` and ignores `summary_notes` *(Follow-Up Bug `MO-BUG-03`; see Section 6)*.
-  - `rename_day_option` updates `label` only and cannot modify `summary_notes` (unlike REST `PATCH /api/v1/options/{option_id}`) *(Follow-Up Bug `MO-BUG-03`; see Section 6)*.
+  - `create_day_option` verifies `day_id` ownership and `clone_from_option_id` membership on `day_id` before delegating to `clone_day_option` (and persists optional `summary_notes` when provided), or delegates to `add_day_option` when `clone_from_option_id` is omitted.
+  - `rename_day_option` updates `label` and optional `summary_notes` (matching REST `PATCH /api/v1/options/{option_id}` when `summary_notes` is provided).
 - **R-11** (`mcp/tools_*.py`): `update_trip`, `update_day_title`, `update_itinerary_item`, and `update_expense` (non-FK fields) omit `None` parameters when constructing Pydantic patch models. Only `update_checklist_item` (`clear_due_date`, `clear_notes`) and `update_expense` (`""` -> `None` for `trip_day_id`, `itinerary_item_id`, `paid_by_member_id`) can clear existing nullable values via MCP. *(Known Limitation: scalar nullable fields on general MCP update tools cannot be cleared via `None`.)*
-- **R-12** (`mcp/tools_utilities.py`, `api/v1/fx.py`, `api/v1/airports.py`): `get_fx_rate` declares `to_currency: str = "TWD"`, making the `user.home_currency` fallback unreachable unless `""` is explicitly passed, and enforces `rate_limit_bucket="places"` (matching REST `GET /api/v1/fx/rate` and live-FX expense create/update lookups). *(Follow-Up Bug `MO-BUG-01`: `to_currency` should default to `None` so `user.home_currency` fallback works; see Section 6.)* Conversely, MCP `search_airports` intentionally requires member auth + `trips:read` (no rate limit), whereas REST `GET /api/v1/airports/search` is public and IP-rate-limited.
+- **R-12** (`mcp/tools_utilities.py`, `api/v1/fx.py`, `api/v1/airports.py`): `get_fx_rate` declares `to_currency: str | None = None`, resolving omitted or blank `to_currency` to `ctx.auth_ctx.user.home_currency`, and enforces `rate_limit_bucket="places"` (matching REST `GET /api/v1/fx/rate` and live-FX expense create/update lookups). Conversely, MCP `search_airports` intentionally requires member auth + `trips:read` (no rate limit), whereas REST `GET /api/v1/airports/search` is public and IP-rate-limited.
 - **R-13** (`mcp/tools_*.py`, `api/v1/*.py`): REST routes without 1:1 MCP tool counterparts are `POST /api/v1/shares/{share_token}/clone`, `GET /api/v1/public/trips/{share_token}`, `GET /api/v1/checklist-presets` (folded into `list_saved_checklists`), `POST /api/v1/trips/{trip_id}/checklist` (folded into `add_checklist_items`), and human-only `/me`, `/tokens*`, `/invites/redeem`, `/admin/*`.
-- **R-14** (`mcp/discovery.py`, `.agents/skills/tripilot/SKILL.md`, `api/v1/links.py`): `/llms.txt` lists all 48 MCP tools, while its REST summary for `/api/v1/links/resolve-title` omits `iCloud` and `Notion` (`*.notion.site`) despite both being whitelisted in `links.py` and documented in `SKILL.md`. `SKILL.md` omits 6 of the 48 MCP tool names (`append_day`, `delete_trip_day`, `add_itinerary_item`, `add_item_by_date`, `delete_itinerary_item`, `search_airports`). *(Follow-Up Bug `MO-BUG-04`: sync `/llms.txt` and `SKILL.md` parity with all 48 MCP tools and whitelisted link hosts; see Section 6.)*
+- **R-14** (`mcp/discovery.py`, `.agents/skills/tripilot/SKILL.md`, `api/v1/links.py`): Both `/llms.txt` and `.agents/skills/tripilot/SKILL.md` document all 48 registered MCP tool names in backticks and all 5 whitelisted cloud link providers (`Google Drive`, `Dropbox`, `OneDrive`, `iCloud`, `Notion`), guarded by an automated parity test in `tests/test_mcp_and_llms.py`.
 
 ### AI Discovery (`/gpt-openapi.json` & `/llms.txt`)
 - **R-15** (`mcp/discovery.py`): `GET /gpt-openapi.json` is public, excluded from the default Swagger schema (`include_in_schema=False`), rate-limited under `"public"`, remains active when `APP_ENV=PROD`, and intentionally regenerates the OpenAPI dict dynamically on every request.
@@ -225,8 +225,5 @@ Retained `/api/v1/*` operations (**30 total** across 7 tags/routers):
 2. **DNS-rebinding TOCTOU, unclosed loop-switch client, & manual redirect streams (`R-28`, `R-30`, `R-31`)**: `ensure_public_url_target` resolves DNS prior to `httpx` socket connection; `get_shared_http_client()` replaces old-loop clients (test-only) without closing them; `fetch_cloud_link_title` and `resolve_google_maps_url` bypass `request_with_resilience`.
 3. **Clearing nullable columns via general MCP update tools (`R-11`)**: `update_trip`, `update_day_title`, `update_itinerary_item`, and scalar `update_expense` treat `None` as omitted and cannot clear nullable fields (unlike `update_checklist_item`'s `clear_*` flags and `update_expense`'s `""` FK clear).
 
-### Follow-Up Bugs (To Fix in Separate CL Post-Merge)
-- **`MO-BUG-01`** (`R-12`, `T-21`): **MCP `get_fx_rate` default `"TWD"` blocks `user.home_currency` fallback & omits rate limit.** *As-Is*: `tools_utilities.get_fx_rate` declares `to_currency: str = "TWD"`, making `ctx.auth_ctx.user.home_currency` fallback unreachable unless `""` is explicitly passed, and omits `rate_limit_bucket="places"`. *Expected*: Default `to_currency: str | None = None` to honor `user.home_currency` and align FX rate limiting (`EFX-BUG-05`).
-- **`MO-BUG-02`** (`R-04`, `T-21`): **Pre-scope argument validation in checklist MCP tools.** *As-Is*: `update_saved_checklist` and `import_checklist_into_trip` raise argument `ToolError` before `tool_session("trips:write")` enforces PAT scope. *Expected*: Move argument validation inside `tool_session("trips:write")` so under-scoped PATs consistently receive `-32003`.
-- **`MO-BUG-03`** (`R-05`, `R-10`, `T-21`): **`create_day_option` clone validation, `rename_day_option` notes, & parse-error mapping.** *As-Is*: `create_day_option` skips `day_id` membership validation and ignores `summary_notes` when `clone_from_option_id` is passed; `rename_day_option` cannot modify `summary_notes`; `KeyError` (split parsing) and `decimal.InvalidOperation` collapse into generic `"Unexpected server error while executing tool."`. *Expected*: Validate `day_id` ownership / support `summary_notes` consistently, and map `KeyError`/`InvalidOperation` to descriptive validation `ToolError`s.
-- **`MO-BUG-04`** (`R-14`, `T-21`): **AI discovery & skill parity drift.** *As-Is*: `/llms.txt` omits `iCloud` and `Notion` (`*.notion.site`) under `/api/v1/links/resolve-title`, and `.agents/skills/tripilot/SKILL.md` omits 6 of 48 MCP tool names (`append_day`, `delete_trip_day`, `add_itinerary_item`, `add_item_by_date`, `delete_itinerary_item`, `search_airports`). *Expected*: Restore full parity in `discovery.py` and `SKILL.md` (and consider an automated parity test).
+### Follow-Up Bugs
+None — `MO-BUG-01`..`MO-BUG-04` resolved in `v0.13.9-beta`.

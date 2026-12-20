@@ -1,11 +1,18 @@
 """Tests for Google Places / Maps URL parsing, append-day, and slot choice groups."""
 
+import asyncio
+import socket
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.services.places import PlaceCandidate, parse_google_maps_url
+from app.services.places import (
+    PlaceCandidate,
+    parse_google_maps_url,
+    resolve_google_maps_url,
+)
 from app.services.routing import RouteLegResult
 
 
@@ -209,3 +216,59 @@ async def test_append_day_and_slot_level_choice_groups(
             await api_client.get("/api/v1/stats?year=2026", headers=dev_headers)
         ).json()
         assert 2080.0 <= stats["total_flight_distance_km"] <= 2120.0
+
+
+@pytest.mark.asyncio
+async def test_resolve_google_maps_url_blocks_unsafe_redirect_hops(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """Shortener links redirecting to private IPs/DNS or external hosts abort."""
+    short_url = "https://maps.app.goo.gl/abc123"
+    loop = asyncio.get_running_loop()
+
+    async def _fake_getaddrinfo(
+        host: str, *_args: object, **_kwargs: object
+    ) -> list[tuple[object, ...]]:
+        resolved_ip = "10.0.0.8" if host == "goo.gl" else "142.250.185.14"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (resolved_ip, 0))]
+
+    blocked_targets = (
+        "http://127.0.0.1/internal",
+        "http://169.254.169.254/",
+        "https://goo.gl/maps/private-rebind",
+        "https://evil.example/maps",
+    )
+
+    for redirect_target in blocked_targets:
+        requested_urls: list[str] = []
+
+        def _handler(
+            request: httpx.Request,
+            target: str = redirect_target,
+            seen: list[str] = requested_urls,
+        ) -> httpx.Response:
+            seen.append(str(request.url))
+            if str(request.url) == short_url:
+                return httpx.Response(302, headers={"location": target})
+            raise AssertionError(f"Unsafe redirect hop was requested: {request.url}")
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(_handler)
+        ) as mock_http:
+            with (
+                patch(
+                    "app.services.places.get_shared_http_client",
+                    return_value=mock_http,
+                ),
+                patch.object(loop, "getaddrinfo", side_effect=_fake_getaddrinfo),
+            ):
+                assert await resolve_google_maps_url(short_url) is None
+                requested_urls.clear()
+                resp = await api_client.post(
+                    "/api/v1/places/resolve-url",
+                    headers=dev_headers,
+                    json={"url": short_url},
+                )
+
+        assert resp.status_code == 422
+        assert requested_urls == [short_url]

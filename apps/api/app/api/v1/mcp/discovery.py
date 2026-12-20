@@ -169,12 +169,12 @@ Headers:
 
 Available MCP tools (48 total):
 - Trips & Days: `list_trips`, `get_trip`, `create_trip`, `update_trip`, `delete_trip`, `append_day`, `update_day_title` (`title`, `notes`), `delete_trip_day`
-- Day Options & Routes (Plan A/B): `create_day_option`, `clone_day_option`, `rename_day_option`, `delete_day_option`, `set_active_option`, `recalculate_option_route`
+- Day Options & Routes (Plan A/B): `create_day_option` (`day_id`, `label`, optional `clone_from_option_id`, `summary_notes`), `clone_day_option`, `rename_day_option` (`label`, optional `summary_notes`), `delete_day_option`, `set_active_option`, `recalculate_option_route`
 - Itinerary Items: `add_itinerary_item` (`type`), `add_item_by_date` (`type`), `update_itinerary_item` (flat fields), `delete_itinerary_item`, `select_choice_item`, `reorder_itinerary_items`, `move_itinerary_item` (`target_option_id` or `target_date`)
 - Pre-Trip Checklists & Saved Lists: `list_trip_checklist`, `add_checklist_items` (`group`: `TODO` | `PACKING`, optional `due_date`; max 100 per call, 300 per trip), `update_checklist_item`, `delete_checklist_item`, `list_saved_checklists` (`lang`, `include_items`), `create_saved_checklist`, `update_saved_checklist`, `delete_saved_checklist`, `import_checklist_into_trip` (`preset_ids`, `saved_list_ids`, `source_trip_id`, `lang`: `zh-TW` | `en`)
 - Share Links: `list_trip_shares`, `create_trip_share`, `revoke_trip_share`
 - Places, Airports & Cloud Links: `search_places` (`query`, `lang`, `limit`), `resolve_google_maps_url`, `search_airports` (`query`, `limit`), `resolve_link_title`
-- Expenses, Companions & FX: `list_expenses`, `add_expense` (omit `exchange_rate` for live FX; optional `paid_by_member_id`, `split_type`, `splits`), `update_expense`, `delete_expense`, `add_trip_member`, `update_trip_member`, `delete_trip_member`, `add_trip_settlement`, `delete_trip_settlement`, `get_fx_rate`
+- Expenses, Companions & FX: `list_expenses`, `add_expense` (omit `exchange_rate` for live FX; optional `paid_by_member_id`, `split_type`, `splits`), `update_expense`, `delete_expense`, `add_trip_member`, `update_trip_member`, `delete_trip_member`, `add_trip_settlement`, `delete_trip_settlement`, `get_fx_rate` (optional `to_currency`, defaults to user `home_currency`)
 - Dashboard: `get_travel_stats` (supports `year` and `scope`: `all` | `domestic` | `international`; counts only your own `"Me"` share from split expenses)
 
 ## 3. Option B — ChatGPT Custom GPT Actions / REST API (OpenAPI)
@@ -196,7 +196,7 @@ Key endpoints:
 - `GET /api/v1/places/search?q=...&lang=zh-TW` — geocode places before adding items
 - `POST /api/v1/places/resolve-url` — resolve Google Maps URL
 - `GET /api/v1/fx/rate?from=JPY&to=TWD` — live cached exchange rate
-- `POST /api/v1/links/resolve-title` — extract filename from whitelisted cloud links (Google Drive, Dropbox, OneDrive)
+- `POST /api/v1/links/resolve-title` — extract filename from whitelisted cloud links (Google Drive, Dropbox, OneDrive, iCloud, Notion)
 - `GET /api/v1/trips/{{trip_id}}/expenses` & `POST /api/v1/trips/{{trip_id}}/expenses` (omit `exchange_rate` for auto live FX)
 - `GET /api/v1/stats?year=2026&scope=all|domestic|international`
 

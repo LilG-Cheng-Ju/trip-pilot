@@ -1,16 +1,26 @@
 """Tests for the Remote Streamable HTTP MCP endpoint (/mcp) and public /llms.txt."""
 
 import json
+from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.core.database import Base, configure_sqlite_foreign_keys, get_db
+from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
 from app.services.places import PlaceCandidate
+from app.services.trip_service import TripService
 
 
 @pytest.mark.asyncio
@@ -896,4 +906,636 @@ async def test_remote_mcp_full_parity_tools(
 
     deleted_trip = await _call("delete_trip", {"trip_id": trip_id})
     assert deleted_trip == {"deleted": True, "trip_id": trip_id}
+
+
+@pytest.mark.asyncio
+async def test_mcp_tools_llms_txt_and_skill_md_stay_in_full_parity(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    tools_resp = await api_client.post(
+        "/mcp",
+        headers=dev_headers,
+        json={"jsonrpc": "2.0", "id": 201, "method": "tools/list"},
+    )
+    assert tools_resp.status_code == 200
+    registered_tools = {
+        tool["name"] for tool in tools_resp.json()["result"]["tools"]
+    }
+    assert len(registered_tools) == 48
+
+    llms_resp = await api_client.get("/llms.txt")
+    assert llms_resp.status_code == 200
+    llms_text = llms_resp.text
+
+    repo_root = Path(__file__).resolve().parents[3]
+    skill_path = repo_root / ".agents" / "skills" / "tripilot" / "SKILL.md"
+    skill_text = skill_path.read_text(encoding="utf-8")
+
+    missing_in_llms = sorted(
+        name for name in registered_tools if f"`{name}`" not in llms_text
+    )
+    missing_in_skill = sorted(
+        name for name in registered_tools if f"`{name}`" not in skill_text
+    )
+    assert missing_in_llms == []
+    assert missing_in_skill == []
+
+    expected_link_providers = (
+        "Google Drive",
+        "Dropbox",
+        "OneDrive",
+        "iCloud",
+        "Notion",
+    )
+    for provider in expected_link_providers:
+        assert provider in llms_text
+        assert provider in skill_text
+
+
+@pytest.mark.asyncio
+async def test_mcp_bug_regressions_fx_home_currency_scope_order_and_option_validation(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    async def _raw_call(
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        resp = await api_client.post(
+            "/mcp",
+            headers=headers or dev_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 301,
+                "method": "tools/call",
+                "params": {"name": tool_name, "arguments": arguments},
+            },
+        )
+        assert resp.status_code == 200
+        result: dict[str, Any] = resp.json()
+        return result
+
+    # MO-BUG-01: get_fx_rate defaults omitted/blank to_currency to user.home_currency.
+    me_patch = await api_client.patch(
+        "/api/v1/me",
+        headers=dev_headers,
+        json={"home_currency": "USD"},
+    )
+    assert me_patch.status_code == 200
+    assert me_patch.json()["home_currency"] == "USD"
+
+    class _FakeUsdFx:
+        async def get_rate(self, src: str, dst: str) -> tuple[float, str, bool]:
+            assert src == "JPY"
+            assert dst == "USD"
+            return 0.0067, "fake-fx", True
+
+    with patch(
+        "app.api.v1.mcp.tools_utilities.get_fx_provider",
+        return_value=_FakeUsdFx(),
+    ):
+        omitted_fx = await _raw_call("get_fx_rate", {"from_currency": "jpy"})
+        assert omitted_fx["result"]["isError"] is False
+        omitted_payload = json.loads(omitted_fx["result"]["content"][0]["text"])
+        assert omitted_payload["from_currency"] == "JPY"
+        assert omitted_payload["to_currency"] == "USD"
+        assert omitted_payload["rate"] == pytest.approx(0.0067)
+
+        blank_fx = await _raw_call(
+            "get_fx_rate", {"from_currency": "JPY", "to_currency": "   "}
+        )
+        assert blank_fx["result"]["isError"] is False
+        blank_payload = json.loads(blank_fx["result"]["content"][0]["text"])
+        assert blank_payload["to_currency"] == "USD"
+
+    # MO-BUG-02: under-scoped PAT receives -32003 before checklist arg checks.
+    pat_resp = await api_client.post(
+        "/api/v1/tokens",
+        headers=dev_headers,
+        json={"name": "Read-Only Checklist PAT", "scopes": ["trips:read"]},
+    )
+    assert pat_resp.status_code == 201
+    readonly_pat = {
+        "Authorization": f"Bearer {pat_resp.json()['plaintext_token']}"
+    }
+
+    denied_update = await _raw_call(
+        "update_saved_checklist",
+        {"list_id": "missing-list"},
+        headers=readonly_pat,
+    )
+    assert denied_update["error"]["code"] == -32003
+    assert "trips:write" in denied_update["error"]["message"]
+
+    denied_import = await _raw_call(
+        "import_checklist_into_trip",
+        {"trip_id": "missing-trip"},
+        headers=readonly_pat,
+    )
+    assert denied_import["error"]["code"] == -32003
+    assert "trips:write" in denied_import["error"]["message"]
+
+    missing_update_args = await _raw_call(
+        "update_saved_checklist", {"list_id": "missing-list"}
+    )
+    assert missing_update_args["result"]["isError"] is True
+    assert (
+        "Provide `name` and/or `items`"
+        in missing_update_args["result"]["content"][0]["text"]
+    )
+
+    # MO-BUG-03: create_day_option clone day_id check + summary_notes,
+    # rename_day_option summary_notes, and validation error mapping.
+    trip_body = await _raw_call(
+        "create_trip",
+        {
+            "title": "Option Validation Trip",
+            "start_date": "2026-11-01",
+            "end_date": "2026-11-02",
+            "country_codes": ["JP"],
+            "default_currency": "USD",
+        },
+    )
+    trip = json.loads(trip_body["result"]["content"][0]["text"])
+    day1_id = trip["days"][0]["id"]
+    day1_opt_id = trip["days"][0]["active_option_id"]
+    day2_opt_id = trip["days"][1]["active_option_id"]
+
+    await _raw_call(
+        "add_itinerary_item",
+        {"option_id": day1_opt_id, "type": "SPOT", "title": "Ueno Park"},
+    )
+
+    cross_day_clone = await _raw_call(
+        "create_day_option",
+        {
+            "day_id": day1_id,
+            "label": "Cross-Day Invalid Clone",
+            "clone_from_option_id": day2_opt_id,
+        },
+    )
+    assert cross_day_clone["result"]["isError"] is True
+    assert (
+        "does not belong to this day"
+        in cross_day_clone["result"]["content"][0]["text"]
+    )
+
+    cloned_with_notes_res = await _raw_call(
+        "create_day_option",
+        {
+            "day_id": day1_id,
+            "label": "Plan B · Rainy",
+            "clone_from_option_id": day1_opt_id,
+            "summary_notes": "Indoor museum alternative",
+        },
+    )
+    assert cloned_with_notes_res["result"]["isError"] is False
+    cloned_opt = json.loads(
+        cloned_with_notes_res["result"]["content"][0]["text"]
+    )
+    assert cloned_opt["trip_day_id"] == day1_id
+    assert cloned_opt["label"] == "Plan B · Rainy"
+    assert cloned_opt["summary_notes"] == "Indoor museum alternative"
+    assert len(cloned_opt["items"]) == 1
+
+    renamed_with_notes_res = await _raw_call(
+        "rename_day_option",
+        {
+            "option_id": cloned_opt["id"],
+            "label": "Plan B · Heavy Rain",
+            "summary_notes": "Subway + museum pass",
+        },
+    )
+    assert renamed_with_notes_res["result"]["isError"] is False
+    renamed_opt = json.loads(
+        renamed_with_notes_res["result"]["content"][0]["text"]
+    )
+    assert renamed_opt["label"] == "Plan B · Heavy Rain"
+    assert renamed_opt["summary_notes"] == "Subway + museum pass"
+
+    # Omitting summary_notes on rename_day_option preserves existing notes.
+    renamed_label_only_res = await _raw_call(
+        "rename_day_option",
+        {"option_id": cloned_opt["id"], "label": "Plan B · Drizzle"},
+    )
+    renamed_label_only = json.loads(
+        renamed_label_only_res["result"]["content"][0]["text"]
+    )
+    assert renamed_label_only["label"] == "Plan B · Drizzle"
+    assert renamed_label_only["summary_notes"] == "Subway + museum pass"
+
+    blank_label_err = await _raw_call(
+        "create_day_option", {"day_id": day1_id, "label": "   "}
+    )
+    assert blank_label_err["result"]["isError"] is True
+    assert (
+        "Unexpected server error"
+        not in blank_label_err["result"]["content"][0]["text"]
+    )
+
+    missing_member_err = await _raw_call(
+        "add_expense",
+        {
+            "trip_id": trip["id"],
+            "title": "Split Missing Member",
+            "category": "FOOD",
+            "amount_original": 40,
+            "currency_original": "USD",
+            "split_type": "EXACT",
+            "splits": [{"amount_original": 40}],
+        },
+    )
+    assert missing_member_err["result"]["isError"] is True
+    missing_member_text = missing_member_err["result"]["content"][0]["text"]
+    assert "Missing required field: member_id" in missing_member_text
+    assert "Unexpected server error" not in missing_member_text
+
+    bad_decimal_err = await _raw_call(
+        "add_expense",
+        {
+            "trip_id": trip["id"],
+            "title": "Split Invalid Decimal",
+            "category": "FOOD",
+            "amount_original": 40,
+            "currency_original": "USD",
+            "split_type": "EXACT",
+            "splits": [{"member_id": "m1", "amount_original": "not-a-decimal"}],
+        },
+    )
+    assert bad_decimal_err["result"]["isError"] is True
+    bad_decimal_text = bad_decimal_err["result"]["content"][0]["text"]
+    assert "Invalid decimal value" in bad_decimal_text
+    assert "Unexpected server error" not in bad_decimal_text
+
+
+@pytest.mark.asyncio
+async def test_mcp_day_options_choice_items_and_companion_settlement_tools(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    async def _call(
+        tool_name: str, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        resp = await api_client.post(
+            "/mcp",
+            headers=dev_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 401,
+                "method": "tools/call",
+                "params": {"name": tool_name, "arguments": arguments},
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "error" not in body, body
+        assert body["result"]["isError"] is False, body
+        parsed: dict[str, Any] = json.loads(
+            body["result"]["content"][0]["text"]
+        )
+        return parsed
+
+    trip = await _call(
+        "create_trip",
+        {
+            "title": "Tainan Food & Friends",
+            "start_date": "2026-12-05",
+            "end_date": "2026-12-05",
+            "country_codes": ["TW"],
+            "default_currency": "TWD",
+        },
+    )
+    trip_id = str(trip["id"])
+    day1_id = str(trip["days"][0]["id"])
+    opt_a_id = str(trip["days"][0]["active_option_id"])
+
+    appended_day = await _call("append_day", {"trip_id": trip_id})
+    assert appended_day["day_index"] == 2
+    assert appended_day["date"] == "2026-12-06"
+
+    opt_b = await _call(
+        "create_day_option",
+        {
+            "day_id": day1_id,
+            "label": "Plan B",
+            "summary_notes": "Anping coastal loop",
+        },
+    )
+    opt_b_id = str(opt_b["id"])
+    assert opt_b["summary_notes"] == "Anping coastal loop"
+
+    opt_c = await _call(
+        "clone_day_option", {"option_id": opt_a_id, "label": "Plan C"}
+    )
+    opt_c_id = str(opt_c["id"])
+
+    renamed_c = await _call(
+        "rename_day_option",
+        {
+            "option_id": opt_c_id,
+            "label": "Plan C · Night Market",
+            "summary_notes": "Garden Night Market focus",
+        },
+    )
+    assert renamed_c["label"] == "Plan C · Night Market"
+    assert renamed_c["summary_notes"] == "Garden Night Market focus"
+
+    activated_day = await _call(
+        "set_active_option", {"day_id": day1_id, "option_id": opt_b_id}
+    )
+    assert activated_day["active_option_id"] == opt_b_id
+
+    after_delete_day = await _call("delete_day_option", {"option_id": opt_c_id})
+    assert {o["id"] for o in after_delete_day["options"]} == {
+        opt_a_id,
+        opt_b_id,
+    }
+
+    primary_lunch = await _call(
+        "add_itinerary_item",
+        {"option_id": opt_b_id, "type": "FOOD", "title": "Beef Soup A"},
+    )
+    alt_lunch = await _call(
+        "add_itinerary_item",
+        {
+            "option_id": opt_b_id,
+            "type": "FOOD",
+            "title": "Eel Noodles B",
+            "alternative_for_item_id": primary_lunch["id"],
+        },
+    )
+    selected_opt = await _call(
+        "select_choice_item", {"item_id": alt_lunch["id"]}
+    )
+    items_by_id = {item["id"]: item for item in selected_opt["items"]}
+    assert items_by_id[alt_lunch["id"]]["is_selected"] is True
+    assert items_by_id[primary_lunch["id"]]["is_selected"] is False
+
+    deleted_item = await _call(
+        "delete_itinerary_item", {"item_id": primary_lunch["id"]}
+    )
+    assert deleted_item == {"deleted": True, "item_id": primary_lunch["id"]}
+
+    alice = await _call(
+        "add_trip_member",
+        {"trip_id": trip_id, "name": "Alice", "avatar_color": "#10B981"},
+    )
+    temp_guest = await _call(
+        "add_trip_member", {"trip_id": trip_id, "name": "Temp Guest"}
+    )
+
+    updated_alice = await _call(
+        "update_trip_member",
+        {
+            "member_id": alice["id"],
+            "name": "Alice Lin",
+            "avatar_color": "#2563EB",
+        },
+    )
+    assert updated_alice["name"] == "Alice Lin"
+    assert updated_alice["avatar_color"] == "#2563EB"
+
+    deleted_guest = await _call(
+        "delete_trip_member", {"member_id": temp_guest["id"]}
+    )
+    assert deleted_guest == {"deleted": True, "member_id": temp_guest["id"]}
+
+    ledger_before = await _call("list_expenses", {"trip_id": trip_id})
+    self_member = next(
+        m for m in ledger_before["members"] if m["is_default_self"]
+    )
+
+    await _call(
+        "add_expense",
+        {
+            "trip_id": trip_id,
+            "title": "Shared Dinner",
+            "category": "FOOD",
+            "amount_original": 1000,
+            "currency_original": "TWD",
+            "paid_by_member_id": self_member["id"],
+            "split_type": "EQUAL",
+            "splits": [
+                {"member_id": self_member["id"]},
+                {"member_id": updated_alice["id"]},
+            ],
+        },
+    )
+
+    settlement = await _call(
+        "add_trip_settlement",
+        {
+            "trip_id": trip_id,
+            "from_member_id": updated_alice["id"],
+            "to_member_id": self_member["id"],
+            "amount_home": 500,
+            "settled_at": "2026-12-06",
+            "notes": "Line Pay transfer",
+        },
+    )
+    assert float(settlement["amount_home"]) == pytest.approx(500.0)
+    assert settlement["notes"] == "Line Pay transfer"
+
+    deleted_settlement = await _call(
+        "delete_trip_settlement", {"settlement_id": settlement["id"]}
+    )
+    assert deleted_settlement == {
+        "deleted": True,
+        "settlement_id": settlement["id"],
+    }
+    ledger_after = await _call("list_expenses", {"trip_id": trip_id})
+    assert ledger_after["settlements"] == []
+
+
+@pytest.mark.asyncio
+async def test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback() -> (
+    None
+):
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    shared_session = session_factory()
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        yield shared_session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        allowed_emails="friend@example.test",
+        rate_limit_enabled=True,
+        rate_limit_places_per_min=1,
+    )
+    app = create_app(settings_override=prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    fake_candidate = PlaceCandidate(
+        name="Taipei 101",
+        address="Taipei, Taiwan",
+        latitude=25.0339,
+        longitude=121.5644,
+        google_maps_url="https://maps.google.com/?cid=101",
+        provider="google_places",
+    )
+
+    class _FakePlaceProvider:
+        async def search(
+            self, query: str, language: str = "zh-TW", limit: int = 5
+        ) -> list[PlaceCandidate]:
+            del query, language, limit
+            return [fake_candidate]
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            with (
+                patch("app.core.auth._ensure_firebase_initialized"),
+                patch(
+                    "app.core.auth.firebase_auth.verify_id_token",
+                    return_value={
+                        "uid": "uid-friend-mcp",
+                        "email": "friend@example.test",
+                    },
+                ),
+            ):
+                tok_resp = await client.post(
+                    "/api/v1/tokens",
+                    headers={"Authorization": "Bearer friend-firebase-tok"},
+                    json={
+                        "name": "Friend MCP PAT",
+                        "scopes": ["trips:read", "trips:write"],
+                    },
+                )
+                assert tok_resp.status_code == 201
+                pat_headers = {
+                    "Authorization": f"Bearer {tok_resp.json()['plaintext_token']}"
+                }
+
+            with patch(
+                "app.api.v1.mcp.get_place_search_provider",
+                return_value=_FakePlaceProvider(),
+            ):
+                first_places = await client.post(
+                    "/mcp",
+                    headers=pat_headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 501,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "search_places",
+                            "arguments": {"query": "Taipei 101"},
+                        },
+                    },
+                )
+                assert first_places.status_code == 200
+                assert first_places.json()["result"]["isError"] is False
+
+                second_places = await client.post(
+                    "/mcp",
+                    headers=pat_headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 502,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "search_places",
+                            "arguments": {"query": "Taipei 101"},
+                        },
+                    },
+                )
+                assert second_places.status_code == 200
+                assert "Retry-After" not in second_places.headers
+                assert second_places.json()["result"]["isError"] is True
+                assert (
+                    "Rate limit exceeded"
+                    in second_places.json()["result"]["content"][0]["text"]
+                )
+
+            # Unhandled RuntimeError after flushing a DB write rolls back cleanly.
+            created_resp = await client.post(
+                "/mcp",
+                headers=pat_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 503,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "create_trip",
+                        "arguments": {
+                            "title": "Atomic Rollback Trip",
+                            "start_date": "2026-12-10",
+                            "end_date": "2026-12-10",
+                            "country_codes": ["TW"],
+                            "default_currency": "TWD",
+                        },
+                    },
+                },
+            )
+            created_trip = json.loads(
+                created_resp.json()["result"]["content"][0]["text"]
+            )
+            trip_id = str(created_trip["id"])
+
+            async def _flushing_runtime_crash(
+                self: TripService, target_trip_id: str, user_id: str
+            ) -> Any:
+                trip_obj = await self.repo.get_detail(target_trip_id, user_id)
+                assert trip_obj is not None
+                trip_obj.title = "Dirty Flushed Title That Must Roll Back"
+                await self.db.flush()
+                raise RuntimeError("sensitive internal crash detail")
+
+            with patch.object(
+                TripService, "append_day", new=_flushing_runtime_crash
+            ):
+                crash_resp = await client.post(
+                    "/mcp",
+                    headers=pat_headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 504,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "append_day",
+                            "arguments": {"trip_id": trip_id},
+                        },
+                    },
+                )
+            assert crash_resp.status_code == 200
+            crash_result = crash_resp.json()["result"]
+            assert crash_result["isError"] is True
+            assert (
+                "Unexpected server error while executing tool."
+                in crash_result["content"][0]["text"]
+            )
+            assert "sensitive" not in crash_resp.text
+
+            verify_resp = await client.post(
+                "/mcp",
+                headers=pat_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 505,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "get_trip",
+                        "arguments": {"trip_id": trip_id},
+                    },
+                },
+            )
+            verified_trip = json.loads(
+                verify_resp.json()["result"]["content"][0]["text"]
+            )
+            assert verified_trip["title"] == "Atomic Rollback Trip"
+            assert len(verified_trip["days"]) == 1
+    finally:
+        await shared_session.close()
+        reset_rate_limiters()
+        await engine.dispose()
+
 

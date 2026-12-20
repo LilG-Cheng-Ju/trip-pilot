@@ -175,9 +175,9 @@ async def update_saved_checklist(
     items: list[ChecklistListEntry] | None = None,
 ) -> str:
     """Rename a saved list and/or replace all of its entries (full overwrite)."""
-    if name is None and items is None:
-        raise ToolError("Provide `name` and/or `items` to update.")
     async with tool_session("trips:write") as ctx:
+        if name is None and items is None:
+            raise ToolError("Provide `name` and/or `items` to update.")
         fields: dict[str, Any] = {}
         if name is not None:
             fields["name"] = name
@@ -213,11 +213,16 @@ async def import_checklist_into_trip(
     of built-in preset titles, so match it to the user's language. Existing
     titles are skipped; completion and due dates are reset when cloning a trip.
     """
-    if not preset_ids and not saved_list_ids and not (source_trip_id or "").strip():
-        raise ToolError(
-            "Provide at least one of preset_ids, saved_list_ids, or source_trip_id."
-        )
     async with tool_session("trips:write") as ctx:
+        if (
+            not preset_ids
+            and not saved_list_ids
+            and not (source_trip_id or "").strip()
+        ):
+            raise ToolError(
+                "Provide at least one of preset_ids, saved_list_ids, "
+                "or source_trip_id."
+            )
         result = await ChecklistService(ctx.db).import_into_trip(
             trip_id,
             ctx.auth_ctx.user.id,

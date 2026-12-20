@@ -8,6 +8,8 @@
   - `apps/api/tests/test_ops_security.py`
   - `apps/api/tests/test_http_resilience.py`
   - `apps/api/tests/test_healthz.py`
+  - `apps/api/tests/test_links.py`
+  - `apps/api/tests/test_places_and_choices.py`
   - `apps/api/tests/test_admin_and_invites.py` (uninvited member check on `POST /mcp`)
 
 ---
@@ -15,9 +17,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `35` (`T-01`..`T-35`)
-- **`[COVERED]`**: `23` (including partial timeout note on `T-28`)
-- **`[MISSING TEST]`**: `11` (`T-05`, `T-15`..`T-20`, `T-22`, `T-33`, `T-34`, `T-35`)
-- **`[DEFERRED — Follow-Up Bug]`**: `1` (`T-21`)
+- **`[COVERED]`**: `29`
+- **`[MISSING TEST]`**: `6` (`T-15`..`T-17`, `T-19`, `T-20`, `T-22`)
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -57,12 +59,13 @@
   - `apps/api/tests/test_mcp_and_llms.py::test_mcp_auto_fx_expense_flat_patches_and_schema_parity`
   - `apps/api/tests/test_mcp_and_llms.py::test_remote_mcp_full_parity_tools`
 
-### T-05: MCP Companion Split/Settlement & DayOption Variant Tools `[MISSING TEST]`
+### T-05: MCP Companion Split/Settlement & DayOption Variant Tools `[COVERED]`
 - **Linked Rules**: `R-09`, `R-10`
 - **Given**: An authorized member with `trips:write` and `expenses:write` scopes and an existing trip.
 - **When**: The caller invokes `append_day`, `create_day_option`, `clone_day_option`, `rename_day_option`, `set_active_option`, `delete_day_option`, `select_choice_item`, `delete_itinerary_item`, `add_trip_member`, `update_trip_member`, `delete_trip_member`, `add_trip_settlement`, and `delete_trip_settlement` via `POST /mcp`.
 - **Then**: Each tool mutates the database via `TripService` / `ExpenseService` and returns serialized response JSON.
-- **Status**: `[MISSING TEST]` (no direct MCP tool invocation tests cover these 13 tools).
+- **Covered By**:
+  - `apps/api/tests/test_mcp_and_llms.py::test_mcp_day_options_choice_items_and_companion_settlement_tools`
 
 ### T-06: Public `/llms.txt` Integration Guide `[COVERED]`
 - **Linked Rules**: `R-14`, `R-19`
@@ -167,12 +170,13 @@
 - **Then**: Unreferenced schemas (e.g., `AdminUserItem`, `ChecklistListResponse`) are absent from `components.schemas`, and colliding `operationId`s receive `_2`, `_3` suffixes within 64 chars.
 - **Status**: `[MISSING TEST]`
 
-### T-18: `DEV` Docs CSP Relaxation vs. Public Discovery `Cache-Control` `[MISSING TEST]`
+### T-18: `DEV` Docs CSP Relaxation vs. Public Discovery `Cache-Control` `[COVERED]`
 - **Linked Rules**: `R-22`, `R-25`
 - **Given**: An app instantiated with `Settings(app_env="DEV")`.
 - **When**: Clients request `GET /api/v1/docs`, `GET /api/v1/redoc`, `GET /llms.txt`, and `GET /gpt-openapi.json`.
 - **Then**: `/api/v1/docs` and `/api/v1/redoc` return `200` with `Content-Security-Policy: frame-ancestors 'none'` and `Cache-Control: no-store`, while `/llms.txt` and `/gpt-openapi.json` return `"default-src 'none'; frame-ancestors 'none'"` and omit `Cache-Control: no-store`.
-- **Status**: `[MISSING TEST]`
+- **Covered By**:
+  - `apps/api/tests/test_ops_security.py::test_dev_docs_csp_relaxation_vs_public_discovery_headers`
 
 ### T-19: Structured Cloud JSON Logging & Handler Idempotency `[MISSING TEST]`
 - **Linked Rules**: `R-27`
@@ -188,12 +192,14 @@
 - **Then**: Stale/oldest keys evict cleanly without unbounded growth; `limit <= 0` never throttles; `abort_probe()` clears the in-flight half-open probe flag so the next probe is not permanently locked out.
 - **Status**: `[MISSING TEST]`
 
-### T-21: Asymmetric MCP Behavior (`get_fx_rate` Default, Pre-Scope Checklist Validation, `create_day_option` Clone, Parity Drift) `[DEFERRED — MO-BUG-01..04]`
-- **Linked Rules**: `R-04`, `R-10`, `R-11`, `R-12`, `R-14`
-- **Given**: Current As-Is MCP wrappers and docs.
-- **When**: A non-TWD user calls `get_fx_rate("JPY")` without `to_currency`; an under-scoped PAT calls `import_checklist_into_trip(trip_id="t1")` with no sources; `create_day_option` passes both `clone_from_option_id` and `summary_notes`; or `SKILL.md` is compared against `mcp_server.list_tools()`.
-- **Then**: *Current As-Is*: `get_fx_rate` uses `"TWD"` instead of `user.home_currency` and bypasses rate limiting; `import_checklist_into_trip` raises `ToolError` instead of `-32003`; `create_day_option` ignores `summary_notes` and `day_id` mismatch; `SKILL.md` omits 6 MCP tools. *Expected Post-Fix*: default `to_currency=None` (+ FX rate limit), enforce PAT scope before argument checks, validate `day_id`/support `summary_notes` (+ map `KeyError`/`InvalidOperation`), and restore `/llms.txt` & `SKILL.md` parity.
-- **Status**: `[DEFERRED — MO-BUG-01, MO-BUG-02, MO-BUG-03, MO-BUG-04]`
+### T-21: MCP `get_fx_rate` Home-Currency Fallback, Scope-First Checklist Validation, `create_day_option` / `rename_day_option` Parity & AI Discovery/Skill Parity `[COVERED]`
+- **Linked Rules**: `R-04`, `R-05`, `R-10`, `R-12`, `R-14`
+- **Given**: MCP wrappers, `/llms.txt`, and `.agents/skills/tripilot/SKILL.md`.
+- **When**: A non-TWD user calls `get_fx_rate("JPY")` without `to_currency`; an under-scoped PAT calls `update_saved_checklist` or `import_checklist_into_trip` with missing arguments; `create_day_option` clones with `summary_notes` or a cross-day `clone_from_option_id`; `rename_day_option` updates `summary_notes`; invalid split/Decimal arguments trigger `KeyError` / `InvalidOperation` / `ValidationError`; and `tools/list` is compared against `/llms.txt` and `SKILL.md`.
+- **Then**: `get_fx_rate` defaults `to_currency=None` to `user.home_currency` and enforces `rate_limit_bucket="places"`; under-scoped PAT calls return JSON-RPC `-32003` before argument `ToolError`s; `create_day_option` rejects cross-day clone IDs and persists `summary_notes`; `rename_day_option` updates `summary_notes`; `KeyError`, `InvalidOperation`, and `ValidationError` roll back `ctx.db` and return descriptive validation `ToolError`s; and all 48 MCP tools plus all 5 whitelisted cloud link providers (`Google Drive`, `Dropbox`, `OneDrive`, `iCloud`, `Notion`) stay in full parity across `/llms.txt` and `SKILL.md`.
+- **Covered By**:
+  - `apps/api/tests/test_mcp_and_llms.py::test_mcp_tools_llms_txt_and_skill_md_stay_in_full_parity`
+  - `apps/api/tests/test_mcp_and_llms.py::test_mcp_bug_regressions_fx_home_currency_scope_order_and_option_validation`
 
 ### T-22: CORS Preflight (`OPTIONS`) Bypass of Request-ID & Security Headers `[MISSING TEST]`
 - **Linked Rules**: `R-26`
@@ -249,11 +255,12 @@
 
 ### T-28: `/readyz` Database Failure & Timeout Masking `[COVERED]`
 - **Linked Rules**: `R-21`
-- **Given**: A DB session raising an exception containing connection credentials (`postgresql://secret_user:secret_pw@db.internal/prod`).
+- **Given**: A DB session raising an exception containing connection credentials (`postgresql://secret_user:secret_pw@db.internal/prod`) or exceeding `asyncio.wait_for(..., timeout=2.0)`.
 - **When**: A client calls `GET /readyz`.
-- **Then**: `/readyz` returns HTTP `503 {"status": "unavailable", "service": "tripilot-api", "database": "unavailable"}` with zero credential leakage. *(Note: the 2.0s `asyncio.wait_for` timeout branch is currently `[MISSING TEST]`.)*
+- **Then**: `/readyz` returns HTTP `503 {"status": "unavailable", "service": "tripilot-api", "database": "unavailable"}` with zero credential or stack-trace leakage.
 - **Covered By**:
   - `apps/api/tests/test_healthz.py::test_readyz_returns_503_without_leaking_internals_when_db_fails`
+  - `apps/api/tests/test_healthz.py::test_readyz_returns_503_when_db_probe_times_out`
 
 ### T-29: Sliding-Window Rate Limiting & Admin Exemptions Across Firebase and PAT `[COVERED]`
 - **Linked Rules**: `R-32`, `R-33`, `R-34`
@@ -289,23 +296,28 @@
   - `apps/api/tests/test_http_resilience.py::test_circuit_breaker_opens_and_recovers_after_cooldown`
   - `apps/api/tests/test_http_resilience.py::test_places_search_maps_circuit_open_to_503`
 
-### T-33: Public Discovery Rate Limit (`429`) & Shared `"public"` Bucket `[MISSING TEST]`
+### T-33: Public Discovery Rate Limit (`429`) & Shared `"public"` Bucket `[COVERED]`
 - **Linked Rules**: `R-15`, `R-19`, `R-34`
 - **Given**: A `PROD` app with `rate_limit_enabled=True` and `rate_limit_public_per_min=2`.
 - **When**: One client IP makes consecutive requests across `/gpt-openapi.json`, `/llms.txt`, and `/api/v1/airports/search`.
-- **Then**: The 3rd request within 60 seconds receives HTTP `429` with `Retry-After` header because all public routes share `ip:{host}:public`.
-- **Status**: `[MISSING TEST]`
+- **Then**: The 3rd request within 60 seconds receives HTTP `429` with `Retry-After` header because all public routes share `ip:{host}:public` (including direct `429` + `Retry-After` responses on `/gpt-openapi.json` and `/llms.txt`).
+- **Covered By**:
+  - `apps/api/tests/test_ops_security.py::test_public_discovery_endpoints_share_ip_rate_limit_bucket`
 
-### T-34: Redirect-Hop SSRF & Content Guard in `fetch_cloud_link_title` & `resolve_google_maps_url` `[MISSING TEST]`
+### T-34: Redirect-Hop SSRF & Content Guard in `fetch_cloud_link_title` & `resolve_google_maps_url` `[COVERED]`
 - **Linked Rules**: `R-30`, `R-31`
-- **Given**: A whitelisted cloud URL (`drive.google.com`) or short Maps URL (`maps.app.goo.gl`) returning `302` to `http://127.0.0.1/admin` or a non-whitelisted host, or returning `200` `application/pdf` or oversized (`> 32 KiB`) HTML.
+- **Given**: A whitelisted cloud URL (`drive.google.com`) or short Maps URL (`maps.app.goo.gl`) returning `302` to `http://127.0.0.1/admin`, `http://169.254.169.254/...`, a private DNS-resolved host (`10.0.0.8`), or a non-whitelisted host, or returning `200` `application/pdf` or oversized (`> 32 KiB`) HTML.
 - **When**: `fetch_cloud_link_title` or `resolve_google_maps_url` processes the stream/redirects.
-- **Then**: Disallowed/private redirects abort immediately and return `None` (`200 {"title": null}` on `/links/resolve-title`; `422` on `/places/resolve-url`); non-HTML returns `None`; HTML reads stop at `32,768` bytes.
-- **Status**: `[MISSING TEST]`
+- **Then**: Disallowed/private redirects abort immediately without requesting the blocked hop and return `None` (`200 {"title": null}` on `/links/resolve-title`; `422` on `/places/resolve-url`); non-HTML skips body extraction and returns `None`; HTML reads stop at `32,768` bytes.
+- **Covered By**:
+  - `apps/api/tests/test_links.py::test_resolve_link_title_blocks_unsafe_redirect_hops`
+  - `apps/api/tests/test_links.py::test_resolve_link_title_skips_non_html_and_caps_oversized_streams`
+  - `apps/api/tests/test_places_and_choices.py::test_resolve_google_maps_url_blocks_unsafe_redirect_hops`
 
-### T-35: MCP Rate-Limit `ToolError` Masking & DB Rollback on Unhandled Exception `[MISSING TEST]`
+### T-35: MCP Rate-Limit `ToolError` Masking & DB Rollback on Unhandled Exception `[COVERED]`
 - **Linked Rules**: `R-05`, `R-06`
 - **Given**: A `PROD` app with `rate_limit_enabled=True`, `rate_limit_places_per_min=1`, or an MCP tool raising an unexpected `RuntimeError` after flushing a DB row.
 - **When**: A non-admin caller invokes `search_places` twice, or triggers the unexpected `RuntimeError`.
 - **Then**: The 2nd `search_places` call returns HTTP `200` with `result.isError == True` (`"Rate limit exceeded..."`) rather than HTTP `429` + `Retry-After` (Intentional As-Is); the unexpected `RuntimeError` rolls back `ctx.db` and returns `"Unexpected server error while executing tool."`.
-- **Status**: `[MISSING TEST]`
+- **Covered By**:
+  - `apps/api/tests/test_mcp_and_llms.py::test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback`

@@ -278,7 +278,7 @@
   color: var(--color-text-secondary);
 }
 
-.field input,
+.field input:not(.mat-mdc-input-element):not(.sr-date-input),
 .field select,
 .field textarea {
   width: 100%;
@@ -292,7 +292,7 @@
   font-size: 0.875rem;
 }
 
-.field input:not([type='checkbox']):not([type='radio']) {
+.field input:not([type='checkbox']):not([type='radio']):not(.mat-mdc-input-element):not(.sr-date-input) {
   height: 40px;
 }
 
@@ -318,8 +318,8 @@
   }
 }
 
-.field input:focus,
-.field input:focus-visible,
+.field input:not(.mat-mdc-input-element):not(.sr-date-input):focus,
+.field input:not(.mat-mdc-input-element):not(.sr-date-input):focus-visible,
 .field select:focus,
 .field select:focus-visible,
 .field textarea:focus,
@@ -334,7 +334,7 @@
   cursor: not-allowed;
 }
 
-.field.has-error input,
+.field.has-error input:not(.mat-mdc-input-element):not(.sr-date-input),
 .field.has-error select {
   border-color: var(--color-danger);
 }
