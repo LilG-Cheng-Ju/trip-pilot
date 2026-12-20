@@ -30,6 +30,7 @@ import { resolveCountryMapCenter } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ItemType, ItineraryItem, TripDay } from '../../core/models/tripilot.models';
+import { ConnectivityService } from '../../core/network/connectivity.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { isImeComposing, readInputValue } from '../../core/utils/form-events.utils';
 import {
@@ -133,13 +134,17 @@ export class ItineraryPageComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly network = inject(NetworkStatusService);
+  private readonly connectivity = inject(ConnectivityService);
   private readonly tripStore = inject(TripStore);
   private readonly route = inject(ActivatedRoute);
   private readonly modalStack = inject(ModalStackService);
   private readonly clock = inject(CURRENT_TIME_PROVIDER);
 
   protected readonly isOfflineReadOnly = computed(
-    () => !this.network.isOnline() || this.store.usingOfflineCache(),
+    () =>
+      !this.network.isOnline() ||
+      this.connectivity.isServerUnreachable() ||
+      this.store.usingOfflineCache(),
   );
 
   protected readonly addTypeMenuOpen = signal(false);

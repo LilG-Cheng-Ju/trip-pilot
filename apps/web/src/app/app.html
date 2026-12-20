@@ -235,11 +235,13 @@
     />
   }
 
-  @if (!network.isOnline()) {
-    <div class="offline-bar" role="status" aria-live="polite">
-      <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
-      <span>{{ 'sync.deviceOffline' | t }}</span>
-    </div>
+  @if (!hideAppChrome()) {
+    <app-connectivity-pill
+      [state]="connectivity.pillState()"
+      [hasTopbar]="true"
+      [retrying]="connectivity.isRetrying()"
+      (retryRequested)="onConnectivityRetry()"
+    />
   }
 
   <main id="main-content" class="main-canvas" tabindex="-1">

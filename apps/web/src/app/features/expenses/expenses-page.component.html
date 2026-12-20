@@ -9,13 +9,6 @@
     <app-trip-subnav [tripId]="tripId()" [title]="'expenses.title' | t" />
   }
 
-  @if (isOfflineReadOnly()) {
-    <p class="offline-notice" role="status">
-      <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
-      <span>{{ 'sync.offlineReadOnly' | t }}</span>
-    </p>
-  }
-
   @if (expenseStore.error(); as err) {
     <div class="error-banner" role="alert">
       <span>{{ err }}</span>

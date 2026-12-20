@@ -23,6 +23,7 @@ import {
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ExpenseCategory, ExpenseItem, TripDay, TripMember } from '../../core/models/tripilot.models';
+import { ConnectivityService } from '../../core/network/connectivity.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { isIncompleteNumberInput, readInputValue } from '../../core/utils/form-events.utils';
 import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
@@ -81,11 +82,17 @@ export class ExpensesPageComponent implements OnInit, OnDestroy {
   private readonly authStore = inject(AuthStore);
   protected readonly i18n = inject(I18nService);
   private readonly network = inject(NetworkStatusService);
+  private readonly connectivity = inject(ConnectivityService);
   private readonly fxResolver = inject(FxRateResolverService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  protected readonly isOfflineReadOnly = computed(() => !this.network.isOnline());
+  protected readonly isOfflineReadOnly = computed(
+    () =>
+      !this.network.isOnline() ||
+      this.connectivity.isServerUnreachable() ||
+      this.expenseStore.usingOfflineCache(),
+  );
 
   protected readonly tripId = signal('');
   protected readonly showMore = signal(false);

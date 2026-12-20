@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.0-beta (2026-12-21) — 本地快取秒開與連線狀態分級
+*Instant Offline Opening & Smart Sync*
+
+- 開啟 App 立即顯示本機行程與花費，冷啟動與弱網免等待
+- 背景同步滿四秒才輕量提醒，僅送出變更時顯示喚醒畫面
+- 區分離線與無法連線伺服器，回前景或點重試後自動恢復
+
 ## v0.13.9-beta (2026-12-20) — AI 助理工具對齊與安全防護強化
 *AI Assistant Parity & Security Hardening*
 

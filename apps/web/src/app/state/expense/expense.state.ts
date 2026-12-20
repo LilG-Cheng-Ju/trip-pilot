@@ -9,7 +9,10 @@ import {
   TripMember,
   TripSettlement,
 } from '../../core/models/tripilot.models';
-import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
+import {
+  extractApiErrorMessage,
+  isConnectivityOrGatewayFailure,
+} from '../../core/utils/http-error.utils';
 
 export interface ItemExpenseSummary {
   count: number;
@@ -23,6 +26,7 @@ export interface ExpenseState {
   selectedItemId: string | null;
   selectedMemberId: string | null;
   loading: boolean;
+  usingOfflineCache: boolean;
   error: string | null;
 }
 
@@ -32,6 +36,7 @@ export const initialExpenseState: ExpenseState = {
   selectedItemId: null,
   selectedMemberId: null,
   loading: false,
+  usingOfflineCache: false,
   error: null,
 };
 
@@ -96,7 +101,7 @@ export function commitExpenseSummary(
   next: TripExpensesSummary,
 ): void {
   cache.set(`expenses.${tripId}`, next);
-  patchState(store, { summary: next, error: null });
+  patchState(store, { summary: next, usingOfflineCache: false, error: null });
 }
 
 export async function reloadTripExpenses(
@@ -105,13 +110,23 @@ export async function reloadTripExpenses(
   cache: OfflineCacheService,
   runtime: ExpenseRuntime,
   tripId: string,
+  isOnline = true,
 ): Promise<void> {
   const seq = ++runtime.loadSeq;
   const cached = cache.get<TripExpensesSummary>(`expenses.${tripId}`);
   if (cached && store.summary()?.trip_id !== tripId) {
-    patchState(store, { summary: cached, loading: false, error: null });
+    patchState(store, {
+      summary: cached,
+      loading: false,
+      usingOfflineCache: false,
+      error: null,
+    });
   } else {
-    patchState(store, { loading: store.summary()?.trip_id !== tripId, error: null });
+    patchState(store, {
+      loading: store.summary()?.trip_id !== tripId,
+      usingOfflineCache: false,
+      error: null,
+    });
   }
   try {
     const summary = await api.listExpenses(tripId);
@@ -119,15 +134,19 @@ export async function reloadTripExpenses(
       return;
     }
     cache.set(`expenses.${tripId}`, summary);
-    patchState(store, { summary, loading: false });
+    patchState(store, { summary, loading: false, usingOfflineCache: false });
   } catch (err) {
     if (seq !== runtime.loadSeq) {
       return;
     }
     const hasData = store.summary()?.trip_id === tripId;
+    const useOfflineFallback = hasData && isConnectivityOrGatewayFailure(err, isOnline);
     patchState(store, {
       loading: false,
-      error: hasData ? null : extractApiErrorMessage(err, 'Failed to load expenses'),
+      usingOfflineCache: useOfflineFallback,
+      error: useOfflineFallback
+        ? null
+        : extractApiErrorMessage(err, 'Failed to load expenses'),
     });
   }
 }

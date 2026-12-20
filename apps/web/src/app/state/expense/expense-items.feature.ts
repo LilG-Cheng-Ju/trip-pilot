@@ -7,6 +7,8 @@ import {
   UpdateExpensePayload,
 } from '../../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../../core/cache/offline-cache.service';
+import { ConnectivityService } from '../../core/network/connectivity.service';
+import { NetworkStatusService } from '../../core/network/network-status.service';
 import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { ExpenseBaseFeature } from './expense-base.feature';
 import {
@@ -24,9 +26,19 @@ export function withExpenseItems() {
         store,
         api = inject(TripilotApiService),
         cache = inject(OfflineCacheService),
-      ) => ({
+        network = inject(NetworkStatusService),
+        connectivity = inject(ConnectivityService),
+      ) => {
+        const methods = {
         async loadExpenses(tripId: string): Promise<void> {
-          await reloadTripExpenses(store, api, cache, store._runtime, tripId);
+          await reloadTripExpenses(
+            store,
+            api,
+            cache,
+            store._runtime,
+            tripId,
+            network.isOnline(),
+          );
         },
 
         async addExpense(tripId: string, payload: CreateExpensePayload): Promise<boolean> {
@@ -42,7 +54,14 @@ export function withExpenseItems() {
               const next = rebuildExpenseSummary(current, [created, ...current.items]);
               commitExpenseSummary(store, cache, tripId, next);
             } else {
-              await reloadTripExpenses(store, api, cache, store._runtime, tripId);
+              await reloadTripExpenses(
+                store,
+                api,
+                cache,
+                store._runtime,
+                tripId,
+                network.isOnline(),
+              );
             }
             return !store.error();
           } catch (err) {
@@ -75,7 +94,14 @@ export function withExpenseItems() {
               const next = rebuildExpenseSummary(current, nextItems);
               commitExpenseSummary(store, cache, tripId, next);
             } else {
-              await reloadTripExpenses(store, api, cache, store._runtime, tripId);
+              await reloadTripExpenses(
+                store,
+                api,
+                cache,
+                store._runtime,
+                tripId,
+                network.isOnline(),
+              );
             }
           } catch (err) {
             if (seq === store._runtime.mutationSeq) {
@@ -110,6 +136,7 @@ export function withExpenseItems() {
             const latest = store.summary();
             if (latest && latest.trip_id === tripId) {
               cache.set(`expenses.${tripId}`, latest);
+              patchState(store, { usingOfflineCache: false });
             }
           } catch (err) {
             // Skip rollback if a newer mutation or trip reload superseded this delete.
@@ -124,7 +151,17 @@ export function withExpenseItems() {
             }
           }
         },
-      }),
+        };
+
+        connectivity.registerRecoveryHandler(async () => {
+          const activeTripId = store.summary()?.trip_id;
+          if (store.usingOfflineCache() && activeTripId) {
+            await methods.loadExpenses(activeTripId);
+          }
+        });
+
+        return methods;
+      },
     ),
   );
 }

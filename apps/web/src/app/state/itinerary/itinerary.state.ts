@@ -81,7 +81,7 @@ export function commitTripState(
   nextTrip: TripDetail,
 ): void {
   cache.set(`trip.${nextTrip.id}`, nextTrip);
-  patchState(store, { trip: nextTrip, error: null });
+  patchState(store, { trip: nextTrip, usingOfflineCache: false, error: null });
 }
 
 export function recordItineraryError(

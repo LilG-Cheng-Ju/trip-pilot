@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { OfflineCacheService } from '../cache/offline-cache.service';
 import { AnnouncementStore } from '../../state/announcement.store';
 import { AuthStore } from '../../state/auth.store';
 import { ChecklistStore } from '../../state/checklist.store';
@@ -9,13 +8,18 @@ import { ExpenseStore } from '../../state/expense.store';
 import { ItineraryStore } from '../../state/itinerary.store';
 import { StatsStore } from '../../state/stats.store';
 import { TripStore } from '../../state/trip.store';
+import { OfflineCacheService } from '../cache/offline-cache.service';
+import { BackendWakeService } from '../network/backend-wake.service';
+import { ConnectivityService } from '../network/connectivity.service';
 import { AuthSessionService } from './auth-session.service';
 
-/** Signs out of Firebase, clears local cached user data, and resets all SignalStores. */
+/** Signs out of Firebase, clears local cached user data, resets connectivity/wake & SignalStores. */
 @Injectable({ providedIn: 'root' })
 export class SessionCleanupService {
   private readonly session = inject(AuthSessionService);
   private readonly offlineCache = inject(OfflineCacheService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly backendWake = inject(BackendWakeService);
   private readonly announcementStore = inject(AnnouncementStore);
   private readonly authStore = inject(AuthStore);
   private readonly checklistStore = inject(ChecklistStore);
@@ -28,6 +32,8 @@ export class SessionCleanupService {
   async signOutAndRedirect(): Promise<void> {
     await this.session.signOut();
     this.offlineCache.clearAll();
+    this.connectivity.reset();
+    this.backendWake.reset();
     this.announcementStore.reset();
     this.authStore.reset();
     this.checklistStore.reset();

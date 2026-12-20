@@ -383,20 +383,6 @@
   background: var(--color-accent);
 }
 
-.offline-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px var(--space-3);
-  background: var(--color-accent-soft);
-  border-bottom: 1px solid var(--color-accent-border);
-  color: var(--color-accent-ink);
-  font-size: 0.78rem;
-  font-weight: 600;
-  text-align: center;
-}
-
 .main-canvas {
   flex: 1;
   min-width: 0;

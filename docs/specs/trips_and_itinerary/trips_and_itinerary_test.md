@@ -8,9 +8,9 @@
 
 ## Coverage Summary
 
-- **Total Scenarios**: `38` (`T-01`..`T-38`)
-- **`[COVERED]`**: `29` (full) + `3` (partial: `T-02`, `T-17`, `T-33`)
-- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-21`, `T-25`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-33`)
+- **Total Scenarios**: `39` (`T-01`..`T-39`)
+- **`[COVERED]`**: `31` (full) + `3` (partial: `T-02`, `T-17`, `T-33`)
+- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-21`, `T-25`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-33`)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
@@ -256,12 +256,12 @@
 - **When**: Calling `GET /api/v1/places/search`.
 - **Then**: `UpstreamUnavailableError` returns `503`, and upstream HTTP/JSON error returns `502`.
 
-### `T-34` Offline read-only UI guard disables all mutations without `title` tooltips on disabled buttons
+### `T-34` Unified read-only UI guard disables all mutations without duplicate page/subnav banners or `title` tooltips on disabled buttons
 - **Linked Rules**: `R-20`
-- **Status**: `[COVERED]` — `apps/web/src/app/features/trips/trips-page.component.spec.ts::disables write actions offline, avoids JP home-country conflict on create, and supports keyboard country picker`, `apps/web/src/app/features/itinerary/itinerary-page.component.spec.ts::shows inline offline status pill and omits title tooltips on disabled buttons`
-- **Given**: `NetworkStatusService.isOnline` set to `false` (or `usingOfflineCache` true).
+- **Status**: `[COVERED]` — `apps/web/src/app/features/trips/trips-page.component.spec.ts::disables write actions offline, avoids JP home-country conflict on create, and supports keyboard country picker`, `apps/web/src/app/features/itinerary/itinerary-page.component.spec.ts::disables write actions offline without duplicate subnav status pills or title tooltips on disabled buttons (T-34, T-39)`
+- **Given**: `NetworkStatusService.isOnline` set to `false`, `ConnectivityService.isServerUnreachable` set to `true`, or store `usingOfflineCache` set to `true`.
 - **When**: Rendering `TripsPageComponent` and `ItineraryPageComponent`.
-- **Then**: Offline notice/status pill displays with `role="status"`, all mutation buttons are disabled, and zero disabled buttons carry `title` tooltips.
+- **Then**: Duplicate in-page `.offline-notice` and subnav `.status-pill.offline`/`.syncing` are absent (delegated to shell `AppConnectivityPillComponent`), all mutation buttons are disabled, and zero disabled buttons carry `title` tooltips.
 
 ### `T-35` Secret masking of `GOOGLE_PLACES_API_KEY` and `GooglePlacesProvider` selection
 - **Linked Rules**: `R-16`
@@ -279,7 +279,7 @@
 
 ### `T-37` `TripStore.loadTrips` & `ItineraryStore.loadTrip` offline SWR fallback on network failure
 - **Linked Rules**: `R-20`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-guards.spec.ts::TripStore, ItineraryStore, and ExpenseStore distinguish connectivity/gateway SWR fallback from FastAPI application errors and auto-recover (T-30, T-37, T-39)`
 - **Given**: Warm `tripilot.swr.trips` and `tripilot.swr.trip.<id>` entries in `localStorage` while `api.listTrips` / `api.getTrip` rejects.
 - **When**: Calling `TripStore.loadTrips()` and `ItineraryStore.loadTrip(id)`.
 - **Then**: Both stores hydrate from cache immediately, set `usingOfflineCache = true`, keep `error = null`, and allow read-only rendering without crashing.
@@ -290,3 +290,10 @@
 - **Given**: Empty `q=""` or `limit=11` on `/places/search`, or exhausting `rate_limit_places_per_min` across `/places/search` and `/links/resolve-title`.
 - **When**: Sending invalid query bounds or alternating calls between `/places/search` and `/links/resolve-title`.
 - **Then**: Out-of-bounds query params return `422`, and `/links/resolve-title` shares the `"places"` rate-limit bucket returning `429` + `Retry-After`.
+
+### `T-39` `TripStore` & `ItineraryStore` distinguish connectivity/gateway fallback from FastAPI application errors and auto-unlock on recovery
+- **Linked Rules**: `R-20`
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-guards.spec.ts::TripStore, ItineraryStore, and ExpenseStore distinguish connectivity/gateway SWR fallback from FastAPI application errors and auto-recover (T-30, T-37, T-39)`
+- **Given**: Warm `tripilot.swr.trips` and `tripilot.swr.trip.<id>` entries in `OfflineCacheService`.
+- **When**: `TripStore.loadTrips()` and `ItineraryStore.loadTrip(id)` fail with `isConnectivityOrGatewayFailure` (`status === 0`, `TimeoutError`, or non-application gateway `502..504`) vs a FastAPI application error (`X-Request-ID` + JSON `{ detail }`), followed by `ConnectivityService` active (`[Retry]`, `visibilitychange`, `window 'online'`) or passive (`isServerUnreachable` `true -> false`) recovery.
+- **Then**: Connectivity/gateway failures hydrate cached data in `0ms` with `usingOfflineCache === true` and `error === null`, whereas FastAPI application errors set `usingOfflineCache === false` and surface `store.error`; upon recovery, stores with `usingOfflineCache === true` reload automatically, clear `usingOfflineCache === false`, and re-enable page write controls.

@@ -1,3 +1,5 @@
+import { Router, UrlTree } from '@angular/router';
+
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
@@ -31,4 +33,23 @@ export function resolveSafeReturnUrl(
     return fallback;
   }
   return trimmed;
+}
+
+/** Return true for public share or auth/invite gate routes outside the member workspace chrome. */
+export function isPublicOrAuthGateUrl(url: string): boolean {
+  return url.startsWith('/s/') || url.startsWith('/login') || url.startsWith('/invite');
+}
+
+/** Build a `/login` UrlTree preserving a validated non-default `?returnUrl=` target. */
+export function buildLoginRedirectTree(
+  router: Router,
+  rawUrl: string | undefined,
+): UrlTree {
+  const safeReturnUrl = resolveSafeReturnUrl(rawUrl, '');
+  if (safeReturnUrl && safeReturnUrl !== '/' && safeReturnUrl !== '/trips') {
+    return router.createUrlTree(['/login'], {
+      queryParams: { returnUrl: safeReturnUrl },
+    });
+  }
+  return router.createUrlTree(['/login']);
 }

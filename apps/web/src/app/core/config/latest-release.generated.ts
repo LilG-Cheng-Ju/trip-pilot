@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.9-beta",
-  "date": "2026-12-20",
+  "version": "0.14.0-beta",
+  "date": "2026-12-21",
   "title": {
-    "zh-TW": "AI 助理工具對齊與安全防護強化",
-    "en": "AI Assistant Parity & Security Hardening"
+    "zh-TW": "本地快取秒開與連線狀態分級",
+    "en": "Instant Offline Opening & Smart Sync"
   },
   "changes": {
     "zh-TW": [
-      "透過 AI 助理查詢匯率時，自動預設轉換為你設定的本國幣別",
-      "支援由 AI 助理直接補充每日備選方案的摘要備註，並強化方案檢核",
-      "補齊公開操作指南的 48 項工具與雲端連結清單，串接助理更一致"
+      "開啟 App 立即顯示本機行程與花費，冷啟動與弱網免等待",
+      "背景同步滿四秒才輕量提醒，僅送出變更時顯示喚醒畫面",
+      "區分離線與無法連線伺服器，回前景或點重試後自動恢復"
     ],
     "en": [
-      "Defaults AI assistant exchange-rate lookups directly to your configured home currency",
-      "Lets AI assistants update day-plan summary notes while validating cloned plan targets",
-      "Aligns public AI guides across all 48 assistant tools and supported cloud link hosts"
+      "Opens saved trips, itineraries, and expenses immediately without waiting on cold server starts",
+      "Keeps background refreshes quiet for four seconds, locking the screen only during slow saves",
+      "Distinguishes device offline from unreachable servers, unlocking edits automatically on retry or app return"
     ]
   }
 };

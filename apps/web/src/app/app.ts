@@ -28,7 +28,7 @@ import { ReleaseNoteEntry } from './core/config/release-notes.generated';
 import { I18nService } from './core/i18n/i18n.service';
 import { TranslatePipe } from './core/i18n/translate.pipe';
 import { BackendWakeService } from './core/network/backend-wake.service';
-import { NetworkStatusService } from './core/network/network-status.service';
+import { ConnectivityService } from './core/network/connectivity.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
 import { ThemePreference, ThemeService } from './core/services/theme.service';
 import { handleMenuKeydown } from './core/utils/keyboard-nav.utils';
@@ -38,6 +38,7 @@ import {
   MENU_OVERLAY_POSITIONS,
 } from './core/utils/overlay-positions';
 import { AppBackendWakeOverlayComponent } from './shared/backend-wake-overlay.component';
+import { AppConnectivityPillComponent } from './shared/connectivity-pill.component';
 import { MobileBottomNavComponent } from './shared/mobile-bottom-nav.component';
 import { AppReleaseNotesModalComponent } from './shared/release-notes-modal.component';
 import { AppSystemBannerComponent } from './shared/system-banner.component';
@@ -71,6 +72,7 @@ function writeLastSeenVersion(version: string): void {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AppBackendWakeOverlayComponent,
+    AppConnectivityPillComponent,
     AppReleaseNotesModalComponent,
     AppSystemBannerComponent,
     AppUpdateToastComponent,
@@ -92,7 +94,7 @@ export class App {
   protected readonly authStore = inject(AuthStore);
   protected readonly announcementStore = inject(AnnouncementStore);
   protected readonly backendWake = inject(BackendWakeService);
-  protected readonly network = inject(NetworkStatusService);
+  protected readonly connectivity = inject(ConnectivityService);
   protected readonly pwaUpdate = inject(PwaUpdateService);
   protected readonly theme = inject(ThemeService);
   private readonly sessionCleanup = inject(SessionCleanupService);
@@ -233,6 +235,10 @@ export class App {
   protected async signOut(): Promise<void> {
     this.closeAccountMenu();
     await this.sessionCleanup.signOutAndRedirect();
+  }
+
+  protected onConnectivityRetry(): void {
+    void this.connectivity.retryNow();
   }
 
   protected onAccountOutsideClick(event: MouseEvent): void {

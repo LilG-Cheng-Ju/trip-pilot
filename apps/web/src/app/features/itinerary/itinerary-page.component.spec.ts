@@ -427,7 +427,7 @@ describe('ItineraryPageComponent', () => {
     expect(focusSpy).toHaveBeenCalled();
   });
 
-  it('shows inline offline status pill and omits title tooltips on disabled buttons', async () => {
+  it('disables write actions offline without duplicate subnav status pills or title tooltips on disabled buttons (T-34, T-39)', async () => {
     onlineSignal.set(false);
     const fixture = TestBed.createComponent(ItineraryPageComponent);
     fixture.detectChanges();
@@ -436,9 +436,11 @@ describe('ItineraryPageComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const statusPill = host.querySelector('.status-pill.offline');
-    expect(statusPill?.getAttribute('role')).toBe('status');
-    expect(statusPill?.textContent).toContain('Offline');
+    expect(host.querySelector('.status-pill.offline')).toBeNull();
+    expect(host.querySelector('.status-pill.syncing')).toBeNull();
+
+    const shareBtn = host.querySelector('button[aria-label="Share"]') as HTMLButtonElement;
+    expect(shareBtn.disabled).toBe(true);
 
     const disabledWithTitle = Array.from(
       host.querySelectorAll<HTMLButtonElement>('button[disabled]'),

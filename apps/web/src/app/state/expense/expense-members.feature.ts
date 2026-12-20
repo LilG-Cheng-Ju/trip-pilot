@@ -9,6 +9,7 @@ import {
 } from '../../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../../core/cache/offline-cache.service';
 import { TripMember, TripSettlement } from '../../core/models/tripilot.models';
+import { NetworkStatusService } from '../../core/network/network-status.service';
 import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { ExpenseBaseFeature } from './expense-base.feature';
 import {
@@ -26,6 +27,7 @@ export function withExpenseMembers() {
         store,
         api = inject(TripilotApiService),
         cache = inject(OfflineCacheService),
+        network = inject(NetworkStatusService),
       ) => ({
         async addMember(tripId: string, payload: CreateTripMemberPayload): Promise<TripMember> {
           const seq = ++store._runtime.mutationSeq;
@@ -44,7 +46,14 @@ export function withExpenseMembers() {
               ]);
               commitExpenseSummary(store, cache, tripId, next);
             } else {
-              await reloadTripExpenses(store, api, cache, store._runtime, tripId);
+              await reloadTripExpenses(
+                store,
+                api,
+                cache,
+                store._runtime,
+                tripId,
+                network.isOnline(),
+              );
             }
             return created;
           } catch (err) {
@@ -105,6 +114,7 @@ export function withExpenseMembers() {
                 summary: next,
                 selectedMemberId:
                   store.selectedMemberId() === memberId ? null : store.selectedMemberId(),
+                usingOfflineCache: false,
                 error: null,
               });
             }
@@ -179,6 +189,7 @@ export function withExpenseMembers() {
             const latest = store.summary();
             if (latest && latest.trip_id === tripId) {
               cache.set(`expenses.${tripId}`, latest);
+              patchState(store, { usingOfflineCache: false });
             }
           } catch (err) {
             // Skip rollback if a newer mutation or trip reload superseded this delete.

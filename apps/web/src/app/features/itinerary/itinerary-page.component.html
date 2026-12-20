@@ -10,16 +10,6 @@
               [title]="trip.title"
               [dateRange]="trip.start_date + ' — ' + trip.end_date"
             >
-              @if (isOfflineReadOnly()) {
-                <span class="status-pill offline" role="status">
-                  <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
-                  <span class="status-pill-text">{{ 'sync.offlineReadOnly' | t }}</span>
-                </span>
-              } @else if (store.syncing()) {
-                <span class="status-pill syncing" [title]="'sync.syncing' | t">
-                  <span class="ms-icon sm spin" aria-hidden="true">sync</span>
-                </span>
-              }
               <button
                 type="button"
                 class="icon-btn util-icon-btn"

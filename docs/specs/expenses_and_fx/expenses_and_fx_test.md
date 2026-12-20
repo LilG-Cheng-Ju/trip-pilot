@@ -11,8 +11,8 @@
 
 ## Coverage Summary
 
-- **Total Scenarios**: `29` (`T-01`..`T-29`)
-- **`[COVERED]`**: `29` (full)
+- **Total Scenarios**: `30` (`T-01`..`T-30`)
+- **`[COVERED]`**: `30` (full)
 - **`[MISSING TEST]`**: `0`
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
@@ -189,12 +189,12 @@
 - **When**: `GET /api/v1/fx/rate`, `POST /trips/{id}/expenses` (without `exchange_rate`), or MCP `get_fx_rate` is invoked.
 - **Then**: REST returns HTTP `503` with `"{src}->{dst}"` detail and `"Please provide exchange_rate manually"`; MCP returns HTTP `200` with `Cache-Control: no-store` and `result.isError=True`; manual `exchange_rate` allows offline creation.
 
-### `T-24`: Frontend offline FX detection blocks silent `1.0` submission and offline mode locks mutations
+### `T-24`: Frontend offline FX detection blocks silent `1.0` submission and read-only mode locks mutations without duplicate in-page banner
 - **Linked Rules**: `R-04`, `R-17`
-- **Status**: `[COVERED]` — `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('requires manual entry instead of returning 1.0 when offline or response is invalid without cache')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('handles HTTP 503 failures by returning cached rate if present or manual_required if uncached')`; `apps/web/src/app/features/expenses/quick-expense-modal.component.spec.ts::it('shows fxUnavailableHint and blocks silent 1.0 submission when offline without cache')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('shows inline offline status without disabled-button tooltips and supports tablist arrow navigation')`
+- **Status**: `[COVERED]` — `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('requires manual entry instead of returning 1.0 when offline or response is invalid without cache')`; `apps/web/src/app/core/fx/fx-rate-resolver.service.spec.ts::it('handles HTTP 503 failures by returning cached rate if present or manual_required if uncached')`; `apps/web/src/app/features/expenses/quick-expense-modal.component.spec.ts::it('shows fxUnavailableHint and blocks silent 1.0 submission when offline without cache')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('locks mutating controls across offline and server-unreachable modes without duplicate in-page banner or disabled-button tooltips (T-24, T-30)')`
 - **Given**: Network offline or `GET /fx/rate` returning `503` with no `localStorage` FX cache.
 - **When**: Opening `QuickExpenseModalComponent` or `ExpensesPageComponent` for a foreign currency.
-- **Then**: Warning banner `fx.unavailableHint` renders, rate input stays blank (never `1`), submit stays disabled until a positive rate is manually entered, and offline `ExpensesPageComponent` displays `role="status"` offline banner with mutating controls disabled.
+- **Then**: Warning banner `fx.unavailableHint` renders, rate input stays blank (never `1`), submit stays disabled until a positive rate is manually entered, and offline `ExpensesPageComponent` omits duplicate in-page `.offline-notice` (relying on shell `AppConnectivityPillComponent`) while disabling mutating controls without `title` tooltips.
 
 ### `T-25`: Rejection of cross-trip links, invalid split sums, duplicate members, self-settlements, and member deletion conflicts
 - **Linked Rules**: `R-07`, `R-09`, `R-10`, `R-12`
@@ -230,3 +230,10 @@
 - **Given**: Edge inputs and failed API mutations across backend and frontend.
 - **When**: (a) `PATCH /expenses/{id}` switches `PERSONAL` to `EQUAL`/`EXACT` without `splits`; (b) `POST /settlements` passes `amount_home=0.001`; (c) non-`^[A-Za-z]{3}$` codes (`"   "`, `"a/b"`, `"123"`) are passed to `/fx/rate`, `ExpenseCreate`/`ExpenseUpdate`, `OpenErApiProvider.get_rate`, or `FxRateResolverService`; (d) `addExpense` fails in `QuickExpenseModalComponent`, `addSettlement` fails in `ExpensesPageComponent`, or `loadStats` refresh fails in `StatsPageComponent` when prior stats are loaded.
 - **Then**: Backend rejects with `400` on (a) and `422` (`ValueError` in provider) on (b) and (c); frontend rejects non-alpha codes as `manual_required`/`null` on (c), keeps `QuickExpenseModalComponent` open with `.error-banner` without caching rate on failed `addExpense`, catches `handleMarkSettled` errors into `ExpenseStore.error()`, and displays the `StatsPageComponent` error banner alongside prior loaded stats on (d).
+
+### `T-30`: `ExpenseStore.usingOfflineCache` read-only parity, auto-recovery unlock, and FastAPI `503` FX outage isolation
+- **Linked Rules**: `R-16`, `R-17`
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-guards.spec.ts::it('TripStore, ItineraryStore, and ExpenseStore distinguish connectivity/gateway SWR fallback from FastAPI application errors and auto-recover (T-30, T-37, T-39)')`; `apps/web/src/app/core/network/connectivity.service.spec.ts::it('distinguishes FastAPI application 503 (FX outage) from gateway 503 / transport status 0 (T-47, T-30)')`; `apps/web/src/app/features/expenses/expenses-page.component.spec.ts::it('locks mutating controls across offline and server-unreachable modes without duplicate in-page banner or disabled-button tooltips (T-24, T-30)')`
+- **Given**: Warm `tripilot.swr.expenses.<tripId>` cache in `ExpenseStore` and `ExpensesPageComponent`.
+- **When**: (a) `listExpenses` fails with `isConnectivityOrGatewayFailure` (`status === 0`, `TimeoutError`, or non-application gateway `502..504`) vs a FastAPI application error (`X-Request-ID` + JSON `{ detail }`); (b) `GET /api/v1/fx/rate` returns FastAPI `503 FxRateUnavailableError` (`X-Request-ID` + `{ detail }`); and (c) `ConnectivityService` triggers active or passive recovery after (a).
+- **Then**: (a) connectivity/gateway failures keep cached summary visible with `usingOfflineCache === true`, `error === null`, mobile tab defaulting to `'ledger'`, and all create/edit/delete/member/settlement buttons disabled, whereas FastAPI application errors keep `usingOfflineCache === false` and surface `store.error`; (b) FastAPI `503` on `/api/v1/fx/rate` does **not** set `isServerUnreachable` or lock expense mutations, preserving manual `exchange_rate` submission (`ADR-02`); and (c) recovery reloads `listExpenses`, clears `usingOfflineCache === false`, and unlocks expense mutations.

@@ -270,7 +270,7 @@ describe('TripsPageComponent', () => {
     expect(editBtn.disabled).toBe(true);
     expect(newTripBtn.hasAttribute('title')).toBe(false);
     expect(editBtn.hasAttribute('title')).toBe(false);
-    expect(host.querySelector('.offline-notice[role="status"]')?.textContent).toContain('Offline');
+    expect(host.querySelector('.offline-notice')).toBeNull();
 
     // Go back online: Create Trip defaults to TW + TWD instead of contradicting JP home country.
     network.isOnline.set(true);

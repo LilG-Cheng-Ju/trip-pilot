@@ -12,6 +12,7 @@ const AUTH_TOKEN_STORAGE_KEY = 'tripilot.authToken';
 export const OFFLINE_SESSION_STORAGE_KEY = 'tripilot.offlineSession';
 
 interface OfflineSessionSnapshot {
+  uid?: string | null;
   email: string | null;
   displayName: string | null;
   photoUrl: string | null;
@@ -28,6 +29,7 @@ export class AuthSessionService {
   private readonly firebaseProvider = inject(FIREBASE_AUTH_PROVIDER);
   private readonly firebaseConfig = getRuntimeConfig().firebase ?? null;
   private readonly idToken = signal<string | null>(null);
+  private readonly uidSignal = signal<string | null>(null);
   private readonly emailSignal = signal<string | null>(null);
   private readonly displayNameSignal = signal<string | null>(null);
   private readonly photoUrlSignal = signal<string | null>(null);
@@ -37,6 +39,7 @@ export class AuthSessionService {
   readonly isFirebaseEnabled = computed(() => this.firebaseConfig !== null);
   readonly isReady = this.readySignal.asReadonly();
   readonly isOfflineSession = this.offlineSessionActive.asReadonly();
+  readonly userUid = this.uidSignal.asReadonly();
   readonly userEmail = this.emailSignal.asReadonly();
   readonly userDisplayName = this.displayNameSignal.asReadonly();
   readonly userPhotoUrl = this.photoUrlSignal.asReadonly();
@@ -49,6 +52,8 @@ export class AuthSessionService {
   private firebaseAuthHandle: FirebaseAuthHandle | null = null;
   private unsubscribeIdToken: (() => void) | null = null;
   private initInFlight: Promise<void> | null = null;
+  private onlineRecoveryInFlight: Promise<void> | null = null;
+  private firstTokenSettledResolve: (() => void) | null = null;
   private currentFirebaseUser: FirebaseUserLike | null = null;
   private readyResolve: (() => void) | null = null;
   private readonly readyPromise: Promise<void>;
@@ -96,10 +101,41 @@ export class AuthSessionService {
     }
   }
 
+  /**
+   * Deterministic account identity key for binding cached `tripilot.swr.me` snapshots:
+   * prefers `firebase-uid:<uid>` in Firebase mode (falling back to normalized email only for
+   * legacy offline snapshots or test doubles without `uid`), and `dev:<token>` in DEV mode.
+   */
+  sessionIdentityKey(): string | null {
+    if (!this.isFirebaseEnabled()) {
+      const devToken = this.getBearerToken().trim();
+      return devToken ? `dev:${devToken}` : null;
+    }
+    if (!this.isAuthenticated()) {
+      return null;
+    }
+    const uid = this.uidSignal()?.trim();
+    if (uid) {
+      return `firebase-uid:${uid}`;
+    }
+    const email = this.emailSignal()?.trim().toLowerCase();
+    if (email) {
+      return `firebase:${email}`;
+    }
+    return null;
+  }
+
   /** Return a fresh Bearer token, letting Firebase SDK auto-refresh expired JWTs. */
   async getFreshBearerToken(): Promise<string> {
     if (!this.isFirebaseEnabled()) {
       return this.getBearerToken();
+    }
+    if (!this.currentFirebaseUser && this.isNavigatorOnline()) {
+      if (this.onlineRecoveryInFlight) {
+        await this.onlineRecoveryInFlight;
+      } else if (this.offlineSessionActive() && !this.firebaseAuthHandle) {
+        await this.handleOnlineRecovery();
+      }
     }
     if (this.currentFirebaseUser) {
       try {
@@ -156,6 +192,7 @@ export class AuthSessionService {
     }
     this.currentFirebaseUser = null;
     this.idToken.set(null);
+    this.uidSignal.set(null);
     this.emailSignal.set(null);
     this.displayNameSignal.set(null);
     this.photoUrlSignal.set(null);
@@ -163,26 +200,49 @@ export class AuthSessionService {
     this.clearOfflineSession();
   }
 
-  private async handleOnlineRecovery(): Promise<void> {
+  private handleOnlineRecovery(): Promise<void> {
     if (!this.firebaseConfig) {
-      return;
+      return Promise.resolve();
     }
-    if (!this.firebaseAuthHandle) {
-      await this.initFirebaseAuth();
-      return;
+    if (this.onlineRecoveryInFlight) {
+      return this.onlineRecoveryInFlight;
     }
-    if (this.offlineSessionActive() && this.currentFirebaseUser) {
-      const token = await this.getFreshBearerToken();
-      if (token) {
-        this.offlineSessionActive.set(false);
+    const run = (async () => {
+      try {
+        if (!this.firebaseAuthHandle) {
+          const firstTokenPromise = new Promise<void>((resolve) => {
+            this.firstTokenSettledResolve = resolve;
+          });
+          await this.initFirebaseAuth();
+          if (this.firebaseAuthHandle) {
+            await firstTokenPromise;
+          }
+          return;
+        }
+        if (this.offlineSessionActive() && this.currentFirebaseUser) {
+          const token = await this.currentFirebaseUser.getIdToken();
+          if (token) {
+            this.idToken.set(token);
+            this.offlineSessionActive.set(false);
+          }
+        }
+      } catch {
+        // Retain existing offline session state if reconnection fails.
+      } finally {
+        this.firstTokenSettledResolve?.();
+        this.firstTokenSettledResolve = null;
+        this.onlineRecoveryInFlight = null;
       }
-    }
+    })();
+    this.onlineRecoveryInFlight = run;
+    return run;
   }
 
   private async applyResolvedFirebaseUser(user: FirebaseUserLike | null): Promise<void> {
     if (!user) {
       this.currentFirebaseUser = null;
       this.idToken.set(null);
+      this.uidSignal.set(null);
       this.emailSignal.set(null);
       this.displayNameSignal.set(null);
       this.photoUrlSignal.set(null);
@@ -192,25 +252,28 @@ export class AuthSessionService {
     }
 
     this.currentFirebaseUser = user;
+    const uid = typeof user.uid === 'string' && user.uid.trim() ? user.uid.trim() : null;
     const email = user.email ?? null;
     const displayName = user.displayName ?? null;
     const photoUrl = user.photoURL ?? null;
     try {
       const token = await user.getIdToken();
       this.idToken.set(token);
+      this.uidSignal.set(uid);
       this.emailSignal.set(email);
       this.displayNameSignal.set(displayName);
       this.photoUrlSignal.set(photoUrl);
       this.offlineSessionActive.set(false);
-      this.persistOfflineSession({ email, displayName, photoUrl });
+      this.persistOfflineSession({ uid, email, displayName, photoUrl });
     } catch {
       this.idToken.set(null);
       if (!this.isNavigatorOnline()) {
+        this.uidSignal.set(uid);
         this.emailSignal.set(email);
         this.displayNameSignal.set(displayName);
         this.photoUrlSignal.set(photoUrl);
         this.offlineSessionActive.set(true);
-        this.persistOfflineSession({ email, displayName, photoUrl });
+        this.persistOfflineSession({ uid, email, displayName, photoUrl });
       } else {
         this.offlineSessionActive.set(false);
       }
@@ -241,6 +304,10 @@ export class AuthSessionService {
       }
       const record = parsed as Record<string, unknown>;
       return {
+        uid:
+          typeof record['uid'] === 'string' && record['uid'].trim()
+            ? record['uid'].trim()
+            : null,
         email: typeof record['email'] === 'string' ? record['email'] : null,
         displayName: typeof record['displayName'] === 'string' ? record['displayName'] : null,
         photoUrl: typeof record['photoUrl'] === 'string' ? record['photoUrl'] : null,
@@ -266,6 +333,7 @@ export class AuthSessionService {
     if (!snapshot) {
       return false;
     }
+    this.uidSignal.set(snapshot.uid ?? null);
     this.emailSignal.set(snapshot.email);
     this.displayNameSignal.set(snapshot.displayName);
     this.photoUrlSignal.set(snapshot.photoUrl);
@@ -292,6 +360,8 @@ export class AuthSessionService {
             this.readySignal.set(true);
             this.readyResolve?.();
             this.readyResolve = null;
+            this.firstTokenSettledResolve?.();
+            this.firstTokenSettledResolve = null;
           },
         );
       } catch {
@@ -299,6 +369,8 @@ export class AuthSessionService {
         this.readySignal.set(true);
         this.readyResolve?.();
         this.readyResolve = null;
+        this.firstTokenSettledResolve?.();
+        this.firstTokenSettledResolve = null;
       } finally {
         this.initInFlight = null;
       }

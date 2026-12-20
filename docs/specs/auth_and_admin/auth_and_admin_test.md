@@ -5,15 +5,15 @@
 - **Parent Spec**: [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Primary Test Sources**:
   - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
-  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/auth/auth.guard.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
+  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/network/backend-wake.service.spec.ts`, `apps/web/src/app/core/network/connectivity.service.spec.ts`, `apps/web/src/app/core/auth/auth.guard.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/shared/backend-wake-overlay.component.spec.ts`, `apps/web/src/app/shared/connectivity-pill.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
 
 ---
 
 ## Coverage Summary
 
-- **Total Scenarios**: `44` (`T-01`..`T-44`)
-- **`[COVERED]`**: `33` (full) + `5` (partial: `T-26`, `T-37`, `T-38`, `T-39`, `T-44`)
-- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-17`, `T-20`, `T-28`, `T-29`, plus partial gaps noted above)
+- **Total Scenarios**: `48` (`T-01`..`T-48`)
+- **`[COVERED]`**: `38` (full) + `5` (partial: `T-26`, `T-37`, `T-38`, `T-39`, `T-44`)
+- **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-17`, `T-20`, `T-29`, plus partial gaps noted above)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
@@ -118,6 +118,13 @@
 - **When** dismissing an `INFO` banner vs an `ERROR` / `WARNING` banner and simulating store reset/reload
 - **Then** `INFO` stays hidden via `localStorage['tripilot:banner_dismissed_info_rev']` until `revision` changes, whereas `WARNING` / `ERROR` reappear after reload.
 
+### `T-45` — Optimistic `authGuard` `0ms` activation from matching `tripilot.swr.me` and background `/me` live verification
+- **Linked Rules**: `R-24, R-27`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/auth/auth.guard.spec.ts` :: `activates authGuard in 0ms from matching tripilot.swr.me and updates live status & announcement in background (T-45)`)
+- **Given** an authenticated session (`DEV` token or Firebase `uid`/`email`) with a matching `localStorage['tripilot.swr.me']` active member snapshot (`FRIEND | ADMIN | OWNER`, `is_active: true`) and an in-flight `GET /api/v1/me`
+- **When** `authGuard` evaluates `/trips` or `/trips/:tripId`
+- **Then** `authGuard` hydrates `AuthStore.profile` synchronously (`isProfileLiveVerified === false`), returns `true` immediately (`0ms`) without awaiting `GET /api/v1/me`, and updates `isProfileLiveVerified === true`, refreshes `tripilot.swr.me`, and syncs `AnnouncementStore` once background `/api/v1/me` resolves (`200`).
+
 ---
 
 ## 2. Edge Cases
@@ -213,12 +220,12 @@
 - **When** the user clicks `Revoke` and confirms in `AppConfirmModalComponent`, switches theme / regional map preferences, and navigates away from `/profile` (destroying `ProfilePageComponent`)
 - **Then** `authStore.revokeToken` executes, `localStorage` preferences persist, and `authStore.clearLastCreatedToken()` clears `lastCreatedToken` on component destroy so the one-time secret never lingers across SPA route changes.
 
-### `T-28` — `SessionCleanupService` clears cache, resets 7 root stores, and navigates to `/login`
+### `T-28` — `SessionCleanupService` clears cache, resets connectivity/wake services and 7 root stores, and navigates to `/login`
 - **Linked Rules**: `R-26`
-- **Status**: `[MISSING TEST]`
-- **Given** populated `OfflineCacheService` entries and hydrated `AnnouncementStore`, `AuthStore`, `ChecklistStore`, `TripStore`, `ItineraryStore`, `ExpenseStore`, and `StatsStore`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/auth/auth.guard.spec.ts` :: `SessionCleanupService clears SWR/FX cache, resets connectivity/wake and all 7 root stores, and navigates to /login (T-28)`)
+- **Given** populated `OfflineCacheService` entries (including `tripilot.swr.me`), active `ConnectivityService` / `BackendWakeService` state, and hydrated `AnnouncementStore`, `AuthStore`, `ChecklistStore`, `TripStore`, `ItineraryStore`, `ExpenseStore`, and `StatsStore`
 - **When** `SessionCleanupService.signOutAndRedirect()` runs
-- **Then** `AuthSessionService.signOut()` completes, `tripilot.swr.*` and `tripilot.fxRate.*` keys are cleared (while `tripilot:banner_dismissed_info_rev` persists as a Known Limitation), all 7 stores reset, and router navigates to `/login`.
+- **Then** `AuthSessionService.signOut()` completes, `tripilot.swr.*` and `tripilot.fxRate.*` keys are cleared (while `tripilot:banner_dismissed_info_rev` persists as a Known Limitation), `ConnectivityService` and `BackendWakeService` reset, all 7 stores reset, and router navigates to `/login`.
 
 ### `T-29` — `LoginPageComponent` email auth, error code mapping, and `<4`-char invite fallback
 - **Linked Rules**: `R-25`
@@ -226,6 +233,20 @@
 - **Given** `LoginPageComponent` in Firebase mode
 - **When** submitting invalid/short passwords, encountering `auth/invalid-credential` / `auth/email-already-in-use` / `auth/weak-password` / `auth/popup-closed-by-user`, or opening `/login?invite=ab` with a prior pending invite in `sessionStorage`
 - **Then** short passwords do not submit, Firebase error codes map to localized i18n copy, and `<4`-char `?invite` falls back to `readPendingInviteCode()` (Known Limitation).
+
+### `T-46` — Pre-timer `authInterceptor` ordering, `15s` client timeout, `>= 4s` read `slow-syncing` pill vs `>= 2s` write-only wake overlay
+- **Linked Rules**: `R-23, R-32`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/network/connectivity.service.spec.ts` :: `excludes Firebase token refresh latency from read slow-sync and write wake timers (T-46)`, `routes >= 2,000ms writes to BackendWakeService and aborts hung requests at 15,000ms with server-unreachable (T-46)`; `apps/web/src/app/core/network/backend-wake.service.spec.ts` :: `never shows the wake overlay for write mutations finishing under 2,000ms (T-46)`, `shows the wake overlay at 2,000ms on slow writes (even right after a warm response) and holds for 650ms (T-46)`, `does not trigger while offline (T-46)`)
+- **Given** `withInterceptors([authInterceptor, backendWakeInterceptor])` and online Tripilot `/api/v1/*` requests
+- **When** (a) Firebase `getFreshBearerToken()` takes `3,000 ms` before a fast `GET` completes; (b) an online `GET` stays in flight `>= 4,000 ms`; (c) an online write (`POST`/`PUT`/`PATCH`/`DELETE`) stays in flight `>= 2,000 ms` (regardless of time since last response); or (d) any `/api/v1/*` request hangs past `15,000 ms`
+- **Then** (a) token refresh latency does not count toward API timeout or wake timers; (b) `GET`/`HEAD` never activates `BackendWakeService.isWaking` (`AppBackendWakeOverlayComponent`) and sets `ConnectivityService.isSlowSyncing === true` at `4,000 ms` until settled; (c) write mutations activate `BackendWakeService.isWaking === true` at `2,000 ms` with `650 ms` minimum display; and (d) hung `/api/v1/*` requests abort at `15,000 ms` with `TimeoutError`.
+
+### `T-47` — Tri-state `AppConnectivityPillComponent` priority, Zero-CLS shell visibility, and manual/foreground/online/passive recovery
+- **Linked Rules**: `R-30, R-32`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/network/connectivity.service.spec.ts` :: `distinguishes FastAPI application 503 (FX outage) from gateway 503 / transport status 0 (T-47, T-30)`, `enforces pillState priority and runs coalesced recovery on manual retry, visibilitychange cooldown, online, and passive recovery (T-47)`; `apps/web/src/app/shared/connectivity-pill.component.spec.ts` :: `renders nothing when healthy and switches across offline, server-unreachable, and slow-syncing states (T-47)`; `apps/web/src/app/app.spec.ts` :: `should render Zero-CLS floating connectivity pill across offline, server-unreachable, and slow-syncing states without legacy .offline-bar (T-47)`)
+- **Given** `App` workspace shell (`!hideAppChrome()`, legacy `.offline-bar` removed) vs hidden-chrome routes (`/login`, `/invite`, `/s/:token`), and `ConnectivityService`
+- **When** `device-offline`, `server-unreachable` (`status === 0`, `TimeoutError`, or non-application gateway `502..504`), and `slow-syncing` overlap, or when `[Retry]`, `document.visibilitychange === 'visible'` (respecting `1,000 ms` cooldown and in-flight coalescing), `window 'online'`, or a passive `2xx`/`4xx`/FastAPI-application response occurs
+- **Then** `AppConnectivityPillComponent` renders fixed Zero-CLS status (`role="status"`, `aria-live="polite"`) strictly in priority `device-offline > server-unreachable (with Retry CTA) > slow-syncing > healthy (hidden)` on workspace routes only, FastAPI application `502`/`503` responses carrying `X-Request-ID` + JSON `{ detail }` do not trigger `server-unreachable`, and recovery dispatches `AuthStore` `/me` liveness probe + cached store reloads to clear `isServerUnreachable`.
 
 ---
 
@@ -335,3 +356,10 @@
 - **Given** `AdminPageComponent` rendered as an `ADMIN` vs `OWNER`
 - **When** viewing `self`, `OWNER`, `ADMIN`, `FRIEND`, and `USER` rows and clicking `Suspend`, `Revoke Tokens`, `Delete`, or `Revoke Invite`
 - **Then** controls hide for `self`, `OWNER`, and `ADMIN` (when actor is `ADMIN`), `Delete` renders only for `OWNER`, and destructive actions require `AppConfirmModalComponent` confirmation.
+
+### `T-48` — UID-first `tripilot.swr.me` isolation, strict `adminGuard`/`inviteGuard` live verification, and background/recovery `401`/`403`/demotion revocation
+- **Linked Rules**: `R-22, R-24, R-27, R-32`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/auth/auth.guard.spec.ts` :: `routes USER and 403-suspended accounts to /invite on member/admin routes without caching them (T-48)`, `isolates tripilot.swr.me by sessionIdentityKey, keeps adminGuard/inviteGuard strict, and revokes on background 401/403/USER while tolerating network/503 outages (T-48)`; `apps/web/src/app/core/auth/auth-session.service.spec.ts` :: `prefers firebase-uid:<uid> over non-unique email in sessionIdentityKey and persists uid in offline session (T-48)`)
+- **Given** a cached `localStorage['tripilot.swr.me']` active member entry
+- **When** (a) a different Firebase `uid` (even sharing the same email) or different `DEV` token signs in; (b) `adminGuard` or `inviteGuard` runs while only unverified optimistic `tripilot.swr.me` is hydrated; or (c) background or `ConnectivityService` recovery `GET /api/v1/me` on a workspace route returns `401`, `403` suspended, or `200` (`role === 'USER' || !is_active`) vs `status === 0` / `TimeoutError` / `503`
+- **Then** (a) mismatched `sessionIdentityKey` ignores `tripilot.swr.me` and never caches `USER` or suspended profiles; (b) `adminGuard` and `inviteGuard` await live `ensureProfileLoaded()` rather than trusting unverified cache (clearing `profile: null, isProfileLiveVerified: false` on `401`); and (c) workspace background/recovery `401` evicts `tripilot.swr.me`, clears `AuthStore.profile`, and redirects to `/login` (preserving safe `?returnUrl=`), `403` suspended or `USER`/`!is_active` evicts `tripilot.swr.me` and redirects to `/invite`, while transport/timeout/`5xx` failures retain cached workspace UI without navigating away.

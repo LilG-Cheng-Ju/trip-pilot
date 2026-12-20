@@ -1,7 +1,7 @@
 # Tripilot System Overview Spec
 
 - **Status**: `Approved`
-- **Version Baseline**: `0.13.5-beta` (`apps/api/app/core/config.py`, `apps/web/package.json`)
+- **Version Baseline**: `0.14.0-beta` (`apps/api/app/core/config.py`, `apps/web/package.json`)
 - **Primary Sources**: `apps/api/app/main.py`, `apps/api/app/models/`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/workspace.routes.ts`
 
 ## 1. Purpose
@@ -10,7 +10,7 @@ Tripilot is a mobile-first, agent-native travel planning and expense-tracking pl
 ## 2. System Boundaries
 | Boundary | Surface / Protocol | Auth & Access Model | Key Constraints |
 |---|---|---|---|
-| **Web Client** | `apps/web` Angular 22 SPA/PWA (`/login`, `/invite`, `/s/:shareToken`, workspace `/trips*`, `/stats`, `/profile`, `/admin`) | Firebase Google Sign-In ID token (or `DEV` token in `DEV` mode); `authGuard`, `inviteGuard`, `adminGuard` | Zoneless Signals + SignalStores; offline snapshot cache (`OfflineCacheService`); `DESIGN.md` dual Light/Dark tokens |
+| **Web Client** | `apps/web` Angular 22 SPA/PWA (`/login`, `/invite`, `/s/:shareToken`, workspace `/trips*`, `/stats`, `/profile`, `/admin`) | Firebase Google Sign-In ID token (or `DEV` token in `DEV` mode); `authGuard`, `inviteGuard`, `adminGuard` | Zoneless Signals + SignalStores; local-first SWR cache (`OfflineCacheService`) + tri-state connectivity pill & write-only wake overlay; `DESIGN.md` dual Light/Dark tokens |
 | **REST API** | `apps/api` under `/api/v1/*` (`67` operations across `11` routers) | Bearer token chain (`tp_pat_*` PAT -> `DEV` bypass -> Firebase ID token); invite-gated member roles & PAT scopes | `APP_ENV=PROD` fail-closed default; `Cache-Control: no-store` on private `/api/v1/*`; strict CORS (no wildcard `*`) |
 | **Public Share API** | `GET /api/v1/public/trips/{share_token}` | Unauthenticated (`TripShare` token + revocation/expiry + `ShareVisibilityPolicy` projection) | Per-IP rate-limited (`RATE_LIMIT_PUBLIC_PER_MIN`, default `60/min` in PROD) |
 | **AI / Remote MCP** | `POST /mcp` (`48` tools), `GET /llms.txt`, `GET /gpt-openapi.json` (`30` ops) | `/mcp` requires `require_member_auth` + per-tool PAT scopes; `/llms.txt` & `/gpt-openapi.json` are public rate-limited | Stateless Streamable HTTP JSON-RPC (`MCPServer`); `/gpt-openapi.json` prunes admin/account/checklist/member/share endpoints |

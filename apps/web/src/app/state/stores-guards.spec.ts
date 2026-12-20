@@ -1,8 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../core/api/tripilot-api.service';
+import { OfflineCacheService } from '../core/cache/offline-cache.service';
+import { ConnectivityService } from '../core/network/connectivity.service';
 import {
   ApiTokenCreated,
   ApiTokenItem,
@@ -749,5 +751,101 @@ describe('SignalStore sequence guards and API error extraction', () => {
     await pDelSettle;
     expect(expenseStore.summary()).toBeNull();
     expect(expenseStore.error()).toBeNull();
+  });
+
+  it('TripStore, ItineraryStore, and ExpenseStore distinguish connectivity/gateway SWR fallback from FastAPI application errors and auto-recover (T-30, T-37, T-39)', async () => {
+    localStorage.clear();
+    const tripStore = TestBed.inject(TripStore);
+    const itineraryStore = TestBed.inject(ItineraryStore);
+    const expenseStore = TestBed.inject(ExpenseStore);
+    const cache = TestBed.inject(OfflineCacheService);
+    const connectivity = TestBed.inject(ConnectivityService);
+    tripStore.reset();
+    itineraryStore.reset();
+    expenseStore.reset();
+    connectivity.reset();
+
+    const cachedTrips = [makeTripDetail()];
+    const cachedDetail = makeTripDetail({ title: 'Cached Seoul' });
+    const cachedExpenses = makeExpenseSummary({ trip_id: 'trip-1', total_home_amount: '880.00' });
+    cache.set('trips', cachedTrips);
+    cache.set('trip.trip-1', cachedDetail);
+    cache.set('expenses.trip-1', cachedExpenses);
+
+    // 1. Connectivity / gateway failure (status 0 / gateway 503 without FastAPI X-Request-ID) -> 0ms cache + usingOfflineCache = true + error = null
+    const networkDrop = new HttpErrorResponse({
+      status: 0,
+      statusText: 'Unknown Error',
+      url: '/api/v1/trips',
+    });
+    const gateway503 = new HttpErrorResponse({
+      status: 503,
+      statusText: 'Service Unavailable',
+      url: '/api/v1/trips/trip-1',
+      error: 'upstream connect error',
+    });
+
+    apiMock['listTrips'].mockRejectedValueOnce(networkDrop);
+    apiMock['getTrip'].mockRejectedValueOnce(gateway503);
+    apiMock['listExpenses'].mockRejectedValueOnce(networkDrop);
+
+    await Promise.all([
+      tripStore.loadTrips(),
+      itineraryStore.loadTrip('trip-1'),
+      expenseStore.loadExpenses('trip-1'),
+    ]);
+
+    expect(tripStore.trips()).toHaveLength(1);
+    expect(tripStore.usingOfflineCache()).toBe(true);
+    expect(tripStore.error()).toBeNull();
+
+    expect(itineraryStore.trip()?.title).toBe('Cached Seoul');
+    expect(itineraryStore.usingOfflineCache()).toBe(true);
+    expect(itineraryStore.error()).toBeNull();
+
+    expect(expenseStore.summary()?.total_home_amount).toBe('880.00');
+    expect(expenseStore.usingOfflineCache()).toBe(true);
+    expect(expenseStore.error()).toBeNull();
+
+    // 2. ConnectivityService recovery reloads all three stores and unlocks usingOfflineCache
+    apiMock['listTrips'].mockResolvedValueOnce([makeTripDetail({ title: 'Live Seoul' })]);
+    apiMock['getTrip'].mockResolvedValueOnce(makeTripDetail({ title: 'Live Seoul' }));
+    apiMock['listExpenses'].mockResolvedValueOnce(
+      makeExpenseSummary({ trip_id: 'trip-1', total_home_amount: '1250.00' }),
+    );
+
+    await connectivity.retryNow();
+
+    expect(tripStore.usingOfflineCache()).toBe(false);
+    expect(tripStore.trips()[0].title).toBe('Live Seoul');
+    expect(itineraryStore.usingOfflineCache()).toBe(false);
+    expect(itineraryStore.trip()?.title).toBe('Live Seoul');
+    expect(expenseStore.usingOfflineCache()).toBe(false);
+    expect(expenseStore.summary()?.total_home_amount).toBe('1250.00');
+
+    // 3. FastAPI application error (carrying X-Request-ID + JSON { detail }) must NOT deadlock in usingOfflineCache
+    const fastApi503 = new HttpErrorResponse({
+      status: 503,
+      statusText: 'Service Unavailable',
+      url: '/api/v1/trips/trip-1/expenses',
+      headers: new HttpHeaders({ 'X-Request-ID': 'req-app-503' }),
+      error: { detail: 'Live FX normalization unavailable' },
+    });
+    apiMock['listTrips'].mockRejectedValueOnce(fastApi503);
+    apiMock['getTrip'].mockRejectedValueOnce(fastApi503);
+    apiMock['listExpenses'].mockRejectedValueOnce(fastApi503);
+
+    await Promise.all([
+      tripStore.loadTrips(),
+      itineraryStore.loadTrip('trip-1'),
+      expenseStore.loadExpenses('trip-1'),
+    ]);
+
+    expect(tripStore.usingOfflineCache()).toBe(false);
+    expect(tripStore.error()).toBe('Live FX normalization unavailable');
+    expect(itineraryStore.usingOfflineCache()).toBe(false);
+    expect(itineraryStore.error()).toBe('Live FX normalization unavailable');
+    expect(expenseStore.usingOfflineCache()).toBe(false);
+    expect(expenseStore.error()).toBe('Live FX normalization unavailable');
   });
 });

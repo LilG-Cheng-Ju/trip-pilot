@@ -21,7 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(ThemeService).init()),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([backendWakeInterceptor, authInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, backendWakeInterceptor])),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:5000',

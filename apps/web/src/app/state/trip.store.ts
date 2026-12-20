@@ -8,7 +8,12 @@ import {
 } from '../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail, TripStatus, TripSummary } from '../core/models/tripilot.models';
-import { extractApiErrorMessage } from '../core/utils/http-error.utils';
+import { ConnectivityService } from '../core/network/connectivity.service';
+import { NetworkStatusService } from '../core/network/network-status.service';
+import {
+  extractApiErrorMessage,
+  isConnectivityOrGatewayFailure,
+} from '../core/utils/http-error.utils';
 import { ItineraryStore } from './itinerary.store';
 
 export type TripListTab = 'upcoming' | 'completed';
@@ -57,12 +62,14 @@ export const TripStore = signalStore(
       api = inject(TripilotApiService),
       cache = inject(OfflineCacheService),
       itineraryStore = inject(ItineraryStore),
+      network = inject(NetworkStatusService),
+      connectivity = inject(ConnectivityService),
     ) => {
       let sessionEpoch = 0;
       let loadTripsSeq = 0;
       let mutationSeq = 0;
 
-      return {
+      const methods = {
         clearError(): void {
           patchState(store, { error: null });
         },
@@ -113,11 +120,15 @@ export const TripStore = signalStore(
           } catch (err) {
             if (epoch !== sessionEpoch || seq !== loadTripsSeq) return;
             const hasData = store.trips().length > 0;
+            const useOfflineFallback =
+              hasData && isConnectivityOrGatewayFailure(err, network.isOnline());
             patchState(store, {
               loading: false,
               syncing: false,
-              usingOfflineCache: hasData,
-              error: hasData ? null : extractApiErrorMessage(err, 'Failed to load trips'),
+              usingOfflineCache: useOfflineFallback,
+              error: useOfflineFallback
+                ? null
+                : extractApiErrorMessage(err, 'Failed to load trips'),
             });
           }
         },
@@ -137,6 +148,7 @@ export const TripStore = signalStore(
               trips: nextTrips,
               lastSelectedTripId: created.id,
               activeTab: 'upcoming',
+              usingOfflineCache: false,
             });
             return created.id;
           } catch (err) {
@@ -176,7 +188,7 @@ export const TripStore = signalStore(
                 days: updated.days.length > 0 ? updated.days : loadedItinerary.days,
               });
             }
-            patchState(store, { trips: nextTrips });
+            patchState(store, { trips: nextTrips, usingOfflineCache: false });
           } catch (err) {
             if (epoch === sessionEpoch && seq === mutationSeq) {
               patchState(store, {
@@ -199,7 +211,7 @@ export const TripStore = signalStore(
             const nextTrips = store.trips().map((t) => (t.id === tripId ? updated : t));
             cache.set('trips', nextTrips);
             cache.set(`trip.${tripId}`, updated);
-            patchState(store, { trips: nextTrips });
+            patchState(store, { trips: nextTrips, usingOfflineCache: false });
             return updated;
           } catch (err) {
             if (epoch === sessionEpoch && seq === mutationSeq) {
@@ -231,6 +243,7 @@ export const TripStore = signalStore(
             patchState(store, {
               trips: nextTrips,
               lastSelectedTripId: nextSelected,
+              usingOfflineCache: false,
             });
           } catch (err) {
             if (epoch === sessionEpoch && seq === mutationSeq) {
@@ -249,6 +262,14 @@ export const TripStore = signalStore(
           patchState(store, initialState);
         },
       };
+
+      connectivity.registerRecoveryHandler(async () => {
+        if (store.usingOfflineCache()) {
+          await methods.loadTrips();
+        }
+      });
+
+      return methods;
     },
   ),
 );

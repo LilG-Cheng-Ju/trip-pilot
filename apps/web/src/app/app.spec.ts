@@ -8,6 +8,7 @@ import { APP_VERSION } from './core/config/app-version';
 import { I18nService } from './core/i18n/i18n.service';
 import { UserProfile } from './core/models/tripilot.models';
 import { BackendWakeService } from './core/network/backend-wake.service';
+import { ConnectivityService } from './core/network/connectivity.service';
 import { NetworkStatusService } from './core/network/network-status.service';
 import { PwaUpdateService } from './core/pwa/pwa-update.service';
 import { ThemeService } from './core/services/theme.service';
@@ -46,6 +47,7 @@ describe('App', () => {
     }).compileComponents();
     TestBed.inject(AuthStore).reset();
     TestBed.inject(AnnouncementStore).reset();
+    TestBed.inject(ConnectivityService).reset();
   });
 
   it('should create the app', () => {
@@ -91,31 +93,49 @@ describe('App', () => {
     expect(dropdown?.textContent).toContain(`v${APP_VERSION}`);
   });
 
-  it('should show and hide the offline banner when NetworkStatusService.isOnline toggles', async () => {
+  it('should render Zero-CLS floating connectivity pill across offline, server-unreachable, and slow-syncing states without legacy .offline-bar (T-47)', async () => {
     const i18n = TestBed.inject(I18nService);
     const network = TestBed.inject(NetworkStatusService);
+    const connectivity = TestBed.inject(ConnectivityService);
     i18n.setLocale('en');
     network.isOnline.set(true);
+    connectivity.reset();
 
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('.offline-bar')).toBeNull();
+    expect(compiled.querySelector('.connectivity-pill')).toBeNull();
 
+    // Server unreachable shows Retry button and invokes connectivity.retryNow()
+    connectivity.recordApiFailure(new Error(' simulated '));
+    expect(compiled.querySelector('.connectivity-pill')).toBeNull();
+    const timeoutErr = new Error('Request timed out');
+    timeoutErr.name = 'TimeoutError';
+    connectivity.recordApiFailure(timeoutErr);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const unreachablePill = compiled.querySelector('.connectivity-pill.tone-unreachable');
+    expect(unreachablePill?.textContent).toContain("Can't reach server · Showing saved data");
+
+    // Device offline takes higher priority than server-unreachable
     network.isOnline.set(false);
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const offlineBar = compiled.querySelector('.offline-bar');
-    expect(offlineBar).toBeTruthy();
-    expect(offlineBar?.textContent).toContain('Offline — viewing cached data');
+    expect(compiled.querySelector('.offline-bar')).toBeNull();
+    const offlinePill = compiled.querySelector('.connectivity-pill.tone-offline');
+    expect(offlinePill).toBeTruthy();
+    expect(offlinePill?.textContent).toContain('Offline · Viewing saved data');
 
     network.isOnline.set(true);
+    connectivity.reset();
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(compiled.querySelector('.offline-bar')).toBeNull();
+    expect(compiled.querySelector('.connectivity-pill')).toBeNull();
   });
 
   it('should show unread release dot until What\'s New is opened and render release history', async () => {

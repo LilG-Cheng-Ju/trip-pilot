@@ -5,13 +5,12 @@ import { vi } from 'vitest';
 import { pickNextWakeIndex } from '../../shared/backend-wake-messages';
 import {
   BackendWakeService,
-  COLD_IDLE_THRESHOLD_MS,
   WAKE_MIN_DISPLAY_MS,
-  WAKE_SHOW_DELAY_MS,
+  WRITE_WAKE_SHOW_DELAY_MS,
 } from './backend-wake.service';
 import { NetworkStatusService } from './network-status.service';
 
-describe('BackendWakeService', () => {
+describe('BackendWakeService (write-only wake overlay, T-46)', () => {
   let service: BackendWakeService;
   let onlineSignal: ReturnType<typeof signal<boolean>>;
 
@@ -35,51 +34,38 @@ describe('BackendWakeService', () => {
     vi.useRealTimers();
   });
 
-  it('never shows the wake overlay for fast API responses under 450ms', () => {
-    service.beginRequest();
-    vi.advanceTimersByTime(WAKE_SHOW_DELAY_MS - 50);
+  it('never shows the wake overlay for write mutations finishing under 2,000ms (T-46)', () => {
+    service.beginWriteRequest();
+    vi.advanceTimersByTime(WRITE_WAKE_SHOW_DELAY_MS - 50);
     expect(service.isWaking()).toBe(false);
 
-    service.endRequest(true);
-    vi.advanceTimersByTime(500);
+    service.endWriteRequest(true);
+    vi.advanceTimersByTime(1000);
     expect(service.isWaking()).toBe(false);
   });
 
-  it('shows the wake overlay after 450ms and holds it briefly to prevent flicker', () => {
-    service.beginRequest();
-    vi.advanceTimersByTime(WAKE_SHOW_DELAY_MS);
+  it('shows the wake overlay at 2,000ms on slow writes (even right after a warm response) and holds for 650ms (T-46)', () => {
+    service.beginWriteRequest();
+    service.endWriteRequest(true);
+    expect(service.isWaking()).toBe(false);
+
+    service.beginWriteRequest();
+    vi.advanceTimersByTime(WRITE_WAKE_SHOW_DELAY_MS);
     expect(service.isWaking()).toBe(true);
 
     vi.advanceTimersByTime(150);
-    service.endRequest(true);
+    service.endWriteRequest(true);
     expect(service.isWaking()).toBe(true);
 
     vi.advanceTimersByTime(WAKE_MIN_DISPLAY_MS - 150);
     expect(service.isWaking()).toBe(false);
   });
 
-  it('does not trigger while offline', () => {
+  it('does not trigger while offline (T-46)', () => {
     onlineSignal.set(false);
-    service.beginRequest();
-    vi.advanceTimersByTime(WAKE_SHOW_DELAY_MS + 100);
+    service.beginWriteRequest();
+    vi.advanceTimersByTime(WRITE_WAKE_SHOW_DELAY_MS + 200);
     expect(service.isWaking()).toBe(false);
-  });
-
-  it('skips wake overlay on warm requests and re-arms after idle threshold', () => {
-    service.beginRequest();
-    service.endRequest(true);
-
-    // Warm follow-up request stays quiet even if it takes > 450ms.
-    service.beginRequest();
-    vi.advanceTimersByTime(WAKE_SHOW_DELAY_MS + 200);
-    expect(service.isWaking()).toBe(false);
-    service.endRequest(true);
-
-    // After > 10 minutes idle, a slow request wakes the overlay again.
-    vi.advanceTimersByTime(COLD_IDLE_THRESHOLD_MS + 1000);
-    service.beginRequest();
-    vi.advanceTimersByTime(WAKE_SHOW_DELAY_MS);
-    expect(service.isWaking()).toBe(true);
   });
 
   it('picks a different next wake message index when multiple messages exist', () => {

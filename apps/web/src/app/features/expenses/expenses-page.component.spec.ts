@@ -15,6 +15,7 @@ import {
   TripMember,
   TripSettlement,
 } from '../../core/models/tripilot.models';
+import { ConnectivityService } from '../../core/network/connectivity.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import {
   addDaysToIsoDate,
@@ -799,7 +800,7 @@ describe('ExpensesPageComponent', () => {
     );
   });
 
-  it('shows inline offline status without disabled-button tooltips and supports tablist arrow navigation', async () => {
+  it('locks mutating controls across offline and server-unreachable modes without duplicate in-page banner or disabled-button tooltips (T-24, T-30)', async () => {
     const fixture = TestBed.createComponent(ExpensesPageComponent);
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -808,13 +809,25 @@ describe('ExpensesPageComponent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const network = TestBed.inject(NetworkStatusService);
+    const connectivity = TestBed.inject(ConnectivityService);
     network.isOnline.set(false);
     fixture.detectChanges();
 
-    expect(host.querySelector('.offline-notice[role="status"]')?.textContent).toContain('Offline');
+    expect(host.querySelector('.offline-notice')).toBeNull();
     const submitBtn = host.querySelector('.quick-card button[type="submit"]') as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
     expect(submitBtn.hasAttribute('title')).toBe(false);
+
+    // Online again, but server-unreachable also locks mutations until recovery
+    network.isOnline.set(true);
+    const timeoutErr = new Error('Timed out');
+    timeoutErr.name = 'TimeoutError';
+    connectivity.recordApiFailure(timeoutErr);
+    fixture.detectChanges();
+    expect(submitBtn.disabled).toBe(true);
+
+    connectivity.reset();
+    fixture.detectChanges();
 
     const tablist = host.querySelector('.mobile-expense-tabs[role="tablist"]') as HTMLElement;
     const tabs = Array.from(tablist.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];

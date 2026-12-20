@@ -27,7 +27,7 @@ All visual tokens live in [`apps/web/src/styles/tokens.css`](apps/web/src/styles
 ### Domain Skin (Tripilot-Owned)
 - **Palette**: Warm alabaster paper (`#f8f7f4`), matte ink-navy (`#162136`) cockpit heroes, burnished champagne gold (`#c4924c` / `#d9ac67`) accents, and Night Aviation Logbook dark mode (`#121721`).
 - **Editorial Display Font**: `--font-display` (`'Newsreader', 'Noto Serif TC', 'Songti TC', Georgia, serif`) reserved for page titles, trip card titles, day chapter themes, and hero KPI numerals.
-- **Glass / Blur Policy**: Permitted strictly on the translucent matte navy topbar (`rgba(20, 29, 46, 0.94)` + `backdrop-filter: blur(14px)`), `--color-surface-glass` sticky headers / mobile bottom navigation / MapLibre +/- zoom controls (`blur(8px–12px)`), and `--color-scrim` modal overlays (`blur(3px)`), with high-opacity fallback colors (`0.92–0.94`) for readability without blur support.
+- **Glass / Blur Policy**: Permitted strictly on the translucent matte navy topbar (`rgba(20, 29, 46, 0.94)` + `backdrop-filter: blur(14px)`), `--color-surface-glass` sticky headers / `AppConnectivityPillComponent` floating status pill / mobile bottom navigation / MapLibre +/- zoom controls (`blur(8px–12px)`), and `--color-scrim` modal overlays (`blur(3px)`), with high-opacity fallback colors (`0.92–0.94`) for readability without blur support.
 - **Layout Topology**: Split itinerary timeline + live MapLibre GL JS canvas on desktop (`>= 1024px`) with mobile bottom-sheet map toggle; hairline editorial dossier/ledger spreads for Trip Brief, Prep Checklist, Expenses, and Logbook.
 
 ---
@@ -44,7 +44,7 @@ Tripilot ships Light Mode (`:root`, `color-scheme: light`) and Night Aviation Lo
 | `--color-surface` | `#ffffff` | `#1a2130` | Elevated cards, modals, panels (`+3–4%` lightness in dark) |
 | `--color-surface-alt` | `#f3f1ec` | `#1f2839` | Secondary quiet card/empty-state wells |
 | `--color-surface-muted` | `#eeece6` | `#242e42` | Segmented tracks, chip wells & skeleton bars |
-| `--color-surface-glass` | `rgba(248, 247, 244, 0.94)` | `rgba(18, 23, 33, 0.92)` | Frosted floating bars, mobile nav & map controls |
+| `--color-surface-glass` | `rgba(248, 247, 244, 0.94)` | `rgba(18, 23, 33, 0.92)` | Frosted floating bars, connectivity pill, mobile nav & map controls |
 | `--color-border-soft` | `rgba(20, 24, 31, 0.06)` | `rgba(248, 247, 244, 0.07)` | Softest hairline separators |
 | `--color-border` | `rgba(20, 24, 31, 0.09)` | `rgba(248, 247, 244, 0.12)` | `1px` hairline dividers & card outlines |
 | `--color-input-border` | `rgba(20, 24, 31, 0.12)` | `rgba(248, 247, 244, 0.2)` | Default form field border |

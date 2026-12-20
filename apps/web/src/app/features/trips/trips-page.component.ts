@@ -12,6 +12,7 @@ import { findCountry } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { TripDetail, TripStatus, TripSummary } from '../../core/models/tripilot.models';
+import { ConnectivityService } from '../../core/network/connectivity.service';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
@@ -61,13 +62,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
           </button>
         }
       </div>
-
-      @if (isOfflineReadOnly()) {
-        <p class="offline-notice" role="status">
-          <span class="ms-icon sm" aria-hidden="true">cloud_off</span>
-          <span>{{ 'sync.offlineReadOnly' | t }}</span>
-        </p>
-      }
 
       @if (tripStore.error(); as err) {
         <div class="error-banner" role="alert">
@@ -298,19 +292,6 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
     .tab-pill:focus-visible {
       outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
-    }
-    .offline-notice {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin: 0 0 var(--space-4);
-      padding: 6px 11px;
-      border-radius: var(--radius-sm);
-      background: var(--color-accent-soft);
-      border: 1px solid var(--color-accent-border);
-      color: var(--color-accent-ink);
-      font-size: 0.78rem;
-      font-weight: 600;
     }
     .skeleton-card {
       pointer-events: none;
@@ -563,6 +544,7 @@ export class TripsPageComponent implements OnInit {
   protected readonly authStore = inject(AuthStore);
   private readonly i18n = inject(I18nService);
   private readonly network = inject(NetworkStatusService);
+  private readonly connectivity = inject(ConnectivityService);
   private readonly api = inject(TripilotApiService);
   private readonly cache = inject(OfflineCacheService);
   private readonly itineraryStore = inject(ItineraryStore);
@@ -570,7 +552,10 @@ export class TripsPageComponent implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly isOfflineReadOnly = computed(
-    () => !this.network.isOnline() || this.tripStore.usingOfflineCache(),
+    () =>
+      !this.network.isOnline() ||
+      this.connectivity.isServerUnreachable() ||
+      this.tripStore.usingOfflineCache(),
   );
 
   protected readonly showTripModal = signal(false);

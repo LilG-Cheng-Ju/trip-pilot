@@ -4,7 +4,12 @@ import { patchState, signalStore, withMethods } from '@ngrx/signals';
 import { TripilotApiService } from '../core/api/tripilot-api.service';
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail } from '../core/models/tripilot.models';
-import { extractApiErrorMessage } from '../core/utils/http-error.utils';
+import { ConnectivityService } from '../core/network/connectivity.service';
+import { NetworkStatusService } from '../core/network/network-status.service';
+import {
+  extractApiErrorMessage,
+  isConnectivityOrGatewayFailure,
+} from '../core/utils/http-error.utils';
 import { MapRouteMode } from '../core/utils/travel-format.utils';
 import {
   getDestinationNow,
@@ -26,7 +31,10 @@ export const ItineraryStore = signalStore(
       store,
       api = inject(TripilotApiService),
       cache = inject(OfflineCacheService),
-    ) => ({
+      network = inject(NetworkStatusService),
+      connectivity = inject(ConnectivityService),
+    ) => {
+      const methods = {
       clearError(): void {
         patchState(store, { error: null });
       },
@@ -175,12 +183,14 @@ export const ItineraryStore = signalStore(
           });
         } catch (err) {
           if (seq !== store._runtime.loadTripSeq) return;
-          const fallbackReady = store.trip()?.id === tripId;
+          const hasData = store.trip()?.id === tripId;
+          const useOfflineFallback =
+            hasData && isConnectivityOrGatewayFailure(err, network.isOnline());
           patchState(store, {
             loading: false,
             syncing: false,
-            usingOfflineCache: fallbackReady,
-            error: fallbackReady
+            usingOfflineCache: useOfflineFallback,
+            error: useOfflineFallback
               ? null
               : extractApiErrorMessage(err, 'Failed to load itinerary'),
           });
@@ -199,6 +209,7 @@ export const ItineraryStore = signalStore(
         patchState(store, {
           trip: updated,
           selectedDayIndex: nextSelectedDayIndex,
+          usingOfflineCache: false,
           error: null,
         });
       },
@@ -210,7 +221,17 @@ export const ItineraryStore = signalStore(
         store._runtime.recalculatedOptionIds.clear();
         patchState(store, initialItineraryState);
       },
-    }),
+      };
+
+      connectivity.registerRecoveryHandler(async () => {
+        const activeTripId = store.trip()?.id;
+        if (store.usingOfflineCache() && activeTripId) {
+          await methods.loadTrip(activeTripId);
+        }
+      });
+
+      return methods;
+    },
   ),
   withItineraryOptions(),
   withItineraryItems(),

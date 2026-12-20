@@ -3,6 +3,7 @@ import { InjectionToken } from '@angular/core';
 import { FirebaseWebConfig } from '../config/runtime-config';
 
 export interface FirebaseUserLike {
+  readonly uid?: string | null;
   readonly email: string | null;
   readonly displayName: string | null;
   readonly photoURL: string | null;

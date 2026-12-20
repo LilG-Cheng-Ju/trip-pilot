@@ -317,5 +317,98 @@ describe('AuthSessionService offline PWA continuity and bundled SDK provider', (
     expect(service.isAuthenticated()).toBe(true);
     expect(service.userEmail()).toBe('pilot@example.com');
     expect(service.getBearerToken()).toBe('google-jwt-999');
+    expect(service.sessionIdentityKey()).toBe('firebase:pilot@example.com');
+  });
+
+  it('prefers firebase-uid:<uid> over non-unique email in sessionIdentityKey and persists uid in offline session (T-48)', async () => {
+    setNavigatorOnline(true);
+    const userWithUid = makeFakeUser({
+      uid: 'uid-alpha-99',
+      email: 'shared@example.com',
+      displayName: 'Alpha',
+      getIdToken: async () => 'jwt-alpha',
+    });
+    const handleMock: FirebaseAuthHandle = {
+      onIdTokenChanged: (cb) => {
+        void cb(userWithUid);
+        return () => undefined;
+      },
+      signInWithGoogle: vi.fn(),
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: FIREBASE_AUTH_PROVIDER,
+          useValue: { connect: vi.fn().mockResolvedValue(handleMock) },
+        },
+      ],
+    });
+
+    const service = TestBed.inject(AuthSessionService);
+    await service.waitUntilReady();
+
+    expect(service.userUid()).toBe('uid-alpha-99');
+    expect(service.sessionIdentityKey()).toBe('firebase-uid:uid-alpha-99');
+    const persisted = JSON.parse(
+      localStorage.getItem(OFFLINE_SESSION_STORAGE_KEY) ?? '{}',
+    ) as { uid?: string };
+    expect(persisted.uid).toBe('uid-alpha-99');
+  });
+
+  it('awaits online Firebase reconnection inside getFreshBearerToken() when recovering from offline cold-start (T-23, T-48)', async () => {
+    setNavigatorOnline(false);
+    localStorage.setItem(
+      OFFLINE_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        uid: 'uid-roaming-1',
+        email: 'roaming@example.com',
+        displayName: 'Roaming',
+        photoUrl: null,
+      }),
+    );
+
+    const recoveredUser = makeFakeUser({
+      uid: 'uid-roaming-1',
+      email: 'roaming@example.com',
+      getIdToken: async () => 'recovered-jwt-777',
+    });
+    const handleMock: FirebaseAuthHandle = {
+      onIdTokenChanged: (cb) => {
+        setTimeout(() => void cb(recoveredUser), 10);
+        return () => undefined;
+      },
+      signInWithGoogle: vi.fn(),
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+    const connectMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Offline on cold boot'))
+      .mockResolvedValueOnce(handleMock);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: FIREBASE_AUTH_PROVIDER, useValue: { connect: connectMock } },
+      ],
+    });
+
+    const service = TestBed.inject(AuthSessionService);
+    await service.waitUntilReady();
+    expect(service.isOfflineSession()).toBe(true);
+
+    setNavigatorOnline(true);
+    window.dispatchEvent(new Event('online'));
+    const token = await service.getFreshBearerToken();
+    expect(token).toBe('recovered-jwt-777');
+    expect(service.isOfflineSession()).toBe(false);
   });
 });
