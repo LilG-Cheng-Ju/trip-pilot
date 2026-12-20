@@ -1,5 +1,6 @@
 """Schemas for user profile and Personal API Token management."""
 
+import re
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -7,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.auth import ALL_SCOPES
 from app.models.enums import UserRole
 from app.schemas.admin import SystemAnnouncementPublic
+
+_ISO_COUNTRY_RE = re.compile(r"^[A-Za-z]{2}$")
+_ISO_CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
 
 
 class UserProfileResponse(BaseModel):
@@ -29,16 +33,46 @@ class UserProfileUpdate(BaseModel):
     home_country_code: str | None = Field(default=None, min_length=2, max_length=2)
     home_currency: str | None = Field(default=None, min_length=3, max_length=3)
 
-    @field_validator("home_country_code", "home_currency")
+    @field_validator("display_name", mode="before")
     @classmethod
-    def _uppercase_iso(cls, value: str | None) -> str | None:
-        return value.upper() if value is not None else None
+    def _normalize_display_name(cls, value: object) -> object:
+        if value is None or not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("display_name cannot be empty or whitespace")
+        return stripped
+
+    @field_validator("home_country_code")
+    @classmethod
+    def _validate_home_country_code(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("home_country_code cannot be null")
+        if not _ISO_COUNTRY_RE.fullmatch(value):
+            raise ValueError("home_country_code must be a 2-letter ISO alpha code")
+        return value.upper()
+
+    @field_validator("home_currency")
+    @classmethod
+    def _validate_home_currency(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("home_currency cannot be null")
+        if not _ISO_CURRENCY_RE.fullmatch(value):
+            raise ValueError("home_currency must be a 3-letter ISO alpha currency code")
+        return value.upper()
 
 
 class ApiTokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[str] = Field(default_factory=lambda: list(ALL_SCOPES))
     expires_at: datetime | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _normalize_name(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
     @field_validator("scopes")
     @classmethod

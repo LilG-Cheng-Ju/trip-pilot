@@ -59,6 +59,16 @@ export const AuthStore = signalStore(
         }
       }
 
+      function isSuspendedError(err: unknown): boolean {
+        return (
+          err instanceof HttpErrorResponse &&
+          err.status === 403 &&
+          String((err.error as { detail?: unknown } | null)?.detail ?? '')
+            .toLowerCase()
+            .includes('suspend')
+        );
+      }
+
       return {
         clearError(): void {
           patchState(store, { error: null });
@@ -94,14 +104,7 @@ export const AuthStore = signalStore(
               if (epoch !== sessionEpoch) {
                 return null;
               }
-              if (
-                seq === profileSeq &&
-                err instanceof HttpErrorResponse &&
-                err.status === 403 &&
-                String((err.error as { detail?: unknown } | null)?.detail ?? '')
-                  .toLowerCase()
-                  .includes('suspend')
-              ) {
+              if (seq === profileSeq && isSuspendedError(err)) {
                 patchState(store, { profile: null, suspended: true });
               }
               return store.profile();
@@ -132,6 +135,15 @@ export const AuthStore = signalStore(
             });
           } catch (err) {
             if (epoch !== sessionEpoch || seq !== profileSeq) {
+              return;
+            }
+            if (isSuspendedError(err)) {
+              patchState(store, {
+                profile: null,
+                suspended: true,
+                loading: false,
+                error: extractApiErrorMessage(err, 'Failed to load profile'),
+              });
               return;
             }
             patchState(store, {

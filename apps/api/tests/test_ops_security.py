@@ -478,6 +478,13 @@ async def test_api_edge_security_headers_and_cors_allowlist() -> None:
             assert public_resp.status_code == 200
             assert "Cache-Control" not in public_resp.headers
 
+            # Public share endpoints must emit Cache-Control: no-store (PS-BUG-01).
+            share_missing_resp = await client.get("/api/v1/public/trips/missing-token")
+            assert share_missing_resp.status_code == 404
+            assert share_missing_resp.headers["Cache-Control"] == "no-store"
+            assert share_missing_resp.headers["X-Content-Type-Options"] == "nosniff"
+            assert share_missing_resp.headers["X-Frame-Options"] == "DENY"
+
             # Allowed CORS preflight succeeds with explicit allowlists (no wildcards).
             ok_preflight = await client.options(
                 "/api/v1/trips",
@@ -531,4 +538,79 @@ async def test_dev_lifespan_does_not_run_create_all_or_alter_table(
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()
         assert tables == []
+
+
+@pytest.mark.asyncio
+async def test_public_trip_share_cache_control_headers_and_ip_rate_limit() -> None:
+    prod_settings = Settings(
+        app_env="PROD",
+        admin_emails="owner@example.test",
+        rate_limit_enabled=True,
+        rate_limit_public_per_min=2,
+    )
+    client, engine, session = await _build_prod_test_client(prod_settings)
+    await session.close()
+    try:
+        async with client:
+            with (
+                patch("app.core.auth._ensure_firebase_initialized"),
+                patch(
+                    "app.core.auth.firebase_auth.verify_id_token",
+                    return_value={"uid": "uid-owner", "email": "owner@example.test"},
+                ),
+            ):
+                owner_hdrs = {"Authorization": "Bearer owner-tok"}
+                trip = (
+                    await client.post(
+                        "/api/v1/trips",
+                        headers=owner_hdrs,
+                        json={
+                            "title": "Public Rate Limit & Cache Trip",
+                            "country_codes": ["JP"],
+                            "start_date": "2026-12-01",
+                            "end_date": "2026-12-01",
+                        },
+                    )
+                ).json()
+                share = (
+                    await client.post(
+                        f"/api/v1/trips/{trip['id']}/shares",
+                        headers=owner_hdrs,
+                        json={
+                            "label": "Booking Ref Share",
+                            "visibility_policy": {
+                                "include_booking_refs": True,
+                                "include_notes": False,
+                                "include_expenses": False,
+                                "include_backup_options": False,
+                            },
+                        },
+                    )
+                ).json()
+                share_token = share["token"]
+
+            for _ in range(2):
+                ok_resp = await client.get(f"/api/v1/public/trips/{share_token}")
+                assert ok_resp.status_code == 200
+                assert ok_resp.headers["Cache-Control"] == "no-store"
+                assert ok_resp.headers["X-Content-Type-Options"] == "nosniff"
+                assert ok_resp.headers["X-Frame-Options"] == "DENY"
+                assert (
+                    ok_resp.headers["Referrer-Policy"]
+                    == "strict-origin-when-cross-origin"
+                )
+                assert (
+                    ok_resp.headers["Content-Security-Policy"]
+                    == "default-src 'none'; frame-ancestors 'none'"
+                )
+
+            throttled = await client.get(f"/api/v1/public/trips/{share_token}")
+            assert throttled.status_code == 429
+            assert int(throttled.headers["Retry-After"]) >= 1
+            assert throttled.headers["Cache-Control"] == "no-store"
+            assert throttled.headers["X-Content-Type-Options"] == "nosniff"
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()  # type: ignore[attr-defined]
+
 

@@ -9,9 +9,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `23` (`T-01`..`T-23`)
-- **`[COVERED]`**: `11` (full: `T-01`..`T-07`, `T-17`, `T-19`..`T-21`) + `1` (partial: `T-16`)
-- **`[MISSING TEST]`**: `8` (`T-08`, `T-09`, `T-10`, `T-11`, `T-12`, `T-13`, `T-18`, `T-23`, plus partial gaps on `T-16`, `T-22`)
-- **`[DEFERRED — Follow-Up Bug]`**: `3` (`T-14`, `T-15`, `T-22`)
+- **`[COVERED]`**: `17` (`T-01`..`T-07`, `T-09`, `T-14`..`T-22`)
+- **`[MISSING TEST]`**: `6` (`T-08`, `T-10`..`T-13`, `T-23`)
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -83,7 +83,7 @@
 
 ### `T-09` Public share endpoint rejects revoked, expired, and unknown tokens with `404`
 - **Linked Rules**: `R-07`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_public_share_rejects_unknown_revoked_and_expired_tokens`
 - **Given**: A non-existent token, a soft-revoked share (`revoked_at != null`), and an expired share (`expires_at <= now`, including naive UTC timestamp handling).
 - **When**: An unauthenticated client calls `GET /api/v1/public/trips/{share_token}`.
 - **Then**: Every request returns `404 Not Found` (`"Share link not found or revoked"` or `"Share link has expired"`).
@@ -116,19 +116,19 @@
 - **When**: Clicking a `Plan B` `.plan-pill` and an alternative `.choice-pill`.
 - **Then**: `selectedOption`, `timelineSlots`, `stopCount`, `departureStayMapPin`, `stayMapPin`, and `schematicMapRoutes` update locally without network writes.
 
-### `T-14` `TripShareModalComponent` retains unrevoked expired shares in `activeShares` and accepts `createShare` rejection
+### `T-14` `TripShareModalComponent` excludes unrevoked expired shares from `activeShares` and surfaces `createShare` rejection
 - **Linked Rules**: `R-08`, `R-13`
-- **Status**: `[DEFERRED — PS-BUG-02]`
-- **Given**: `ItineraryStore.shares()` contains an expired unrevoked `TripShare` (`expires_at` in the past, `revoked_at: null`), or `createShare` rejects.
+- **Status**: `[COVERED]` — `apps/web/src/app/features/itinerary/trip-share-modal.component.spec.ts::excludes unrevoked expired shares while keeping future-expiry shares active (PS-BUG-02 / T-14)`, `apps/web/src/app/features/itinerary/trip-share-modal.component.spec.ts::surfaces createShare and revokeShare errors honestly without silently closing confirm modal (PS-BUG-02 / T-14 / T-15)`
+- **Given**: `ItineraryStore.shares()` contains unrevoked expired `TripShare` rows (`expires_at` in the past, both ISO `Z` and naive UTC, `revoked_at: null`) alongside a future-expiry share, or `createShare` rejects.
 - **When**: Rendering `TripShareModalComponent` or clicking Create on API error.
-- **Then**: *Current As-Is*: the expired link still renders in `activeShares`, and `createShare` failure displays `.share-error` (`share.createErr`) while resetting `creating` to `false`. *Expected Post-Fix*: expired shares are filtered out or explicitly badged as expired.
+- **Then**: Expired links are filtered out of `activeShares` and `.count-badge` while future-expiry links remain visible, and `createShare` failure displays `.share-error` (`share.createErr`) while resetting `creating` to `false`.
 
-### `T-15` `ItinerarySharesFeature` unit coverage for `loadShares`, `createShare`, `revokeShare`, and trip-switch stale state
+### `T-15` `ItinerarySharesFeature` unit coverage for `loadShares`, `createShare`, `revokeShare`, and trip-switch isolation
 - **Linked Rules**: `R-13`
-- **Status**: `[DEFERRED — PS-BUG-02]`
-- **Given**: `ItineraryStore` with mocked `TripilotApiService`.
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-crud.spec.ts::ItineraryStore manages shares, propagates create/revoke errors, and clears shares on trip switch (PS-BUG-02 / T-15)`, `apps/web/src/app/features/itinerary/trip-share-modal.component.spec.ts::surfaces createShare and revokeShare errors honestly without silently closing confirm modal (PS-BUG-02 / T-14 / T-15)`
+- **Given**: `ItineraryStore` with mocked `TripilotApiService` and `TripShareModalComponent` confirming share revocation.
 - **When**: Calling `loadShares`, `createShare`, `revokeShare` (both success and failure), or `loadTrip` for a second trip without `reset()`.
-- **Then**: *Current As-Is*: `createShare` prepends and rethrows errors; `loadShares`/`revokeShare` record errors into `store.error()` without rethrowing; `loadTrip` leaves prior `shares()` intact until reloaded. *Expected Post-Fix*: `revokeShare` surfaces errors without closing the modal silently, and `loadTrip` clears prior `shares()` on trip switch.
+- **Then**: `loadShares` records errors into `store.error()` without throwing and discards stale responses after trip switch; `createShare` and `revokeShare` record `store.error()` and rethrow so `TripShareModalComponent` surfaces `share.revokeErr` without silently closing the confirmation modal; `loadTrip` clears `shares` to `[]` when switching trips while preserving `shares` on same-trip refreshes.
 
 ---
 
@@ -136,7 +136,7 @@
 
 ### `T-16` Unauthenticated and uninvited users cannot clone or manage share links
 - **Linked Rules**: `R-09`
-- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_clone_shared_trip_enforces_privacy_auth_and_isolation` (partial: clone `401`/`403` and owner anti-IDOR on cloned trip; share management CRUD `401`/`403`/`404` anti-IDOR and PAT scope enforcement are `[MISSING TEST]`)
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_clone_shared_trip_enforces_privacy_auth_and_isolation`, `apps/api/tests/test_trips.py::test_trip_share_crud_enforces_auth_pat_scopes_and_anti_idor`
 - **Given**: A valid share token and another user's trip.
 - **When**: Unauthenticated (`401`), uninvited `USER` (`403`), or missing-scope PAT (`403`) calls `POST /api/v1/shares/{share_token}/clone` or `/api/v1/trips/{trip_id}/shares*`, or an authenticated member calls share CRUD on a non-owned `trip_id`.
 - **Then**: Auth/scope checks fail closed (`401`/`403`), and cross-user share management returns `404`.
@@ -148,12 +148,12 @@
 - **When**: User A calls `DELETE /api/v1/trips/{trip_id}/shares/{share_id}`, and user B calls `POST /api/v1/shares/{share_token}/clone`.
 - **Then**: `DELETE` returns `204` and subsequent `clone` returns `404`.
 
-### `T-18` Public endpoint IP rate limiting returns `429` with `Retry-After` and omits `Cache-Control: no-store`
+### `T-18` Public endpoint IP rate limiting returns `429` with `Retry-After` and emits `Cache-Control: no-store`
 - **Linked Rules**: `R-12`
-- **Status**: `[MISSING TEST]` (partially exercised on sibling `"public"` bucket and `/api/v1/airports/search` in `apps/api/tests/test_ops_security.py::test_rate_limit_and_admin_exemption_across_firebase_and_pat` and `test_api_edge_security_headers_and_cors_allowlist`; direct test on `GET /api/v1/public/trips/{share_token}` is missing; `Cache-Control` tracked by `PS-BUG-01`)
+- **Status**: `[COVERED]` — `apps/api/tests/test_ops_security.py::test_public_trip_share_cache_control_headers_and_ip_rate_limit`, `apps/api/tests/test_ops_security.py::test_api_edge_security_headers_and_cors_allowlist`
 - **Given**: `APP_ENV=PROD`, `rate_limit_enabled=True`, `rate_limit_public_per_min=2`.
 - **When**: A single client IP sends 3 requests to `GET /api/v1/public/trips/{share_token}` within 60 seconds.
-- **Then**: First 2 requests return `200` (with security headers; *Current As-Is*: no `Cache-Control` header — *Expected Post-Fix (`PS-BUG-01`)*: explicit `Cache-Control: no-store` or `private, no-cache`), and the 3rd returns `429` with `Retry-After >= 1`.
+- **Then**: First 2 requests return `200` with `Cache-Control: no-store` and baseline edge security headers, and the 3rd returns `429` with `Retry-After >= 1` and `Cache-Control: no-store` (while `/api/v1/airports/search` remains exempt from `Cache-Control: no-store`).
 
 ### `T-19` `/gpt-openapi.json` excludes all public-share and trip-share endpoints and schemas
 - **Linked Rules**: `Section 1 Non-Goals`, `Section 3.2`
@@ -176,12 +176,12 @@
 - **When**: Passing each value to `resolveSafeReturnUrl`.
 - **Then**: Safe internal paths are preserved and all unsafe or loop inputs fall back to `/trips`.
 
-### `T-22` `PublicSharePageComponent` handles empty token, load failure, `401` re-auth, `403` invite redirect, and `500`/`429` clone errors
+### `T-22` `PublicSharePageComponent` handles empty token, `404` vs retryable transient load failure, `401` re-auth, `403` invite redirect, and `500`/`429` clone errors
 - **Linked Rules**: `R-11`
-- **Status**: `[DEFERRED — PS-BUG-03]` (partially covered for `404` clone error in `apps/web/src/app/features/share/public-share-page.component.spec.ts::copies shared trip into authenticated account, redirects unauthenticated viewers to login, and surfaces clone errors`)
-- **Given**: `PublicSharePageComponent` initialized with missing `shareToken`, rejected `getPublicTrip`, or `cloneSharedTrip` failing with `401`, `403`, or `500`/`429`.
-- **When**: Component initializes or authenticated user clicks `Copy to my trips`.
-- **Then**: Empty token sets `share.errInvalid`; *Current As-Is*: any failed `getPublicTrip` sets `share.errNotFound` (*Expected Post-Fix*: reserve `share.errNotFound` for `404` and show a retryable transient error for `429`/`5xx`/network failures); `401` navigates to `/login?returnUrl=/s/<token>`; `403` navigates to `/invite`; `500`/`429` clone errors set `share.cloneErrGeneric`.
+- **Status**: `[COVERED]` — `apps/web/src/app/features/share/public-share-page.component.spec.ts::copies shared trip into authenticated account, redirects unauthenticated viewers to login, and surfaces clone errors`, `apps/web/src/app/features/share/public-share-page.component.spec.ts::shows errInvalid for empty shareToken without network call and errNotFound strictly for 404 (PS-BUG-03 / T-22)`, `apps/web/src/app/features/share/public-share-page.component.spec.ts::shows retryable transient error for 429/500 load failures and recovers on Retry click (PS-BUG-03 / T-22)`
+- **Given**: `PublicSharePageComponent` initialized with missing `shareToken`, `getPublicTrip` failing with `404` or `429`/`500`, or `cloneSharedTrip` failing with `404`, `401`, `403`, or `500`/`429`.
+- **When**: Component initializes, user clicks Retry after a transient load failure, or authenticated user clicks `Copy to my trips`.
+- **Then**: Empty token sets `share.errInvalid` without calling `getPublicTrip`; `404` sets `share.errNotFound` without a retry button; `429`/`500` sets `share.errLoadFailed` with `.retry-load-btn` and recovers on retry; `cloneSharedTrip` `401` navigates to `/login?returnUrl=/s/<token>`, `403` navigates to `/invite`, `404` sets `share.errNotFound`, and `500`/`429` set `share.cloneErrGeneric`.
 
 ### `T-23` `TripShareCreate` rejects `label` exceeding `80` characters and non-HTTP `attachments`/`google_maps_url` cannot leak through shared items
 - **Linked Rules**: `Section 2.2`, `Section 5`

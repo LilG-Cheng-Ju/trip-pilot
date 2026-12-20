@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -22,7 +22,9 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 )
 async def get_public_trip(
     share_token: str,
+    response: Response,
     db: DbSession,
 ) -> PublicTripResponse:
     """Return a privacy-filtered read-only trip snapshot for a valid share token."""
+    response.headers["Cache-Control"] = "no-store"
     return await TripService(db).get_public_trip(share_token)

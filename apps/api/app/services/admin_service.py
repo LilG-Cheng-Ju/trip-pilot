@@ -160,6 +160,7 @@ class AdminService:
         return user
 
     async def _build_user_item(self, user: User) -> AdminUserItem:
+        now = datetime.now(UTC)
         trip_count = int(
             await self.db.scalar(
                 select(func.count(Trip.id)).where(Trip.user_id == user.id)
@@ -171,6 +172,7 @@ class AdminService:
                 select(func.count(ApiToken.id)).where(
                     ApiToken.user_id == user.id,
                     ApiToken.revoked_at.is_(None),
+                    or_(ApiToken.expires_at.is_(None), ApiToken.expires_at > now),
                 )
             )
             or 0
@@ -198,6 +200,7 @@ class AdminService:
         limit: int = 50,
     ) -> AdminUserListResponse:
         """List users with aggregated trip/token counts, search, filter, and sort."""
+        now = datetime.now(UTC)
         trip_count_sq = (
             select(func.count(Trip.id))
             .where(Trip.user_id == User.id)
@@ -206,7 +209,11 @@ class AdminService:
         )
         token_count_sq = (
             select(func.count(ApiToken.id))
-            .where(ApiToken.user_id == User.id, ApiToken.revoked_at.is_(None))
+            .where(
+                ApiToken.user_id == User.id,
+                ApiToken.revoked_at.is_(None),
+                or_(ApiToken.expires_at.is_(None), ApiToken.expires_at > now),
+            )
             .correlate(User)
             .scalar_subquery()
         )
@@ -241,7 +248,6 @@ class AdminService:
             )
             or 0
         )
-        now = datetime.now(UTC)
         available_invites_count = int(
             await self.db.scalar(
                 select(func.count(InviteCode.id)).where(

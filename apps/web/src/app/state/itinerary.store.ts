@@ -137,6 +137,7 @@ export const ItineraryStore = signalStore(
           const cachedTodayIso = getDestinationNow(resolveTripTimezone(cached)).isoDate;
           patchState(store, {
             trip: cached,
+            shares: [],
             selectedDayIndex: resolveInitialDayIndex(cached.days, cachedTodayIso),
             loading: false,
             syncing: true,
@@ -145,6 +146,7 @@ export const ItineraryStore = signalStore(
           });
         } else {
           patchState(store, {
+            ...(isSameTrip ? {} : { shares: [] }),
             loading: !isSameTrip,
             syncing: isSameTrip,
             usingOfflineCache: false,

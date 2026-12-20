@@ -17,7 +17,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
 from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
-from app.models import InviteCode, UserRole
+from app.models import ApiToken, InviteCode, User, UserRole
 
 
 def _token_map(raw_token: str) -> dict[str, str]:
@@ -226,18 +226,31 @@ async def test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete(
     assert stranger_me["role"] == UserRole.USER.value
 
     # PAT tokens are always rejected on /api/v1/admin/* and /invites/redeem.
-    owner_pat = (
-        await client.post(
-            "/api/v1/tokens",
-            headers=owner_hdrs,
-            json={"name": "Owner MCP", "scopes": ["trips:read"]},
-        )
-    ).json()["plaintext_token"]
+    owner_pat_resp = await client.post(
+        "/api/v1/tokens",
+        headers=owner_hdrs,
+        json={"name": "Owner MCP", "scopes": ["trips:read"]},
+    )
+    owner_pat_data = owner_pat_resp.json()
+    owner_pat = owner_pat_data["plaintext_token"]
+    owner_pat_hdrs = {"Authorization": f"Bearer {owner_pat}"}
     assert (
-        await client.get(
-            "/api/v1/admin/users", headers={"Authorization": f"Bearer {owner_pat}"}
+        await client.get("/api/v1/admin/users", headers=owner_pat_hdrs)
+    ).status_code == 403
+    assert (
+        await client.post(
+            "/api/v1/invites/redeem",
+            headers=owner_pat_hdrs,
+            json={"code": "TP-ABCD-2345"},
         )
     ).status_code == 403
+
+    # Cross-user DELETE /api/v1/tokens/{id} returns 404 without revoking owner's PAT.
+    cross_del = await client.delete(
+        f"/api/v1/tokens/{owner_pat_data['id']}", headers=friend_hdrs
+    )
+    assert cross_del.status_code == 404
+    assert (await client.get("/api/v1/me", headers=owner_pat_hdrs)).status_code == 200
 
     # Owner promotes co-admin to ADMIN.
     promoted = await client.patch(
@@ -443,3 +456,121 @@ async def test_admin_system_announcement_lifecycle_and_rbac(
     assert (await client.get("/api/v1/me", headers=friend_hdrs)).json()[
         "system_announcement"
     ] is None
+
+
+@pytest.mark.asyncio
+async def test_admin_user_directory_sort_filter_page_and_expired_pat_exclusion(
+    prod_ctx: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> None:
+    """T-21 / AA-BUG-05: User directory sort/filter/page and expired PAT exclusion."""
+    client, session_factory = prod_ctx
+    owner_hdrs = {"Authorization": "Bearer owner-tok"}
+    admin_hdrs = {"Authorization": "Bearer admin-tok"}
+    friend_hdrs = {"Authorization": "Bearer friend-tok"}
+    stranger_hdrs = {"Authorization": "Bearer stranger1-tok"}
+
+    owner_me = (await client.get("/api/v1/me", headers=owner_hdrs)).json()
+    admin_me = (await client.get("/api/v1/me", headers=admin_hdrs)).json()
+    friend_me = (await client.get("/api/v1/me", headers=friend_hdrs)).json()
+    stranger_me = (await client.get("/api/v1/me", headers=stranger_hdrs)).json()
+
+    await client.patch(
+        f"/api/v1/admin/users/{admin_me['id']}",
+        headers=owner_hdrs,
+        json={"role": "ADMIN"},
+    )
+
+    # Friend mints 4 PATs: 1 permanent, 1 future-expiring, 1 expired, 1 revoked.
+    await client.post(
+        "/api/v1/tokens",
+        headers=friend_hdrs,
+        json={"name": "Permanent Active"},
+    )
+    await client.post(
+        "/api/v1/tokens",
+        headers=friend_hdrs,
+        json={
+            "name": "Future Active",
+            "expires_at": (datetime.now(UTC) + timedelta(days=3)).isoformat(),
+        },
+    )
+    expired_tok = (
+        await client.post(
+            "/api/v1/tokens",
+            headers=friend_hdrs,
+            json={"name": "Expired Unrevoked"},
+        )
+    ).json()
+    revoked_tok = (
+        await client.post(
+            "/api/v1/tokens",
+            headers=friend_hdrs,
+            json={"name": "Explicitly Revoked"},
+        )
+    ).json()
+    await client.delete(f"/api/v1/tokens/{revoked_tok['id']}", headers=friend_hdrs)
+
+    # Keep timestamps inside 900s login throttle so owner's GET leaves order stable.
+    base_time = datetime.now(UTC) - timedelta(minutes=10)
+    async with session_factory() as session:
+        await session.execute(
+            update(ApiToken)
+            .where(ApiToken.id == expired_tok["id"])
+            .values(expires_at=datetime.now(UTC) - timedelta(minutes=10))
+        )
+        for idx, uid in enumerate(
+            [owner_me["id"], admin_me["id"], friend_me["id"], stranger_me["id"]]
+        ):
+            await session.execute(
+                update(User)
+                .where(User.id == uid)
+                .values(last_login_at=base_time + timedelta(minutes=idx))
+            )
+        await session.commit()
+
+    # Role ascending sort: OWNER -> ADMIN -> FRIEND -> USER.
+    sorted_roles = (
+        await client.get(
+            "/api/v1/admin/users?sort_by=role&order=asc", headers=owner_hdrs
+        )
+    ).json()
+    assert sorted_roles["total"] == 4
+    assert sorted_roles["active_friends_count"] == 3
+    assert [u["role"] for u in sorted_roles["items"]] == [
+        "OWNER",
+        "ADMIN",
+        "FRIEND",
+        "USER",
+    ]
+
+    friend_row = next(
+        u for u in sorted_roles["items"] if u["id"] == friend_me["id"]
+    )
+    assert friend_row["active_token_count"] == 2
+
+    # Role filter + global active_friends_count invariant.
+    filtered_friends = (
+        await client.get("/api/v1/admin/users?role=FRIEND", headers=owner_hdrs)
+    ).json()
+    assert filtered_friends["total"] == 1
+    assert filtered_friends["active_friends_count"] == 3
+    assert filtered_friends["items"][0]["id"] == friend_me["id"]
+
+    # last_login_at descending sort + pagination (skip=1, limit=2).
+    paged = (
+        await client.get(
+            "/api/v1/admin/users?sort_by=last_login_at&order=desc&skip=1&limit=2",
+            headers=owner_hdrs,
+        )
+    ).json()
+    assert paged["total"] == 4
+    assert [u["id"] for u in paged["items"]] == [friend_me["id"], admin_me["id"]]
+
+    # PATCH /api/v1/admin/users/{id} (_build_user_item) also excludes expired PATs.
+    patched_item = await client.patch(
+        f"/api/v1/admin/users/{friend_me['id']}",
+        headers=owner_hdrs,
+        json={"is_active": True},
+    )
+    assert patched_item.status_code == 200
+    assert patched_item.json()["active_token_count"] == 2

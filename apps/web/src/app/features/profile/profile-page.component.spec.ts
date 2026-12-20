@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { ApiTokenItem, UserProfile } from '../../core/models/tripilot.models';
+import { ApiTokenCreated, ApiTokenItem, UserProfile } from '../../core/models/tripilot.models';
 import {
   LOCAL_NAV_MAP_STORAGE_KEY,
   NavigationPreferenceService,
@@ -40,6 +40,8 @@ describe('ProfilePageComponent', () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
   let tokensResponse: ApiTokenItem[];
   let updateMeSpy: ReturnType<typeof vi.fn>;
+  let createTokenSpy: ReturnType<typeof vi.fn>;
+  let revokeTokenSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     tokensResponse = [activeToken];
@@ -50,6 +52,24 @@ describe('ProfilePageComponent', () => {
         ...payload,
       }),
     );
+    createTokenSpy = vi.fn(
+      async (name: string): Promise<ApiTokenCreated> => ({
+        id: 'tok-created-1',
+        name,
+        token_prefix: 'tp_pat_newtok1',
+        scopes: ['trips:read', 'trips:write'],
+        last_used_at: null,
+        expires_at: null,
+        revoked_at: null,
+        created_at: '2026-12-01T00:00:00Z',
+        plaintext_token: 'tp_pat_newtok1_secret_value',
+      }),
+    );
+    revokeTokenSpy = vi.fn(async (tokenId: string): Promise<void> => {
+      tokensResponse = tokensResponse.map((tok) =>
+        tok.id === tokenId ? { ...tok, revoked_at: '2026-12-02T00:00:00Z' } : tok,
+      );
+    });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: writeTextMock },
@@ -65,6 +85,8 @@ describe('ProfilePageComponent', () => {
             getMe: async () => profile,
             updateMe: updateMeSpy,
             listTokens: async () => tokensResponse,
+            createToken: createTokenSpy,
+            revokeToken: revokeTokenSpy,
           },
         },
       ],
@@ -305,5 +327,113 @@ describe('ProfilePageComponent', () => {
       fixture.destroy();
       fixture.nativeElement.remove();
     }
+  });
+
+  it('excludes expired and revoked PATs from activeTokens while keeping permanent and future-expiring tokens', async () => {
+    tokensResponse = [
+      activeToken,
+      {
+        ...activeToken,
+        id: 'tok-future',
+        name: 'Future Expiring CLI',
+        expires_at: '2099-01-01T00:00:00Z',
+      },
+      {
+        ...activeToken,
+        id: 'tok-expired',
+        name: 'Expired Unrevoked CLI',
+        expires_at: '2020-01-01T00:00:00Z',
+      },
+      {
+        ...activeToken,
+        id: 'tok-revoked',
+        name: 'Revoked CLI',
+        revoked_at: '2026-11-25T00:00:00Z',
+      },
+    ];
+
+    const fixture = TestBed.createComponent(ProfilePageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.token-count')?.textContent?.trim()).toBe('2');
+    const renderedNames = Array.from(host.querySelectorAll('.token-row .token-info strong')).map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(renderedNames).toEqual(['Gemini CLI', 'Future Expiring CLI']);
+  });
+
+  it('clears one-time lastCreatedToken on destroy when leaving /profile and executes PAT revocation via confirm modal', async () => {
+    const authStore = TestBed.inject(AuthStore);
+    const fixture = TestBed.createComponent(ProfilePageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+
+      // Mint a new PAT and verify one-time plaintext banner appears.
+      const nameInput = host.querySelector('input#new-token-name') as HTMLInputElement;
+      nameInput.value = 'Claude Desktop';
+      nameInput.dispatchEvent(new Event('input'));
+      const form = host.querySelector('form.token-form') as HTMLFormElement;
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(createTokenSpy).toHaveBeenCalledWith('Claude Desktop');
+      expect(authStore.lastCreatedToken()?.plaintext_token).toBe('tp_pat_newtok1_secret_value');
+      expect(host.querySelector('.created-box code')?.textContent?.trim()).toBe(
+        'tp_pat_newtok1_secret_value',
+      );
+
+      // Click Revoke on Gemini CLI -> opens AppConfirmModalComponent -> confirm revokes token.
+      const geminiRow = Array.from(host.querySelectorAll('.token-row')).find((row) =>
+        row.textContent?.includes('Gemini CLI'),
+      ) as HTMLElement;
+      const revokeBtn = geminiRow.querySelector('button.pill-btn.danger') as HTMLButtonElement;
+      revokeBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const confirmDialog = host.querySelector(
+        'app-confirm-modal [role="dialog"]',
+      ) as HTMLElement;
+      expect(confirmDialog).toBeTruthy();
+      expect(confirmDialog.textContent).toContain('Gemini CLI');
+
+      const confirmActionBtn = confirmDialog.querySelector(
+        'button.btn-danger',
+      ) as HTMLButtonElement;
+      expect(confirmActionBtn).toBeTruthy();
+      confirmActionBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(revokeTokenSpy).toHaveBeenCalledWith('tok-1');
+      expect(host.querySelector('app-confirm-modal [role="dialog"]')).toBeNull();
+    } finally {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    }
+
+    // AA-BUG-04: Destroying ProfilePageComponent clears one-time plaintext token from AuthStore.
+    expect(authStore.lastCreatedToken()).toBeNull();
+
+    const revisited = TestBed.createComponent(ProfilePageComponent);
+    revisited.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await revisited.whenStable();
+    revisited.detectChanges();
+    expect((revisited.nativeElement as HTMLElement).querySelector('.created-box')).toBeNull();
+    revisited.destroy();
   });
 });

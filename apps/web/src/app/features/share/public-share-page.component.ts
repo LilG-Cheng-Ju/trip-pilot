@@ -38,6 +38,18 @@ import { ItineraryMapComponent } from '../itinerary/itinerary-map.component';
 import { MapPin, StayMapPin } from '../itinerary/itinerary-map.types';
 import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component';
 
+function isHttpNotFound(err: unknown): boolean {
+  if (err instanceof HttpErrorResponse) {
+    return err.status === 404;
+  }
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    (err as { status?: unknown }).status === 404
+  );
+}
+
 /** Standalone read-only public itinerary view (/s/:shareToken) matching live app UI. */
 @Component({
   selector: 'app-public-share-page',
@@ -353,8 +365,19 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       />
     } @else if (errorKey(); as errKey) {
       <div class="state-wrap">
-        <div class="empty-state">
+        <div class="empty-state" role="alert">
           <p>{{ errKey | t }}</p>
+          @if (errKey === 'share.errLoadFailed') {
+            <button
+              type="button"
+              class="btn-primary retry-load-btn"
+              [disabled]="loadingTrip()"
+              (click)="loadSharedTrip()"
+            >
+              <span class="ms-icon sm" aria-hidden="true">refresh</span>
+              <span>{{ 'common.retry' | t }}</span>
+            </button>
+          }
         </div>
       </div>
     } @else {
@@ -726,6 +749,14 @@ import { MobileMapSheetComponent } from '../itinerary/mobile-map-sheet.component
       margin: 0 auto;
       padding: var(--space-5) var(--space-4);
     }
+    .retry-load-btn {
+      margin-top: var(--space-1);
+      min-height: var(--control-height);
+    }
+    .retry-load-btn:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
     .share-skeleton {
       display: flex;
       flex-direction: column;
@@ -877,7 +908,10 @@ export class PublicSharePageComponent implements OnInit {
   protected readonly previewChoiceByGroup = signal<Record<string, string>>({});
   protected readonly selectedItemId = signal<string | null>(null);
   protected readonly mobileMapOpen = signal(false);
-  protected readonly errorKey = signal<'share.errInvalid' | 'share.errNotFound' | null>(null);
+  protected readonly loadingTrip = signal(false);
+  protected readonly errorKey = signal<
+    'share.errInvalid' | 'share.errNotFound' | 'share.errLoadFailed' | null
+  >(null);
   protected readonly localNameCardItem = signal<ItineraryItem | null>(null);
   protected readonly localNameCardData = computed<LocalNameCardData | null>(() => {
     const item = this.localNameCardItem();
@@ -1005,18 +1039,34 @@ export class PublicSharePageComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    const token = this.route.snapshot.paramMap.get('shareToken') ?? '';
+    const token = (this.route.snapshot.paramMap.get('shareToken') ?? '').trim();
     this.shareToken.set(token);
     if (!token) {
       this.errorKey.set('share.errInvalid');
       return;
     }
+    await this.loadSharedTrip();
+  }
+
+  protected async loadSharedTrip(): Promise<void> {
+    const token = this.shareToken();
+    if (!token) {
+      this.errorKey.set('share.errInvalid');
+      return;
+    }
+    if (this.loadingTrip()) {
+      return;
+    }
+    this.loadingTrip.set(true);
+    this.errorKey.set(null);
     try {
       const data = await this.api.getPublicTrip(token);
       this.trip.set(data);
       this.selectedDayIndex.set(data.days[0]?.day_index ?? 1);
-    } catch {
-      this.errorKey.set('share.errNotFound');
+    } catch (err) {
+      this.errorKey.set(isHttpNotFound(err) ? 'share.errNotFound' : 'share.errLoadFailed');
+    } finally {
+      this.loadingTrip.set(false);
     }
   }
 

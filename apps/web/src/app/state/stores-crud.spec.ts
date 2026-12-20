@@ -12,6 +12,7 @@ import {
   TripDay,
   TripDetail,
   TripExpensesSummary,
+  TripShare,
 } from '../core/models/tripilot.models';
 import {
   addDaysToIsoDate,
@@ -513,5 +514,98 @@ describe('CRUD SignalStores', () => {
     resolveFirstToggle({ ...itemB, is_done: true, updated_at: '2026-11-01T00:01:00Z' });
     await t1;
     expect(checklistStore.items()[0].is_done).toBe(false);
+  });
+
+  it('ItineraryStore manages shares, propagates create/revoke errors, and clears shares on trip switch (PS-BUG-02 / T-15)', async () => {
+    const policy = {
+      include_booking_refs: false,
+      include_notes: true,
+      include_expenses: false,
+      include_backup_options: false,
+    };
+    const shareA: TripShare = {
+      id: 'share-a',
+      trip_id: 'trip-1',
+      token: 'tok-a',
+      label: 'Shared Link',
+      visibility_policy: policy,
+      expires_at: null,
+      revoked_at: null,
+      created_at: '2026-11-01T00:00:00Z',
+    };
+    const shareB: TripShare = {
+      ...shareA,
+      id: 'share-b',
+      token: 'tok-b',
+      created_at: '2026-11-02T00:00:00Z',
+    };
+
+    const trip1 = makeTripDetail({ id: 'trip-1', title: 'Trip One' });
+    const trip2 = makeTripDetail({ id: 'trip-2', title: 'Trip Two' });
+    apiMock['getTrip'] = vi.fn(async (id: string) =>
+      structuredClone(id === 'trip-1' ? trip1 : trip2),
+    );
+    apiMock['listShares'] = vi
+      .fn()
+      .mockResolvedValueOnce([shareA])
+      .mockRejectedValueOnce(new Error('List shares failed'));
+    apiMock['createShare'] = vi
+      .fn()
+      .mockResolvedValueOnce(shareB)
+      .mockRejectedValueOnce(new Error('Create share failed'));
+    apiMock['revokeShare'] = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Revoke share failed'))
+      .mockResolvedValueOnce(undefined);
+
+    const itineraryStore = TestBed.inject(ItineraryStore);
+    await itineraryStore.loadTrip('trip-1');
+
+    // loadShares populates shares on success and records store.error on failure without throwing.
+    await itineraryStore.loadShares('trip-1');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-a']);
+
+    await itineraryStore.loadShares('trip-1');
+    expect(itineraryStore.error()).toBe('List shares failed');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-a']);
+
+    // createShare prepends on success; records store.error and rethrows on failure.
+    const created = await itineraryStore.createShare('trip-1', 'Shared Link', policy);
+    expect(created.id).toBe('share-b');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-b', 'share-a']);
+
+    await expect(itineraryStore.createShare('trip-1', 'Shared Link', policy)).rejects.toThrow(
+      'Create share failed',
+    );
+    expect(itineraryStore.error()).toBe('Create share failed');
+
+    // revokeShare records store.error, preserves shares, and rethrows on failure; removes on success.
+    await expect(itineraryStore.revokeShare('trip-1', 'share-b')).rejects.toThrow(
+      'Revoke share failed',
+    );
+    expect(itineraryStore.error()).toBe('Revoke share failed');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-b', 'share-a']);
+
+    await itineraryStore.revokeShare('trip-1', 'share-b');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-a']);
+
+    // Reloading the same trip preserves current shares; switching trips clears shares immediately
+    // and discards stale in-flight loadShares responses from the previous trip.
+    await itineraryStore.loadTrip('trip-1');
+    expect(itineraryStore.shares().map((s) => s.id)).toEqual(['share-a']);
+
+    let resolveStaleShares!: (shares: TripShare[]) => void;
+    apiMock['listShares'] = vi.fn(
+      () => new Promise<TripShare[]>((resolve) => (resolveStaleShares = resolve)),
+    );
+    const staleLoad = itineraryStore.loadShares('trip-1');
+
+    await itineraryStore.loadTrip('trip-2');
+    expect(itineraryStore.trip()?.id).toBe('trip-2');
+    expect(itineraryStore.shares()).toEqual([]);
+
+    resolveStaleShares([shareA]);
+    await staleLoad;
+    expect(itineraryStore.shares()).toEqual([]);
   });
 });

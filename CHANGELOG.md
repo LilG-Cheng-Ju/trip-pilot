@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.6-beta (2026-12-20) — 帳號金鑰防護與分享連結穩定性強化
+*Account Token Security & Share Reliability*
+
+- 離開個人設定頁後自動清除一次性金鑰，並隱藏已過期的金鑰紀錄
+- 未登入開啟受保護頁面時保留原網址，登入成功後自動導回原頁面
+- 公開分享頁區分失效連結與網路異常並提供重試，避免快取舊資料
+
 ## v0.13.5-beta (2026-12-10) — 飛行航線僅顯示已落地航班
 *Landed Flights Only on Travel Map*
 

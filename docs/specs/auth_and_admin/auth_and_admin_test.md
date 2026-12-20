@@ -5,16 +5,16 @@
 - **Parent Spec**: [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Primary Test Sources**:
   - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
-  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
+  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/auth/auth.guard.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
 
 ---
 
 ## Coverage Summary
 
 - **Total Scenarios**: `44` (`T-01`..`T-44`)
-- **`[COVERED]`**: `22` (full) + `11` (partial: `T-03`, `T-26`, `T-27`, `T-31`, `T-33`, `T-34`, `T-37`, `T-38`, `T-39`, `T-43`, `T-44`)
-- **`[MISSING TEST]`**: `7` (`T-15`, `T-16`, `T-17`, `T-20`, `T-28`, `T-29`, `T-32`, plus partial gaps noted above)
-- **`[DEFERRED — Follow-Up Bug]`**: `4` (`T-18`, `T-19`, `T-21`, `T-25`, plus deferred bug notes on `T-27` and `T-43`)
+- **`[COVERED]`**: `33` (full) + `5` (partial: `T-26`, `T-37`, `T-38`, `T-39`, `T-44`)
+- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-17`, `T-20`, `T-28`, `T-29`, plus partial gaps noted above)
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -36,7 +36,7 @@
 
 ### `T-03` — PAT minting, authentication, listing, and owner revocation
 - **Linked Rules**: `R-10, R-11, R-12`
-- **Status**: `[COVERED]` (partial: `apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions` verifies minting, `/me`, and `DELETE`; human `GET /api/v1/tokens` `200` listing `created_at DESC` without `token_hash` is `[MISSING TEST]`)
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`, `test_pat_listing_order_validation_and_idempotent_delete`)
 - **Given** an authenticated human member (`DEV` or Firebase)
 - **When** the caller creates a PAT via `POST /api/v1/tokens`, lists tokens via `GET /api/v1/tokens`, calls `GET /api/v1/me` using `Bearer tp_pat_...`, and revokes via `DELETE /api/v1/tokens/{token_id}`
 - **Then** creation returns `201` with `plaintext_token` starting with `tp_pat_`, listing returns `200` ordered `created_at DESC` without `token_hash`, `/api/v1/me` succeeds with `200`, revocation returns `204`, and subsequent calls with that PAT return `401`.
@@ -143,19 +143,19 @@
 - **When** repeated authenticated requests arrive before vs after each interval elapses
 - **Then** DB commits are skipped inside the throttle window and updated once the window expires.
 
-### `T-18` — `PATCH /api/v1/me` explicit `null` handling and unvalidated ISO fields
+### `T-18` — `PATCH /api/v1/me` explicit `null` handling and ISO code validation
 - **Linked Rules**: `R-09`
-- **Status**: `[DEFERRED — AA-BUG-02]`
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_profile_update_null_rejection_iso_validation_and_display_name_strip`)
 - **Given** an authenticated `FRIEND`
-- **When** `PATCH /api/v1/me` sends `{"display_name": null}` vs `{"home_country_code": null}`
-- **Then** `display_name` clears to `None` (`200`); *Current As-Is*: explicit `null` on non-nullable `home_country_code` or `home_currency` triggers DB `IntegrityError` (`500`). *Expected Post-Fix*: reject explicit `null` on non-nullable fields with `422` (and validate ISO alpha format / strip `display_name`).
+- **When** `PATCH /api/v1/me` sends `{"display_name": "  Clement Lin  "}`, `{"display_name": null}`, `{"display_name": "   "}`, `{"home_country_code": null}`, `{"home_currency": null}`, or non-alpha ISO codes
+- **Then** non-null `display_name` is stripped, `{"display_name": null}` clears to `None` (`200`), and whitespace-only `display_name`, explicit `null` on non-nullable fields, and non-alpha ISO codes fail validation with `422`.
 
-### `T-19` — PAT creation with custom expiry/subset scopes, whitespace name, and idempotent delete
+### `T-19` — PAT creation with custom expiry/subset scopes, whitespace name rejection, and idempotent delete
 - **Linked Rules**: `R-10, R-12`
-- **Status**: `[DEFERRED — AA-BUG-02]`
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_pat_listing_order_validation_and_idempotent_delete`)
 - **Given** an authenticated human member
-- **When** `POST /api/v1/tokens` receives `name: "   "` or duplicate `scopes` with `expires_at`, and `DELETE /api/v1/tokens/{id}` is called twice
-- **Then** duplicate scopes deduplicate preserving order, repeated `DELETE` returns `204` while updating `revoked_at` (Known Limitation); *Current As-Is*: whitespace-only `name` is accepted. *Expected Post-Fix*: reject whitespace-only `name` with `422`.
+- **When** `POST /api/v1/tokens` receives `name: "   "` or padded `name` with duplicate `scopes` and `expires_at`, and `DELETE /api/v1/tokens/{id}` is called twice
+- **Then** whitespace-only `name` is rejected with `422`, valid names are stripped, duplicate scopes deduplicate preserving order, and repeated `DELETE` returns `204` idempotently while updating `revoked_at` (Known Limitation).
 
 ### `T-20` — Invite batch bounds, revoking expired invites, and member re-redemption
 - **Linked Rules**: `R-14, R-15`
@@ -165,11 +165,11 @@
 - **Then** boundary validation enforces `1..20` and `1..365`, expired invite becomes `revoked` (`204`, Intentional As-Is), and `FRIEND` receives `400` (`"Account already has member access"`).
 
 ### `T-21` — Admin user directory sorting, role filter, pagination, and expired PAT count
-- **Linked Rules**: `R-16`
-- **Status**: `[DEFERRED — AA-BUG-05]`
-- **Given** multiple users across all 4 roles and a user owning both expired and active unrevoked PATs
-- **When** `GET /api/v1/admin/users` filters by `role`, sorts by `role`/`last_login_at`, and paginates with `skip`/`limit`
-- **Then** `sort_by=role&order=asc` orders `OWNER -> ADMIN -> FRIEND -> USER`, `skip`/`limit` slice results; *Current As-Is*: `active_token_count` includes expired non-revoked tokens. *Expected Post-Fix*: exclude expired PATs from `active_token_count`.
+- **Linked Rules**: `R-16, R-28`
+- **Status**: `[COVERED]` (`apps/api/tests/test_admin_and_invites.py` :: `test_admin_user_directory_sort_filter_page_and_expired_pat_exclusion`; `apps/web/src/app/features/profile/profile-page.component.spec.ts` :: `excludes expired and revoked PATs from activeTokens while keeping permanent and future-expiring tokens`)
+- **Given** multiple users across all 4 roles and a user owning permanent, future-expiring, expired, and revoked PATs
+- **When** `GET /api/v1/admin/users` filters by `role`, sorts by `role`/`last_login_at`, and paginates with `skip`/`limit` (and `/profile` computes `activeTokens`)
+- **Then** `sort_by=role&order=asc` orders `OWNER -> ADMIN -> FRIEND -> USER`, `skip`/`limit` slice results, and both backend `active_token_count` and frontend `activeTokens` exclude expired and revoked PATs.
 
 ### `T-22` — Suspending a user preserves PATs across reactivation
 - **Linked Rules**: `R-18`
@@ -192,12 +192,12 @@
 - **When** `AuthStore.reset()` executes mid-flight and a new session starts
 - **Then** stale resolutions/rejections are ignored, concurrent `ensureProfileLoaded()` calls in the new session coalesce, and API `detail` errors surface cleanly.
 
-### `T-25` — `AuthStore` suspension detection divergence between `ensureProfileLoaded()` and `loadProfile()`
+### `T-25` — `AuthStore` suspension detection parity across `ensureProfileLoaded()` and `loadProfile()`
 - **Linked Rules**: `R-27`
-- **Status**: `[DEFERRED — AA-BUG-03]`
+- **Status**: `[COVERED]` (`apps/web/src/app/state/stores-guards.spec.ts` :: `AuthStore detects 403 suspended consistently across ensureProfileLoaded() and loadProfile()`)
 - **Given** `GET /api/v1/me` rejects with HTTP `403` `{"detail": "Account has been suspended"}`
 - **When** `ensureProfileLoaded()` vs `loadProfile()` runs
-- **Then** *Current As-Is*: `ensureProfileLoaded()` sets `profile: null, suspended: true`, whereas `loadProfile()` sets `error` without flipping `suspended`. *Expected Post-Fix*: both methods set `suspended: true` on `403 suspended`.
+- **Then** both methods clear `profile` to `null` and set `suspended: true` (while non-suspension `403` responses leave `suspended` as `false`).
 
 ### `T-26` — `AdminStore` sequence guards, `pendingMutations` counter, and invite filter
 - **Linked Rules**: `R-29`
@@ -206,12 +206,12 @@
 - **When** responses arrive out of order or `setInviteFilter('expired')` is applied
 - **Then** stale queries are discarded, `mutating()` stays `true` until `pendingMutations === 0`, and `filteredInvites()` emits matching items.
 
-### `T-27` — Profile theme switcher, regional maps modal, and PAT revocation confirm execution
+### `T-27` — Profile theme switcher, regional maps modal, one-time PAT clear on leave, and revocation confirm execution
 - **Linked Rules**: `R-28`
-- **Status**: `[COVERED]` (theme & regional maps: `apps/web/src/app/features/profile/profile-page.component.spec.ts` :: `switches appearance theme via the 3-segment control with aria-pressed and arrow navigation`, `switches navigation map preference via segmented control and opens supported regions modal`; revoke confirmation flow `[MISSING TEST]`)
-- **Given** `ProfilePageComponent` displaying active tokens
-- **When** the user clicks `Revoke`, confirms in `AppConfirmModalComponent`, or switches theme / regional map preferences
-- **Then** `authStore.revokeToken` executes, `localStorage` preferences persist, and `lastCreatedToken` remains in memory across route changes *(Follow-Up Bug `AA-BUG-04`: should clear on leaving `/profile`)*.
+- **Status**: `[COVERED]` (`apps/web/src/app/features/profile/profile-page.component.spec.ts` :: `switches appearance theme via the 3-segment control with aria-pressed and arrow navigation`, `switches navigation map preference via segmented control and opens supported regions modal`, `clears one-time lastCreatedToken on destroy when leaving /profile and executes PAT revocation via confirm modal`)
+- **Given** `ProfilePageComponent` displaying active tokens and a newly minted one-time token
+- **When** the user clicks `Revoke` and confirms in `AppConfirmModalComponent`, switches theme / regional map preferences, and navigates away from `/profile` (destroying `ProfilePageComponent`)
+- **Then** `authStore.revokeToken` executes, `localStorage` preferences persist, and `authStore.clearLastCreatedToken()` clears `lastCreatedToken` on component destroy so the one-time secret never lingers across SPA route changes.
 
 ### `T-28` — `SessionCleanupService` clears cache, resets 7 root stores, and navigates to `/login`
 - **Linked Rules**: `R-26`
@@ -240,38 +240,38 @@
 
 ### `T-31` — Missing Bearer token (`401`) and `DEV` bypass rejection in `PROD`
 - **Linked Rules**: `R-02`
-- **Status**: `[COVERED]` (missing token: `apps/api/tests/test_auth.py` :: `test_missing_token_returns_401`; `DEV` token rejected in `PROD` `[MISSING TEST]`)
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_missing_token_returns_401`, `test_prod_rejects_dev_bypass_bad_jwt_and_invalid_pats`)
 - **Given** an unauthenticated request or a request carrying `DEV_USER_ID` while `APP_ENV="PROD"`
 - **When** calling `GET /api/v1/me`
 - **Then** missing header returns `401` (`"Missing bearer token"`) and `DEV` token falls through to Firebase verification and returns `401` (`"Invalid authentication token"`).
 
 ### `T-32` — Invalid/expired Firebase JWT and missing `uid` claim rejection
 - **Linked Rules**: `R-02`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_prod_rejects_dev_bypass_bad_jwt_and_invalid_pats`)
 - **Given** `APP_ENV="PROD"` with `verify_id_token` raising an exception or returning `{}` without `uid`
 - **When** calling `GET /api/v1/me`
 - **Then** invalid JWT returns `401` (`"Invalid authentication token"`) and missing `uid` returns `401` (`"Malformed Firebase token"`).
 
 ### `T-33` — Revoked, expired, unknown, and orphan PAT rejection
 - **Linked Rules**: `R-02, R-11`
-- **Status**: `[COVERED]` (revoked PAT: `apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`; expired `expires_at <= now`, unknown hash, and missing owner `[MISSING TEST]`)
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`, `test_prod_rejects_dev_bypass_bad_jwt_and_invalid_pats`)
 - **Given** a `tp_pat_*` token that is revoked, past `expires_at`, unknown, or orphaned
 - **When** calling any protected endpoint
-- **Then** expired PATs return `401` (`"API token has expired"`) and revoked/unknown/orphan PATs return `401`.
+- **Then** expired PATs return `401` (`"API token has expired"`), revoked/unknown PATs return `401` (`"Invalid or revoked API token"`), and orphan PATs return `401` (`"Token owner not found"`).
 
 ### `T-34` — PAT blocked on human-only endpoints, invalid/empty scopes (`422`), and cross-user revoke (`404`)
 - **Linked Rules**: `R-06, R-10, R-12`
-- **Status**: `[COVERED]` (PAT blocked on `/me`, `/tokens`, `/admin`: `apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`, `apps/api/tests/test_admin_and_invites.py` :: `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`; PAT on `/invites/redeem`, invalid/empty `scopes`, and cross-user `DELETE /tokens/{id}` `[MISSING TEST]`)
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_pat_lifecycle_and_restrictions`, `test_pat_listing_order_validation_and_idempotent_delete`; `apps/api/tests/test_admin_and_invites.py` :: `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`)
 - **Given** a valid PAT session and a second member user
 - **When** the PAT calls `PATCH /me`, `/tokens*`, `/invites/redeem`, or `/admin/*`; or a human posts `scopes: []` / `["admin:all"]` or deletes another user's `token_id`
 - **Then** PAT human-only calls return `403`, invalid/empty scopes return `422`, and unowned token deletion returns `404`.
 
-### `T-35` — Uninvited `USER` blocked on member/MCP/Admin endpoints and suspended user blocked across Firebase & PAT
+### `T-35` — Uninvited `USER` blocked on member/MCP/Admin endpoints and suspended user blocked across Firebase & PAT without DB mutation
 - **Linked Rules**: `R-05, R-06`
-- **Status**: `[COVERED]` (`apps/api/tests/test_admin_and_invites.py` :: `test_invite_only_gate_redemption_and_reuse_protection`, `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`; `apps/api/tests/test_ops_security.py` :: `test_rate_limit_and_admin_exemption_across_firebase_and_pat`)
-- **Given** an uninvited `USER` and a suspended `FRIEND` (`is_active=False`) holding a PAT
+- **Status**: `[COVERED]` (`apps/api/tests/test_auth.py` :: `test_prod_rejects_dev_bypass_bad_jwt_and_invalid_pats`; `apps/api/tests/test_admin_and_invites.py` :: `test_invite_only_gate_redemption_and_reuse_protection`, `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`; `apps/api/tests/test_ops_security.py` :: `test_rate_limit_and_admin_exemption_across_firebase_and_pat`)
+- **Given** an uninvited `USER` and a suspended account (`is_active=False`) holding a PAT or signing in via Firebase
 - **When** they call `/trips`, `/tokens`, `/places/search`, `/mcp`, `/admin/*`, or `/me`
-- **Then** `USER` receives `403` everywhere except `/me` (`200`) and `/invites/redeem`, while the suspended user receives `403` on `/me` and `/trips` via both Firebase and PAT.
+- **Then** `USER` receives `403` everywhere except `/me` (`200`) and `/invites/redeem`, while the suspended user receives `403` on `/me` and `/trips` via both Firebase and PAT without persisting any `email`, `role`, or `last_login_at` updates.
 
 ### `T-36` — Rate limiting on `/invites/redeem` and `ADMIN_EMAILS` exemption across Firebase & PAT
 - **Linked Rules**: `R-07, R-14`
@@ -324,10 +324,10 @@
 
 ### `T-43` — Frontend `authGuard`, `inviteGuard`, and `adminGuard` access matrix
 - **Linked Rules**: `R-24`
-- **Status**: `[COVERED]` (offline unauth redirect only: `apps/web/src/app/core/auth/auth-session.service.spec.ts` :: `redirects to /login when offline cold-start has no persisted offline session`; `USER`/suspended `authGuard`, `inviteGuard`, `adminGuard`, and online non-403 fallback `[MISSING TEST]`)
-- **Given** unauthenticated, `USER`, suspended, `FRIEND`, and `ADMIN`/`OWNER` sessions
-- **When** activating `/trips`, `/invite`, and `/admin` routes
-- **Then** unauthenticated redirects to `/login`, `USER`/suspended redirect to `/invite` on `/trips` & `/admin`, `FRIEND` redirects to `/trips` on `/invite` & `/admin`, and online non-403 `/me` errors currently allow `/trips` *(Follow-Up Bug `AA-BUG-03`: should forward safe `returnUrl` and restrict fallback to offline mode)*.
+- **Status**: `[COVERED]` (`apps/web/src/app/core/auth/auth.guard.spec.ts` :: `redirects unauthenticated callers to /login and preserves safe non-default returnUrl`, `fails closed to /login on online non-403 getMe() failures and restricts fallback to offline mode`, `routes USER and 403-suspended accounts to /invite on member/admin routes and allows /invite`, `enforces FRIEND, ADMIN, and OWNER RBAC across authGuard, inviteGuard, and adminGuard`; `apps/web/src/app/core/auth/auth-session.service.spec.ts` :: `redirects to /login when offline cold-start has no persisted offline session`)
+- **Given** unauthenticated, online failed `/me` (`401`/`500`), offline failed `/me`, `USER`, suspended, `FRIEND`, and `ADMIN`/`OWNER` sessions
+- **When** activating `/trips`, `/trips/:tripId`, `/invite`, and `/admin` routes
+- **Then** unauthenticated and online non-403 `/me` failures fail closed to `/login` (forwarding safe `?returnUrl=` on non-default paths), offline `/me` failures preserve PWA read-only continuity on `authGuard`, `USER`/suspended redirect to `/invite` on `/trips` & `/admin` and pass `/invite`, `FRIEND` redirects to `/trips` on `/invite` & `/admin`, and `ADMIN`/`OWNER` pass `/admin`.
 
 ### `T-44` — `AdminUsersPanelComponent` RBAC action visibility and confirmation modals
 - **Linked Rules**: `R-29`

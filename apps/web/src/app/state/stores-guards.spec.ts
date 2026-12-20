@@ -327,6 +327,37 @@ describe('SignalStore sequence guards and API error extraction', () => {
     expect(authStore.error()).toBeNull();
   });
 
+  it('AuthStore detects 403 suspended consistently across ensureProfileLoaded() and loadProfile()', async () => {
+    const authStore = TestBed.inject(AuthStore);
+
+    apiMock['getMe'].mockRejectedValueOnce(makeHttpError('Account has been suspended', 403));
+    const ensured = await authStore.ensureProfileLoaded();
+    expect(ensured).toBeNull();
+    expect(authStore.profile()).toBeNull();
+    expect(authStore.suspended()).toBe(true);
+
+    // Hydrate an active profile first, then verify loadProfile() clears profile and sets suspended on 403.
+    authStore.reset();
+    apiMock['getMe'].mockResolvedValueOnce(makeProfile({ role: 'FRIEND', is_active: true }));
+    await authStore.loadProfile();
+    expect(authStore.profile()?.role).toBe('FRIEND');
+    expect(authStore.suspended()).toBe(false);
+
+    apiMock['getMe'].mockRejectedValueOnce(makeHttpError('Account has been suspended', 403));
+    await authStore.loadProfile();
+    expect(authStore.profile()).toBeNull();
+    expect(authStore.suspended()).toBe(true);
+    expect(authStore.loading()).toBe(false);
+    expect(authStore.error()).toBe('Account has been suspended');
+
+    // Non-suspension 403 must not flip suspended to true.
+    authStore.reset();
+    apiMock['getMe'].mockRejectedValueOnce(makeHttpError('Invite code required', 403));
+    await authStore.loadProfile();
+    expect(authStore.suspended()).toBe(false);
+    expect(authStore.error()).toBe('Invite code required');
+  });
+
   it('TripStore suppresses stale mutations across reset() and concurrent updates, and extracts API detail', async () => {
     const tripStore = TestBed.inject(TripStore);
     const trip1 = makeTripDetail({ id: 'trip-1', title: 'Kyoto' });

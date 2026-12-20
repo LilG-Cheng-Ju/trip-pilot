@@ -413,5 +413,153 @@ describe('PublicSharePageComponent', () => {
     const alert = host.querySelector('.clone-error[role="alert"]') as HTMLElement;
     expect(alert).toBeTruthy();
     expect(alert.textContent).toContain('Share link not found, expired, or revoked.');
+
+    // 401 redirects to /login?returnUrl=...; 403 redirects to /invite; 500/429 surface cloneErrGeneric.
+    navSpy.mockClear();
+    cloneSharedTripMock.mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    copyBtn.click();
+    await fixture.whenStable();
+    expect(navSpy).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/s/share-tok-7' } });
+
+    navSpy.mockClear();
+    cloneSharedTripMock.mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
+    copyBtn.click();
+    await fixture.whenStable();
+    expect(navSpy).toHaveBeenCalledWith(['/invite']);
+
+    for (const transientStatus of [500, 429]) {
+      cloneSharedTripMock.mockRejectedValueOnce(new HttpErrorResponse({ status: transientStatus }));
+      copyBtn.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const genericAlert = host.querySelector('.clone-error[role="alert"]') as HTMLElement;
+      expect(genericAlert.textContent).toContain(
+        'Could not copy this trip right now. Please try again.',
+      );
+      expect(copyBtn.disabled).toBe(false);
+    }
+  });
+
+  it('shows errInvalid for empty shareToken without network call and errNotFound strictly for 404 (PS-BUG-03 / T-22)', async () => {
+    const getPublicTripMock = vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+
+    TestBed.configureTestingModule({
+      imports: [PublicSharePageComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: TripilotApiService,
+          useValue: { getPublicTrip: getPublicTripMock },
+        },
+      ],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+    TestBed.inject(I18nService).setLocale('en');
+    const route = TestBed.inject(ActivatedRoute);
+    const paramSpy = vi
+      .spyOn(route.snapshot, 'paramMap', 'get')
+      .mockReturnValue(convertToParamMap({ shareToken: '   ' }));
+
+    const emptyFixture = TestBed.createComponent(PublicSharePageComponent);
+    emptyFixture.detectChanges();
+    await emptyFixture.whenStable();
+    emptyFixture.detectChanges();
+
+    const emptyHost = emptyFixture.nativeElement as HTMLElement;
+    expect(getPublicTripMock).not.toHaveBeenCalled();
+    expect(emptyHost.querySelector('.empty-state')?.textContent).toContain('Invalid share link.');
+    expect(emptyHost.querySelector('.retry-load-btn')).toBeNull();
+
+    // 404 load failure shows errNotFound with no retry button.
+    paramSpy.mockReturnValue(convertToParamMap({ shareToken: 'missing-tok' }));
+    const notFoundFixture = TestBed.createComponent(PublicSharePageComponent);
+    notFoundFixture.detectChanges();
+    await notFoundFixture.whenStable();
+    notFoundFixture.detectChanges();
+
+    const notFoundHost = notFoundFixture.nativeElement as HTMLElement;
+    expect(getPublicTripMock).toHaveBeenCalledWith('missing-tok');
+    expect(notFoundHost.querySelector('.empty-state')?.textContent).toContain(
+      'Share link not found, expired, or revoked.',
+    );
+    expect(notFoundHost.querySelector('.retry-load-btn')).toBeNull();
+  });
+
+  it('shows retryable transient error for 429/500 load failures and recovers on Retry click (PS-BUG-03 / T-22)', async () => {
+    const publicTripPayload = {
+      title: 'Recovered Busan Trip',
+      destination_summary: 'Busan',
+      country_codes: ['KR'],
+      start_date: '2026-12-10',
+      end_date: '2026-12-10',
+      default_currency: 'KRW',
+      cover_image_url: null,
+      notes: null,
+      visibility_policy: {
+        include_booking_refs: false,
+        include_notes: false,
+        include_expenses: false,
+        include_backup_options: false,
+      },
+      days: [],
+    };
+    const getPublicTripMock = vi
+      .fn()
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }))
+      .mockResolvedValueOnce(publicTripPayload);
+
+    TestBed.configureTestingModule({
+      imports: [PublicSharePageComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        {
+          provide: TripilotApiService,
+          useValue: { getPublicTrip: getPublicTripMock },
+        },
+      ],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+    });
+    const i18n = TestBed.inject(I18nService);
+    i18n.setLocale('en');
+    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot, 'paramMap', 'get').mockReturnValue(
+      convertToParamMap({ shareToken: 'transient-tok' }),
+    );
+
+    const fixture = TestBed.createComponent(PublicSharePageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.empty-state')?.textContent).toContain(
+      'Could not load this shared itinerary right now. Please try again.',
+    );
+    const retryBtn = host.querySelector('.retry-load-btn') as HTMLButtonElement;
+    expect(retryBtn).not.toBeNull();
+    expect(retryBtn.textContent).toContain('Retry');
+
+    // Retry #1 encounters 500 -> stays on transient error and translates in zh-TW.
+    retryBtn.click();
+    await fixture.whenStable();
+    i18n.setLocale('zh-TW');
+    fixture.detectChanges();
+
+    expect(host.querySelector('.empty-state')?.textContent).toContain(
+      '目前無法載入此分享行程，請稍後再試。',
+    );
+    const zhRetryBtn = host.querySelector('.retry-load-btn') as HTMLButtonElement;
+    expect(zhRetryBtn.textContent).toContain('重試');
+
+    // Retry #2 succeeds -> renders shared trip title.
+    zhRetryBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getPublicTripMock).toHaveBeenCalledTimes(3);
+    expect(host.querySelector('.share-title')?.textContent).toContain('Recovered Busan Trip');
+    expect(host.querySelector('.retry-load-btn')).toBeNull();
   });
 });

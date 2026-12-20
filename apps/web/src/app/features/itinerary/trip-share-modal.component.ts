@@ -13,10 +13,26 @@ import {
 
 import { SHARE_COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { TripShare } from '../../core/models/tripilot.models';
 import { readCheckedValue } from '../../core/utils/form-events.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
 import { AppModalComponent } from '../../shared/modal.component';
 import { ItineraryStore } from '../../state/itinerary.store';
+
+function isShareActive(share: TripShare, nowMs = Date.now()): boolean {
+  if (share.revoked_at) {
+    return false;
+  }
+  if (!share.expires_at) {
+    return true;
+  }
+  // Normalize naive UTC timestamps (matching backend R-07) before parsing.
+  const normalized =
+    share.expires_at.includes('T') && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(share.expires_at)
+      ? `${share.expires_at}Z`
+      : share.expires_at;
+  return Date.parse(normalized) > nowMs;
+}
 
 /** Modal managing read-only share links, visibility policies, and revocation. */
 @Component({
@@ -190,7 +206,7 @@ import { ItineraryStore } from '../../state/itinerary.store';
     <app-confirm-modal
       [open]="pendingRevokeShareId() !== null"
       [title]="'confirm.revokeShareTitle' | t"
-      [message]="'confirm.revokeShareBody' | t"
+      [message]="(errorKey() === 'share.revokeErr' ? 'share.revokeErr' : 'confirm.revokeShareBody') | t"
       [confirmLabel]="'share.revoke' | t"
       [busy]="revokingShare()"
       (confirmed)="executeRevokeShare()"
@@ -432,13 +448,13 @@ export class TripShareModalComponent {
   protected readonly includeNotes = signal(false);
   protected readonly includeBackups = signal(false);
   protected readonly creating = signal(false);
-  protected readonly errorKey = signal<'share.createErr' | null>(null);
+  protected readonly errorKey = signal<'share.createErr' | 'share.revokeErr' | null>(null);
   protected readonly copiedToken = signal<string | null>(null);
   protected readonly pendingRevokeShareId = signal<string | null>(null);
   protected readonly revokingShare = signal(false);
 
   protected readonly activeShares = computed(() =>
-    this.store.shares().filter((share) => !share.revoked_at),
+    this.store.shares().filter((share) => isShareActive(share)),
   );
 
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -504,18 +520,22 @@ export class TripShareModalComponent {
   }
 
   protected requestRevokeShare(shareId: string): void {
+    this.errorKey.set(null);
     this.pendingRevokeShareId.set(shareId);
   }
 
   protected async executeRevokeShare(): Promise<void> {
     const shareId = this.pendingRevokeShareId();
-    if (!shareId) {
+    if (!shareId || this.revokingShare()) {
       return;
     }
     this.revokingShare.set(true);
+    this.errorKey.set(null);
     try {
       await this.store.revokeShare(this.tripId(), shareId);
       this.pendingRevokeShareId.set(null);
+    } catch {
+      this.errorKey.set('share.revokeErr');
     } finally {
       this.revokingShare.set(false);
     }

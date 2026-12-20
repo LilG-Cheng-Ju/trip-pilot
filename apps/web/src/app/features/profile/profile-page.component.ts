@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   linkedSignal,
   OnInit,
@@ -15,6 +16,7 @@ import { SHARE_COPY_FEEDBACK_DURATION_MS } from '../../core/constants/app-limits
 import { SUPPORTED_CURRENCIES } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ApiTokenItem } from '../../core/models/tripilot.models';
 import {
   NavigationPreferenceService,
   SUPPORTED_REGIONAL_MAPS,
@@ -29,6 +31,18 @@ import {
   CopySnippetEvent,
   ProfileApiTokensPanelComponent,
 } from './profile-api-tokens-panel.component';
+
+function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
+  if (token.revoked_at) {
+    return false;
+  }
+  if (!token.expires_at) {
+    return true;
+  }
+  const hasExplicitTz = /(?:Z|[+-]\d{2}:\d{2})$/i.test(token.expires_at);
+  const expiresMs = Date.parse(hasExplicitTz ? token.expires_at : `${token.expires_at}Z`);
+  return !Number.isNaN(expiresMs) && expiresMs > nowMs;
+}
 
 /** User travel preferences (searchable country & currency dropdowns) and PAT manager. */
 @Component({
@@ -449,6 +463,7 @@ export class ProfilePageComponent implements OnInit {
   protected readonly theme = inject(ThemeService);
   protected readonly navPref = inject(NavigationPreferenceService);
   private readonly sessionCleanup = inject(SessionCleanupService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly supportedRegionalMaps = SUPPORTED_REGIONAL_MAPS;
   protected readonly regionalMapsModalOpen = signal(false);
@@ -497,9 +512,16 @@ export class ProfilePageComponent implements OnInit {
   protected readonly llmsTxtUrl = `${this.apiOrigin}/llms.txt`;
   protected readonly gptOpenApiUrl = `${this.apiOrigin}/gpt-openapi.json`;
 
-  protected readonly activeTokens = computed(() =>
-    this.authStore.tokens().filter((tok) => !tok.revoked_at),
-  );
+  protected readonly activeTokens = computed(() => {
+    const nowMs = Date.now();
+    return this.authStore.tokens().filter((tok) => isTokenActive(tok, nowMs));
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.authStore.clearLastCreatedToken();
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.authStore.loadProfile(), this.authStore.loadTokens()]);

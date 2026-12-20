@@ -40,6 +40,9 @@ async def get_me(auth_ctx: CurrentAuth, db: DbSession) -> UserProfileResponse:
     )
 
 
+_HTTP_UNPROCESSABLE = 422
+
+
 @router.patch("/me", response_model=UserProfileResponse)
 async def update_me(
     payload: UserProfileUpdate,
@@ -48,7 +51,14 @@ async def update_me(
 ) -> UserProfileResponse:
     """Update the authenticated user's profile preferences."""
     user = auth_ctx.user
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    for non_nullable in ("home_country_code", "home_currency"):
+        if non_nullable in updates and updates[non_nullable] is None:
+            raise HTTPException(
+                status_code=_HTTP_UNPROCESSABLE,
+                detail=f"{non_nullable} cannot be null",
+            )
+    for field, value in updates.items():
         setattr(user, field, value)
     await db.commit()
     await db.refresh(user)

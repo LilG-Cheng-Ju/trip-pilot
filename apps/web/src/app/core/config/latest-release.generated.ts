@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.13.5-beta",
-  "date": "2026-12-10",
+  "version": "0.13.6-beta",
+  "date": "2026-12-20",
   "title": {
-    "zh-TW": "飛行航線僅顯示已落地航班",
-    "en": "Landed Flights Only on Travel Map"
+    "zh-TW": "帳號金鑰防護與分享連結穩定性強化",
+    "en": "Account Token Security & Share Reliability"
   },
   "changes": {
     "zh-TW": [
-      "旅遊統計地圖改為航班落地後才繪製航線，未出發行程不再提前顯示",
-      "無時間機票改於當天結束後繪製，並自動處理紅眼跨夜與機場時區",
-      "移除無航班時的國家預設連線，陸路或搭船跨國行程不再誤畫航線"
+      "離開個人設定頁後自動清除一次性金鑰，並隱藏已過期的金鑰紀錄",
+      "未登入開啟受保護頁面時保留原網址，登入成功後自動導回原頁面",
+      "公開分享頁區分失效連結與網路異常並提供重試，避免快取舊資料"
     ],
     "en": [
-      "Shows flight arcs on the travel map only after each flight has landed",
-      "Handles red-eye flights by airport timezone and plots untimed flights after day's end",
-      "Removes country fallback arcs so overland and ferry trips never draw flight lines"
+      "Clears one-time API tokens when leaving Settings and hides expired access tokens",
+      "Preserves your destination page across sign-in redirects so you land right back after login",
+      "Distinguishes revoked share links from temporary network errors with one-tap retry and fresh responses"
     ]
   }
 };

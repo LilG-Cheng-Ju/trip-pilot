@@ -171,6 +171,8 @@ async def _get_or_create_user(
     )
     user = await db.scalar(select(User).where(User.firebase_uid == firebase_uid))
     if user is not None:
+        # Reject suspended accounts before mutating email, role, or login timestamp.
+        _ensure_active_user(user)
         changed = False
         if email and user.email != email:
             user.email = email
@@ -209,6 +211,7 @@ async def _get_or_create_user(
             select(User).where(User.firebase_uid == firebase_uid)
         )
         if existing is not None:
+            _ensure_active_user(existing)
             return existing
         raise
 

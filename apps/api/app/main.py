@@ -79,11 +79,13 @@ def _apply_security_headers(
             "default-src 'none'; frame-ancestors 'none'",
         )
 
-    is_private_api = path.startswith("/api/v1/") and not path.startswith(
-        ("/api/v1/public/", "/api/v1/airports/")
+    # Public share tokens may carry booking refs or be soft-revoked at any time,
+    # so only static airport lookups omit Cache-Control: no-store under /api/v1/.
+    is_no_store_api = path.startswith("/api/v1/") and not path.startswith(
+        "/api/v1/airports/"
     )
     is_mcp = path == "/mcp" or path.startswith("/mcp/")
-    if is_private_api or is_mcp:
+    if is_no_store_api or is_mcp:
         response.headers.setdefault("Cache-Control", "no-store")
 
 

@@ -1262,3 +1262,275 @@ async def test_clone_shared_trip_enforces_privacy_auth_and_isolation() -> None:
     finally:
         reset_rate_limiters()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_public_share_rejects_unknown_revoked_and_expired_tokens(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Expiry & Revocation Trip",
+                "country_codes": ["JP"],
+                "start_date": "2026-12-05",
+                "end_date": "2026-12-05",
+            },
+        )
+    ).json()
+    trip_id = trip["id"]
+
+    # Unknown token returns 404 with no-store cache directive.
+    unknown_resp = await api_client.get("/api/v1/public/trips/non-existent-share-token")
+    assert unknown_resp.status_code == 404
+    assert unknown_resp.json()["detail"] == "Share link not found or revoked"
+    assert unknown_resp.headers["Cache-Control"] == "no-store"
+
+    # Soft-revoked token returns 404.
+    revokable = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/shares",
+            headers=dev_headers,
+            json={"label": "To Revoke"},
+        )
+    ).json()
+    revoke_resp = await api_client.delete(
+        f"/api/v1/trips/{trip_id}/shares/{revokable['id']}",
+        headers=dev_headers,
+    )
+    assert revoke_resp.status_code == 204
+    revoked_get = await api_client.get(f"/api/v1/public/trips/{revokable['token']}")
+    assert revoked_get.status_code == 404
+    assert revoked_get.json()["detail"] == "Share link not found or revoked"
+
+    # Timezone-aware past expires_at returns 404 for both public GET and clone.
+    expired_aware = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/shares",
+            headers=dev_headers,
+            json={"label": "Expired Aware", "expires_at": "2020-01-01T00:00:00Z"},
+        )
+    ).json()
+    expired_aware_get = await api_client.get(
+        f"/api/v1/public/trips/{expired_aware['token']}"
+    )
+    assert expired_aware_get.status_code == 404
+    assert expired_aware_get.json()["detail"] == "Share link has expired"
+    expired_clone = await api_client.post(
+        f"/api/v1/shares/{expired_aware['token']}/clone",
+        headers=dev_headers,
+    )
+    assert expired_clone.status_code == 404
+
+    # Naive UTC past expires_at is normalized as UTC and rejected with 404.
+    expired_naive = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/shares",
+            headers=dev_headers,
+            json={"label": "Expired Naive", "expires_at": "2020-01-01T00:00:00"},
+        )
+    ).json()
+    expired_naive_get = await api_client.get(
+        f"/api/v1/public/trips/{expired_naive['token']}"
+    )
+    assert expired_naive_get.status_code == 404
+    assert expired_naive_get.json()["detail"] == "Share link has expired"
+
+    # Future expires_at remains accessible.
+    active_future = (
+        await api_client.post(
+            f"/api/v1/trips/{trip_id}/shares",
+            headers=dev_headers,
+            json={"label": "Future Share", "expires_at": "2099-01-01T00:00:00Z"},
+        )
+    ).json()
+    future_get = await api_client.get(f"/api/v1/public/trips/{active_future['token']}")
+    assert future_get.status_code == 200
+    assert future_get.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.asyncio
+async def test_trip_share_crud_enforces_auth_pat_scopes_and_anti_idor() -> None:
+    from httpx import ASGITransport
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
+    )
+
+    from app.core.config import Settings, get_settings
+    from app.core.database import Base, configure_sqlite_foreign_keys, get_db
+    from app.core.rate_limit import reset_rate_limiters
+    from app.main import create_app
+
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        admin_emails="owner@example.test",
+        allowed_emails="friend@example.test",
+        rate_limit_enabled=False,
+    )
+    app = create_app(prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    tok_map = {
+        "owner-tok": {"uid": "uid-owner", "email": "owner@example.test"},
+        "friend-tok": {"uid": "uid-friend", "email": "friend@example.test"},
+        "stranger-tok": {"uid": "uid-stranger", "email": "stranger@example.test"},
+    }
+    owner_hdrs = {"Authorization": "Bearer owner-tok"}
+    friend_hdrs = {"Authorization": "Bearer friend-tok"}
+    stranger_hdrs = {"Authorization": "Bearer stranger-tok"}
+
+    try:
+        with (
+            patch("app.core.auth._ensure_firebase_initialized"),
+            patch(
+                "app.core.auth.firebase_auth.verify_id_token",
+                side_effect=lambda raw, check_revoked=False: tok_map[raw],
+            ),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                trip = (
+                    await client.post(
+                        "/api/v1/trips",
+                        headers=owner_hdrs,
+                        json={
+                            "title": "Share Auth & IDOR Trip",
+                            "country_codes": ["JP"],
+                            "start_date": "2026-12-10",
+                            "end_date": "2026-12-10",
+                        },
+                    )
+                ).json()
+                trip_id = trip["id"]
+                share = (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=owner_hdrs,
+                        json={"label": "Owner Share"},
+                    )
+                ).json()
+                share_id = share["id"]
+                share_token = share["token"]
+
+                # Mint PATs with narrow scopes to verify share CRUD & clone scope gates.
+                stats_pat = (
+                    await client.post(
+                        "/api/v1/tokens",
+                        headers=owner_hdrs,
+                        json={"name": "Stats Only", "scopes": ["stats:read"]},
+                    )
+                ).json()["plaintext_token"]
+                read_pat = (
+                    await client.post(
+                        "/api/v1/tokens",
+                        headers=owner_hdrs,
+                        json={"name": "Trips Read Only", "scopes": ["trips:read"]},
+                    )
+                ).json()["plaintext_token"]
+                stats_pat_hdrs = {"Authorization": f"Bearer {stats_pat}"}
+                read_pat_hdrs = {"Authorization": f"Bearer {read_pat}"}
+
+                # 1. Unauthenticated callers receive 401 across share management CRUD.
+                assert (
+                    await client.get(f"/api/v1/trips/{trip_id}/shares")
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        json={"label": "Anon"},
+                    )
+                ).status_code == 401
+                assert (
+                    await client.delete(f"/api/v1/trips/{trip_id}/shares/{share_id}")
+                ).status_code == 401
+
+                # 2. Uninvited USER callers receive 403 across share management CRUD.
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_id}/shares", headers=stranger_hdrs
+                    )
+                ).status_code == 403
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=stranger_hdrs,
+                        json={"label": "Uninvited"},
+                    )
+                ).status_code == 403
+                assert (
+                    await client.delete(
+                        f"/api/v1/trips/{trip_id}/shares/{share_id}",
+                        headers=stranger_hdrs,
+                    )
+                ).status_code == 403
+
+                # 3. Under-scoped PATs get 403; trips:read allows GET only.
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_id}/shares", headers=stats_pat_hdrs
+                    )
+                ).status_code == 403
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_id}/shares", headers=read_pat_hdrs
+                    )
+                ).status_code == 200
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=read_pat_hdrs,
+                        json={"label": "ReadOnly PAT"},
+                    )
+                ).status_code == 403
+                assert (
+                    await client.delete(
+                        f"/api/v1/trips/{trip_id}/shares/{share_id}",
+                        headers=read_pat_hdrs,
+                    )
+                ).status_code == 403
+                assert (
+                    await client.post(
+                        f"/api/v1/shares/{share_token}/clone",
+                        headers=read_pat_hdrs,
+                    )
+                ).status_code == 403
+
+                # 4. Cross-user anti-IDOR: another member gets 404 on non-owned shares.
+                assert (
+                    await client.get(
+                        f"/api/v1/trips/{trip_id}/shares", headers=friend_hdrs
+                    )
+                ).status_code == 404
+                assert (
+                    await client.post(
+                        f"/api/v1/trips/{trip_id}/shares",
+                        headers=friend_hdrs,
+                        json={"label": "Hijack"},
+                    )
+                ).status_code == 404
+                assert (
+                    await client.delete(
+                        f"/api/v1/trips/{trip_id}/shares/{share_id}",
+                        headers=friend_hdrs,
+                    )
+                ).status_code == 404
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()
