@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.13.8-beta (2026-12-20) — 行程細節同步與行前清單提醒強化
+*Itinerary Sync & Prep Alert Polish*
+
+- 編輯行程時完整保留進階欄位，修改航班代碼後自動重新定位機場座標
+- 切換住宿方案或刪除天數後自動更新跨日路線，地圖連線保持即時同步
+- 行前清單為空時仍顯示飯店免費取消期限提醒，編輯衝突時保留原輸入
+
 ## v0.13.7-beta (2026-12-20) — 分帳幣別精準度與匯率快取穩定性優化
 *Split Currency Precision & FX Reliability*
 

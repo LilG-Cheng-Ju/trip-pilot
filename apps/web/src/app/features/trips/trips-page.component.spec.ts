@@ -35,11 +35,13 @@ function makeTripDetail(overrides?: Partial<TripDetail>): TripDetail {
 describe('TripsPageComponent', () => {
   let updatePayloads: Array<{ tripId: string; payload: Record<string, unknown> }>;
   let deletedTripIds: string[];
+  let shouldFailUpdateTrip: boolean;
 
   beforeEach(async () => {
     localStorage.clear();
     updatePayloads = [];
     deletedTripIds = [];
+    shouldFailUpdateTrip = false;
 
     await TestBed.configureTestingModule({
       imports: [TripsPageComponent],
@@ -70,6 +72,9 @@ describe('TripsPageComponent', () => {
             getTrip: async () => makeTripDetail(),
             updateTrip: async (tripId: string, payload: Record<string, unknown>) => {
               updatePayloads.push({ tripId, payload });
+              if (shouldFailUpdateTrip) {
+                throw new Error('Status toggle failed');
+              }
               return makeTripDetail(payload as Partial<TripDetail>);
             },
             deleteTrip: async (tripId: string) => {
@@ -299,5 +304,53 @@ describe('TripsPageComponent', () => {
     fixture.detectChanges();
 
     expect(combobox.textContent).toContain('South Korea (KR)');
+  });
+
+  it('toggles Complete / Undo Complete status cleanly and surfaces API errors without unhandled rejections (TI-BUG-02)', async () => {
+    const fixture = TestBed.createComponent(TripsPageComponent);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+
+    // 1. Failing Complete button click surfaces error banner without unhandled rejection.
+    shouldFailUpdateTrip = true;
+    const completeBtn = host.querySelector(
+      '.card-quick-actions button.card-ghost-action',
+    ) as HTMLButtonElement;
+    completeBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('.error-banner')?.textContent).toContain('Status toggle failed');
+
+    // 2. Succeeding Complete button moves trip to Completed tab, and Undo Complete restores it.
+    shouldFailUpdateTrip = false;
+    completeBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const tabs = Array.from(host.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+
+    const undoBtn = host.querySelector(
+      '.card-quick-actions button.card-ghost-action.alert',
+    ) as HTMLButtonElement;
+    expect(undoBtn?.textContent).toContain('Reopen');
+    undoBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(updatePayloads.map((p) => p.payload)).toEqual([
+      { status: 'COMPLETED' },
+      { status: 'COMPLETED' },
+      { status: 'PLANNING' },
+    ]);
   });
 });

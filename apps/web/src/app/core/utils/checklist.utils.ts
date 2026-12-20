@@ -48,6 +48,22 @@ export function diffDaysFromToday(
   return Math.round((dueMs - todayMs) / MS_PER_DAY);
 }
 
+/** Return whether a due urgency tier requires traveler attention (`overdue | today | soon`). */
+export function isUrgentDue(urgency: DueUrgency): boolean {
+  return urgency === 'overdue' || urgency === 'today' || urgency === 'soon';
+}
+
+/** Count urgent (`overdue | today | soon`) STAY free-cancellation deadline alerts. */
+export function countUrgentDeadlineAlerts(alerts: readonly TripDeadlineAlert[]): number {
+  let count = 0;
+  for (const alert of alerts) {
+    if (isUrgentDue(alert.urgency)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 /** Classify a due date into urgency tiers for pill highlighting. */
 export function classifyDueUrgency(
   dueDateIso: string | null | undefined,

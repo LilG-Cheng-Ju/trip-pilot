@@ -42,6 +42,59 @@ export interface ItemFormSubmitEvent {
 
 const ADDED_BANNER_DURATION_MS = 4000;
 
+const TYPE_SPECIFIC_DETAIL_KEYS: Readonly<Record<ItemType, readonly string[]>> = {
+  FLIGHT: [
+    'flight_number',
+    'origin_iata',
+    'dest_iata',
+    'origin_terminal',
+    'dest_terminal',
+    'seat',
+    'distance_km',
+    'airport_role',
+  ],
+  RESERVED_TRANSIT: ['operator', 'line_or_train_no', 'car_number', 'seat'],
+  LOCAL_TRANSIT: ['mode', 'duration_minutes'],
+  STAY: ['check_in_time', 'check_out_time'],
+  FOOD: ['reservation_required'],
+  SPOT: [],
+};
+
+const ALL_TYPE_SPECIFIC_DETAIL_KEYS = new Set<string>(
+  Object.values(TYPE_SPECIFIC_DETAIL_KEYS).flat(),
+);
+
+const MODAL_EXPOSED_DETAIL_KEYS: Readonly<Record<ItemType, readonly string[]>> = {
+  FLIGHT: [
+    'flight_number',
+    'origin_iata',
+    'dest_iata',
+    'booking_ref',
+    'confirmation_code',
+    'free_cancellation_deadline',
+    'attachments',
+  ],
+  RESERVED_TRANSIT: [
+    'line_or_train_no',
+    'seat',
+    'local_name',
+    'booking_ref',
+    'confirmation_code',
+    'free_cancellation_deadline',
+    'attachments',
+  ],
+  LOCAL_TRANSIT: ['duration_minutes', 'attachments'],
+  STAY: [
+    'local_name',
+    'booking_ref',
+    'confirmation_code',
+    'free_cancellation_deadline',
+    'attachments',
+  ],
+  FOOD: ['local_name', 'attachments'],
+  SPOT: ['local_name', 'attachments'],
+};
+
 /** Unified modal for adding, editing, or adding a slot-level alternative item. */
 @Component({
   selector: 'app-item-form-modal',
@@ -599,7 +652,12 @@ export class ItemFormModalComponent {
           const parsedAttachments = extractItemAttachments(d, deriveAttachmentName);
           this.attachments.set(parsedAttachments);
 
-          if (edit.latitude !== null && edit.longitude !== null) {
+          if (
+            edit.type !== 'FLIGHT' &&
+            edit.type !== 'LOCAL_TRANSIT' &&
+            edit.latitude !== null &&
+            edit.longitude !== null
+          ) {
             this.pinnedPlace.set({
               name: edit.title,
               address: edit.address,
@@ -646,6 +704,14 @@ export class ItemFormModalComponent {
   protected onItemTypeChange(next: ItemType): void {
     this.itemType.set(next);
     this.changingType.set(false);
+    if (next === 'FLIGHT' || next === 'LOCAL_TRANSIT') {
+      this.pinnedPlace.set(null);
+      this.address.set('');
+      this.showAddress.set(false);
+      this.localName.set('');
+      this.showLocalName.set(false);
+      this.placeResetToken.update((n) => n + 1);
+    }
   }
 
   protected onTitleInput(event: Event): void {
@@ -688,7 +754,53 @@ export class ItemFormModalComponent {
     const transitMin = this.transitMin();
     const localName = this.localName().trim();
 
+    const edit = this.editingItem();
+    const editDetails = edit?.details ?? null;
+    const prevOriginIata = String(editDetails?.['origin_iata'] ?? '')
+      .trim()
+      .toUpperCase();
+    const prevDestIata = String(editDetails?.['dest_iata'] ?? '')
+      .trim()
+      .toUpperCase();
+    const flightIataChanged =
+      type === 'FLIGHT' &&
+      (!edit ||
+        edit.type !== 'FLIGHT' ||
+        originIata !== prevOriginIata ||
+        destIata !== prevDestIata);
+
     const details: Record<string, unknown> = {};
+    if (edit && editDetails) {
+      const exposedKeys = new Set(MODAL_EXPOSED_DETAIL_KEYS[type]);
+      const allowedTypedKeys = new Set(TYPE_SPECIFIC_DETAIL_KEYS[type]);
+      const switchedToNonVenue =
+        edit.type !== type && (type === 'FLIGHT' || type === 'LOCAL_TRANSIT');
+      for (const [key, val] of Object.entries(editDetails)) {
+        if (val === undefined || val === null || exposedKeys.has(key)) {
+          continue;
+        }
+        if (ALL_TYPE_SPECIFIC_DETAIL_KEYS.has(key) && !allowedTypedKeys.has(key)) {
+          continue;
+        }
+        if (flightIataChanged && (key === 'distance_km' || key === 'airport_role')) {
+          continue;
+        }
+        if (switchedToNonVenue && key === 'local_name') {
+          continue;
+        }
+        if (
+          edit.type !== type &&
+          type === 'LOCAL_TRANSIT' &&
+          (key === 'booking_ref' ||
+            key === 'confirmation_code' ||
+            key === 'free_cancellation_deadline')
+        ) {
+          continue;
+        }
+        details[key] = val;
+      }
+    }
+
     if (type === 'FLIGHT') {
       if (flightNo) details['flight_number'] = flightNo;
       if (originIata) details['origin_iata'] = originIata;
@@ -706,7 +818,7 @@ export class ItemFormModalComponent {
       if (bookingRef) details['confirmation_code'] = bookingRef;
       if (freeCancel) details['free_cancellation_deadline'] = freeCancel;
     }
-    if (localName) {
+    if (localName && type !== 'FLIGHT' && type !== 'LOCAL_TRANSIT') {
       details['local_name'] = localName;
     }
 
@@ -716,25 +828,63 @@ export class ItemFormModalComponent {
       details['attachments'] = finalAttachments;
     }
 
+    if (edit && editDetails) {
+      // Explicitly null cleared modal-owned keys so backend PATCH merge removes them.
+      const clearableKeys = new Set<string>(MODAL_EXPOSED_DETAIL_KEYS[type]);
+      if (edit.type !== type && (type === 'FLIGHT' || type === 'LOCAL_TRANSIT')) {
+        clearableKeys.add('local_name');
+      }
+      if (edit.type !== type && type === 'LOCAL_TRANSIT') {
+        clearableKeys.add('booking_ref');
+        clearableKeys.add('confirmation_code');
+        clearableKeys.add('free_cancellation_deadline');
+      }
+      for (const key of clearableKeys) {
+        if (key in editDetails && !(key in details)) {
+          details[key] = null;
+        }
+      }
+    }
+
     const pinned = this.pinnedPlace();
+    const keepExistingFlightCoords =
+      Boolean(edit && edit.type === 'FLIGHT' && type === 'FLIGHT') &&
+      !flightIataChanged &&
+      !pinned;
+    const isNonVenueType = type === 'FLIGHT' || type === 'LOCAL_TRANSIT';
+    const latitude = keepExistingFlightCoords
+      ? (edit?.latitude ?? null)
+      : isNonVenueType
+        ? null
+        : (pinned?.latitude ?? null);
+    const longitude = keepExistingFlightCoords
+      ? (edit?.longitude ?? null)
+      : isNonVenueType
+        ? null
+        : (pinned?.longitude ?? null);
+    const googleMapsUrl = keepExistingFlightCoords
+      ? (edit?.google_maps_url ?? null)
+      : isNonVenueType
+        ? null
+        : (pinned?.google_maps_url ?? null);
+    const resolvedAddress = isNonVenueType ? null : this.address().trim() || null;
+
     this.baselineSnapshot.set(this.snapshotForm());
     this.saved.emit({
-      editingItemId: this.editingItem()?.id ?? null,
+      editingItemId: edit?.id ?? null,
       addAnother,
       payload: {
         type,
         title,
         start_time: this.startTime() || null,
         end_time: this.endTime() || null,
-        address: this.address().trim() || null,
-        latitude: pinned?.latitude ?? null,
-        longitude: pinned?.longitude ?? null,
-        google_maps_url: pinned?.google_maps_url ?? null,
+        address: resolvedAddress,
+        latitude,
+        longitude,
+        google_maps_url: googleMapsUrl,
         notes: this.notes().trim() || null,
         details,
-        alternative_for_item_id: this.editingItem()
-          ? undefined
-          : (this.alternativeFor()?.id ?? null),
+        alternative_for_item_id: edit ? undefined : (this.alternativeFor()?.id ?? null),
       },
     });
   }

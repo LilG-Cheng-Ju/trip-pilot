@@ -21,6 +21,7 @@ export const ChecklistStore = signalStore(
       store._runtime.mutationSeq += 1;
       store._runtime.pendingMutations = 0;
       store._runtime.toggleSeqById.clear();
+      store._runtime.inFlightTogglesById.clear();
       patchState(store, initialChecklistState);
     },
   })),

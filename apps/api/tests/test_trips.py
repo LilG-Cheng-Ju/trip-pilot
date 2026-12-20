@@ -1534,3 +1534,554 @@ async def test_trip_share_crud_enforces_auth_pat_scopes_and_anti_idor() -> None:
     finally:
         reset_rate_limiters()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_patch_item_merges_details_validates_type_switch_and_regeocodes_flights(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """TI-BUG-01 / T-22: PATCH merges details, checks type switches, and re-geocodes."""
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Item Patch Hardening Trip",
+                "country_codes": ["JP"],
+                "start_date": "2027-06-01",
+                "end_date": "2027-06-01",
+            },
+        )
+    ).json()
+    opt_id = trip["days"][0]["active_option_id"]
+
+    # 1. Partial PATCH merges details and treats explicit null values as key deletions.
+    transit = (
+        await api_client.post(
+            f"/api/v1/options/{opt_id}/items",
+            headers=dev_headers,
+            json={
+                "type": "RESERVED_TRANSIT",
+                "title": "Nozomi 21",
+                "details": {
+                    "operator": "JR Central",
+                    "line_or_train_no": "Nozomi 21",
+                    "car_number": "7",
+                    "seat": "12E",
+                    "custom_mcp_tag": "green-car",
+                },
+            },
+        )
+    ).json()
+
+    merged_resp = await api_client.patch(
+        f"/api/v1/items/{transit['id']}",
+        headers=dev_headers,
+        json={"details": {"seat": "14A", "car_number": None}},
+    )
+    assert merged_resp.status_code == 200
+    assert merged_resp.json()["details"] == {
+        "operator": "JR Central",
+        "line_or_train_no": "Nozomi 21",
+        "seat": "14A",
+        "custom_mcp_tag": "green-car",
+    }
+
+    # 2. Switching type without details re-validates existing details against new type.
+    spot_bad_duration = (
+        await api_client.post(
+            f"/api/v1/options/{opt_id}/items",
+            headers=dev_headers,
+            json={
+                "type": "SPOT",
+                "title": "Draft Connector",
+                "details": {"duration_minutes": "twenty"},
+            },
+        )
+    ).json()
+    invalid_switch = await api_client.patch(
+        f"/api/v1/items/{spot_bad_duration['id']}",
+        headers=dev_headers,
+        json={"type": "LOCAL_TRANSIT"},
+    )
+    assert invalid_switch.status_code == 422
+
+    # 3. Switching type without details to FLIGHT enriches distance & geocodes.
+    spot_flight_seed = (
+        await api_client.post(
+            f"/api/v1/options/{opt_id}/items",
+            headers=dev_headers,
+            json={
+                "type": "SPOT",
+                "title": "JL96 TPE -> HND",
+                "details": {"origin_iata": "tpe", "dest_iata": "hnd"},
+            },
+        )
+    ).json()
+    assert spot_flight_seed["latitude"] is None
+    switched_flight_resp = await api_client.patch(
+        f"/api/v1/items/{spot_flight_seed['id']}",
+        headers=dev_headers,
+        json={"type": "FLIGHT"},
+    )
+    assert switched_flight_resp.status_code == 200
+    switched_flight = switched_flight_resp.json()
+    assert switched_flight["details"]["origin_iata"] == "TPE"
+    assert switched_flight["details"]["dest_iata"] == "HND"
+    assert switched_flight["details"]["distance_km"] > 2000
+    assert switched_flight["details"]["airport_role"] == "ARRIVAL"
+    assert switched_flight["latitude"] is not None
+    assert switched_flight["longitude"] is not None
+    hnd_lat = switched_flight["latitude"]
+    nrt_check_dist = switched_flight["details"]["distance_km"]
+
+    # 4. Editing dest_iata on FLIGHT recomputes distance and re-geocodes airport coords.
+    regeocoded_resp = await api_client.patch(
+        f"/api/v1/items/{switched_flight['id']}",
+        headers=dev_headers,
+        json={
+            "latitude": None,
+            "longitude": None,
+            "details": {"dest_iata": "KIX", "origin_terminal": "2"},
+        },
+    )
+    assert regeocoded_resp.status_code == 200
+    regeocoded = regeocoded_resp.json()
+    assert regeocoded["details"]["origin_iata"] == "TPE"
+    assert regeocoded["details"]["dest_iata"] == "KIX"
+    assert regeocoded["details"]["origin_terminal"] == "2"
+    assert regeocoded["details"]["distance_km"] != nrt_check_dist
+    assert regeocoded["latitude"] is not None
+    assert abs(regeocoded["latitude"] - hnd_lat) > 0.5
+
+    # Flipping direction to KIX -> TPE updates inferred airport_role to DEPARTURE.
+    return_leg_resp = await api_client.patch(
+        f"/api/v1/items/{switched_flight['id']}",
+        headers=dev_headers,
+        json={"details": {"origin_iata": "KIX", "dest_iata": "TPE"}},
+    )
+    assert return_leg_resp.status_code == 200
+    assert return_leg_resp.json()["details"]["airport_role"] == "DEPARTURE"
+
+    # Switching FLIGHT -> SPOT drops flight-only typed keys and keeps shared keys.
+    to_spot_resp = await api_client.patch(
+        f"/api/v1/items/{switched_flight['id']}",
+        headers=dev_headers,
+        json={"type": "SPOT", "details": {"local_name": "関西空港展望ホール"}},
+    )
+    assert to_spot_resp.status_code == 200
+    spot_details = to_spot_resp.json()["details"]
+    assert spot_details == {"local_name": "関西空港展望ホール"}
+
+
+@pytest.mark.asyncio
+async def test_option_blank_labels_and_reorder_duplicate_or_mismatched_ids_rejected(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """TI-BUG-03 / T-24 / T-29: Reject blank labels, missing anchors, bad reorders."""
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "Option & Reorder Guard Trip",
+                "country_codes": ["JP"],
+                "start_date": "2027-07-01",
+                "end_date": "2027-07-02",
+            },
+        )
+    ).json()
+    day1_id = trip["days"][0]["id"]
+    opt1_id = trip["days"][0]["active_option_id"]
+    opt2_id = trip["days"][1]["active_option_id"]
+
+    # Blank / whitespace-only option labels fail closed with 422 on create/clone/patch.
+    for blank in ("", "   ", "\t\n"):
+        assert (
+            await api_client.post(
+                f"/api/v1/days/{day1_id}/options",
+                headers=dev_headers,
+                json={"label": blank},
+            )
+        ).status_code == 422
+        assert (
+            await api_client.post(
+                f"/api/v1/options/{opt1_id}/clone",
+                headers=dev_headers,
+                json={"label": blank},
+            )
+        ).status_code == 422
+        assert (
+            await api_client.patch(
+                f"/api/v1/options/{opt1_id}",
+                headers=dev_headers,
+                json={"label": blank},
+            )
+        ).status_code == 422
+
+    # Surrounding whitespace is trimmed on valid labels.
+    trimmed = await api_client.patch(
+        f"/api/v1/options/{opt1_id}",
+        headers=dev_headers,
+        json={"label": "  Plan A · Trimmed  "},
+    )
+    assert trimmed.status_code == 200
+    assert trimmed.json()["label"] == "Plan A · Trimmed"
+
+    item_a = (
+        await api_client.post(
+            f"/api/v1/options/{opt1_id}/items",
+            headers=dev_headers,
+            json={"type": "SPOT", "title": "Spot A"},
+        )
+    ).json()
+    item_b = (
+        await api_client.post(
+            f"/api/v1/options/{opt1_id}/items",
+            headers=dev_headers,
+            json={"type": "SPOT", "title": "Spot B"},
+        )
+    ).json()
+    other_opt_item = (
+        await api_client.post(
+            f"/api/v1/options/{opt2_id}/items",
+            headers=dev_headers,
+            json={"type": "SPOT", "title": "Day 2 Spot"},
+        )
+    ).json()
+
+    # T-29: alternative_for_item_id referencing missing or foreign item returns 404.
+    for bad_anchor_id in ("missing-item-id", other_opt_item["id"]):
+        bad_alt = await api_client.post(
+            f"/api/v1/options/{opt1_id}/items",
+            headers=dev_headers,
+            json={
+                "type": "SPOT",
+                "title": "Orphan Alt",
+                "alternative_for_item_id": bad_anchor_id,
+            },
+        )
+        assert bad_alt.status_code == 404
+
+    # TI-BUG-03 / T-24 / T-29: duplicate, partial, and foreign item_ids return 400.
+    for bad_order in (
+        [item_a["id"], item_a["id"], item_b["id"]],
+        [item_a["id"], item_a["id"]],
+        [item_a["id"]],
+        [item_a["id"], other_opt_item["id"]],
+    ):
+        bad_reorder = await api_client.post(
+            f"/api/v1/options/{opt1_id}/items/reorder",
+            headers=dev_headers,
+            json={"item_ids": bad_order},
+        )
+        assert bad_reorder.status_code == 400
+
+    # Verify original sort_order was not mutated by rejected reorder payloads.
+    unchanged = (
+        await api_client.get(f"/api/v1/trips/{trip['id']}", headers=dev_headers)
+    ).json()["days"][0]["options"][0]["items"]
+    assert [(i["id"], i["sort_order"]) for i in unchanged] == [
+        (item_a["id"], 0),
+        (item_b["id"], 1),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_trip_date_bounds_append_day_cap_and_concurrency_conflict(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """T-28: Reject invalid date spans (422), >61-day append (400), and race (409)."""
+    from sqlalchemy.exc import IntegrityError
+
+    # end_date < start_date -> 422.
+    inverted = await api_client.post(
+        "/api/v1/trips",
+        headers=dev_headers,
+        json={
+            "title": "Inverted Dates",
+            "country_codes": ["JP"],
+            "start_date": "2027-05-10",
+            "end_date": "2027-05-09",
+        },
+    )
+    assert inverted.status_code == 422
+
+    # 62-day span ((end - start).days == 61 > MAX_TRIP_DATE_SPAN_DAYS) -> 422.
+    too_long = await api_client.post(
+        "/api/v1/trips",
+        headers=dev_headers,
+        json={
+            "title": "62 Days",
+            "country_codes": ["JP"],
+            "start_date": "2027-05-01",
+            "end_date": "2027-07-01",
+        },
+    )
+    assert too_long.status_code == 422
+
+    # Exact 61-day ceiling succeeds; append_day rejects day 62 with 400.
+    max_trip_resp = await api_client.post(
+        "/api/v1/trips",
+        headers=dev_headers,
+        json={
+            "title": "61 Days Max",
+            "country_codes": ["JP"],
+            "start_date": "2027-05-01",
+            "end_date": "2027-06-30",
+        },
+    )
+    assert max_trip_resp.status_code == 201
+    max_trip = max_trip_resp.json()
+    assert len(max_trip["days"]) == 61
+
+    over_cap = await api_client.post(
+        f"/api/v1/trips/{max_trip['id']}/days",
+        headers=dev_headers,
+    )
+    assert over_cap.status_code == 400
+    assert "61 days" in over_cap.json()["detail"]
+
+    # Concurrent uq_trip_days_trip_day_index IntegrityError maps to 409 and rolls back.
+    fake_db = SimpleNamespace(
+        add=lambda _obj: None,
+        flush=AsyncMock(side_effect=IntegrityError("INSERT", {}, Exception("dup"))),
+        rollback=AsyncMock(),
+        commit=AsyncMock(),
+    )
+    svc = TripService(fake_db)  # type: ignore[arg-type]
+    svc.get_trip_detail = AsyncMock(  # type: ignore[method-assign]
+        return_value=SimpleNamespace(
+            id="trip-race",
+            start_date=date(2027, 5, 1),
+            end_date=date(2027, 5, 1),
+            days=[SimpleNamespace(day_index=1, date=date(2027, 5, 1))],
+        )
+    )
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc_info:
+        await svc.append_day("trip-race", "user-1")
+    assert exc_info.value.status_code == 409
+    fake_db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_direct_trip_routes_enforce_auth_scopes_and_anti_idor() -> None:
+    """T-26: Unauth 401, USER 403, under-scoped PAT 403, and cross-user 404."""
+    from httpx import ASGITransport
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
+    )
+
+    from app.core.config import Settings, get_settings
+    from app.core.database import Base, configure_sqlite_foreign_keys, get_db
+    from app.core.rate_limit import reset_rate_limiters
+    from app.main import create_app
+
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        admin_emails="owner@example.test",
+        allowed_emails="friend@example.test",
+        rate_limit_enabled=False,
+    )
+    app = create_app(prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    tok_map = {
+        "owner-tok": {"uid": "uid-owner", "email": "owner@example.test"},
+        "friend-tok": {"uid": "uid-friend", "email": "friend@example.test"},
+        "stranger-tok": {"uid": "uid-stranger", "email": "stranger@example.test"},
+    }
+    owner_hdrs = {"Authorization": "Bearer owner-tok"}
+    friend_hdrs = {"Authorization": "Bearer friend-tok"}
+    stranger_hdrs = {"Authorization": "Bearer stranger-tok"}
+
+    try:
+        with (
+            patch("app.core.auth._ensure_firebase_initialized"),
+            patch(
+                "app.core.auth.firebase_auth.verify_id_token",
+                side_effect=lambda raw, check_revoked=False: tok_map[raw],
+            ),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                trip = (
+                    await client.post(
+                        "/api/v1/trips",
+                        headers=owner_hdrs,
+                        json={
+                            "title": "Owner Private Trip",
+                            "country_codes": ["JP"],
+                            "start_date": "2027-08-01",
+                            "end_date": "2027-08-02",
+                        },
+                    )
+                ).json()
+                trip_id = trip["id"]
+                day1_id = trip["days"][0]["id"]
+                opt1_id = trip["days"][0]["active_option_id"]
+                opt2_id = trip["days"][1]["active_option_id"]
+
+                opt_b = (
+                    await client.post(
+                        f"/api/v1/days/{day1_id}/options",
+                        headers=owner_hdrs,
+                        json={"label": "Plan B"},
+                    )
+                ).json()
+                opt_b_id = opt_b["id"]
+
+                item = (
+                    await client.post(
+                        f"/api/v1/options/{opt1_id}/items",
+                        headers=owner_hdrs,
+                        json={"type": "SPOT", "title": "Owner Secret Spot"},
+                    )
+                ).json()
+                item_id = item["id"]
+
+                friend_trip = (
+                    await client.post(
+                        "/api/v1/trips",
+                        headers=friend_hdrs,
+                        json={
+                            "title": "Friend Trip",
+                            "country_codes": ["JP"],
+                            "start_date": "2027-09-01",
+                            "end_date": "2027-09-01",
+                        },
+                    )
+                ).json()
+                friend_opt_id = friend_trip["days"][0]["active_option_id"]
+
+                read_pat = (
+                    await client.post(
+                        "/api/v1/tokens",
+                        headers=owner_hdrs,
+                        json={"name": "Read Trips Only", "scopes": ["trips:read"]},
+                    )
+                ).json()["plaintext_token"]
+                stats_pat = (
+                    await client.post(
+                        "/api/v1/tokens",
+                        headers=owner_hdrs,
+                        json={"name": "Stats Only", "scopes": ["stats:read"]},
+                    )
+                ).json()["plaintext_token"]
+                read_pat_hdrs = {"Authorization": f"Bearer {read_pat}"}
+                stats_pat_hdrs = {"Authorization": f"Bearer {stats_pat}"}
+
+                read_calls = [
+                    ("GET", "/api/v1/trips", None),
+                    ("GET", f"/api/v1/trips/{trip_id}", None),
+                ]
+                write_calls: list[tuple[str, str, dict[str, object] | None]] = [
+                    (
+                        "POST",
+                        "/api/v1/trips",
+                        {
+                            "title": "New",
+                            "country_codes": ["JP"],
+                            "start_date": "2027-08-01",
+                            "end_date": "2027-08-01",
+                        },
+                    ),
+                    ("PATCH", f"/api/v1/trips/{trip_id}", {"title": "Hijack"}),
+                    ("DELETE", f"/api/v1/trips/{trip_id}", None),
+                    ("POST", f"/api/v1/trips/{trip_id}/days", None),
+                    ("PATCH", f"/api/v1/days/{day1_id}", {"title": "Hijack Day"}),
+                    ("DELETE", f"/api/v1/days/{day1_id}", None),
+                    (
+                        "PATCH",
+                        f"/api/v1/days/{day1_id}/active-option",
+                        {"day_option_id": opt_b_id},
+                    ),
+                    ("POST", f"/api/v1/days/{day1_id}/options", {"label": "Plan C"}),
+                    ("POST", f"/api/v1/options/{opt1_id}/clone", {"label": "Clone"}),
+                    ("PATCH", f"/api/v1/options/{opt1_id}", {"label": "Renamed"}),
+                    ("DELETE", f"/api/v1/options/{opt_b_id}", None),
+                    (
+                        "POST",
+                        f"/api/v1/options/{opt1_id}/items",
+                        {"type": "SPOT", "title": "Injected"},
+                    ),
+                    ("PATCH", f"/api/v1/items/{item_id}", {"title": "Edited"}),
+                    ("PATCH", f"/api/v1/items/{item_id}/select", None),
+                    (
+                        "PATCH",
+                        f"/api/v1/items/{item_id}/move",
+                        {"target_option_id": opt2_id},
+                    ),
+                    ("DELETE", f"/api/v1/items/{item_id}", None),
+                    (
+                        "POST",
+                        f"/api/v1/options/{opt1_id}/items/reorder",
+                        {"item_ids": [item_id]},
+                    ),
+                    ("POST", f"/api/v1/options/{opt1_id}/recalculate-route", None),
+                ]
+
+                # 1. Unauthenticated -> 401; uninvited USER -> 403 across all routes.
+                for method, url, body in [*read_calls, *write_calls]:
+                    unauth_resp = await client.request(method, url, json=body)
+                    assert unauth_resp.status_code == 401, (method, url)
+                    user_resp = await client.request(
+                        method, url, headers=stranger_hdrs, json=body
+                    )
+                    assert user_resp.status_code == 403, (method, url)
+
+                # 2. PAT scopes: stats:read -> 403; trips:read -> 200 reads, 403 writes.
+                for method, url, body in read_calls:
+                    assert (
+                        await client.request(
+                            method, url, headers=stats_pat_hdrs, json=body
+                        )
+                    ).status_code == 403, (method, url)
+                    assert (
+                        await client.request(
+                            method, url, headers=read_pat_hdrs, json=body
+                        )
+                    ).status_code == 200, (method, url)
+
+                for method, url, body in write_calls:
+                    assert (
+                        await client.request(
+                            method, url, headers=read_pat_hdrs, json=body
+                        )
+                    ).status_code == 403, (method, url)
+
+                # 3. Cross-user anti-IDOR: friend gets 404 on every owner resource.
+                idor_calls = [
+                    ("GET", f"/api/v1/trips/{trip_id}", None),
+                    *(call for call in write_calls if call[1] != "/api/v1/trips"),
+                    (
+                        "PATCH",
+                        f"/api/v1/items/{item_id}/move",
+                        {"target_option_id": friend_opt_id},
+                    ),
+                ]
+                for method, url, body in idor_calls:
+                    idor_resp = await client.request(
+                        method, url, headers=friend_hdrs, json=body
+                    )
+                    assert idor_resp.status_code == 404, (method, url)
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()

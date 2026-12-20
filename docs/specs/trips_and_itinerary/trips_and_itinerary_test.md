@@ -9,9 +9,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `38` (`T-01`..`T-38`)
-- **`[COVERED]`**: `22` (full) + `6` (partial: `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
-- **`[MISSING TEST]`**: `7` (`T-15`, `T-16`, `T-21`, `T-25`, `T-28`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-26`, `T-29`, `T-31`, `T-33`)
-- **`[DEFERRED — Follow-Up Bug]`**: `3` (`T-22`, `T-23`, `T-24`)
+- **`[COVERED]`**: `28` (full) + `4` (partial: `T-02`, `T-17`, `T-31`, `T-33`)
+- **`[MISSING TEST]`**: `6` (`T-15`, `T-16`, `T-21`, `T-25`, `T-37`, `T-38`, plus partial gaps noted on `T-02`, `T-17`, `T-31`, `T-33`)
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -26,7 +26,7 @@
 
 ### `T-02` Trips overview UI lists, creates, edits, toggles status, and deletes trips
 - **Linked Rules**: `R-02`, `R-03`, `R-04`, `R-20`
-- **Status**: `[COVERED]` *(partial: `apps/web/src/app/features/trips/trips-page.component.spec.ts::uses localized placeholders, exposes all 17 currencies, edits trips, and confirms deletion`, `renders de-boxed metadata, Brief/Expenses links without duplicate Itinerary pill, and opens trip on card click/Enter`, `apps/web/src/app/features/trips/trip-form-modal.component.spec.ts::closes cleanly when untouched, prompts discard when edited, and clears dirty state on submit`, `does not falsely mark edit modal dirty when async initialNotes resolve after notesReady flips true`, `apps/web/src/app/state/stores-crud.spec.ts::TripStore updates trip metadata and deletes trips cleanly`, `apps/web/src/app/state/stores-guards.spec.ts::TripStore suppresses stale mutations across reset() and concurrent updates, and extracts API detail`; `TripsPageComponent` UI create-modal submission and `Complete` status button click are `[MISSING TEST]`)*.
+- **Status**: `[COVERED]` *(partial: `apps/web/src/app/features/trips/trips-page.component.spec.ts::uses localized placeholders, exposes all 17 currencies, edits trips, and confirms deletion`, `renders de-boxed metadata, Brief/Expenses links without duplicate Itinerary pill, and opens trip on card click/Enter`, `toggles Complete / Undo Complete status cleanly and surfaces API errors without unhandled rejections (TI-BUG-02)`, `apps/web/src/app/features/trips/trip-form-modal.component.spec.ts::closes cleanly when untouched, prompts discard when edited, and clears dirty state on submit`, `does not falsely mark edit modal dirty when async initialNotes resolve after notesReady flips true`, `apps/web/src/app/state/stores-crud.spec.ts::TripStore updates trip metadata and deletes trips cleanly`, `apps/web/src/app/state/stores-guards.spec.ts::TripStore suppresses stale mutations across reset() and concurrent updates, and extracts API detail`; `TripsPageComponent` UI create-modal submission is `[MISSING TEST]`)*.
 - **Given**: `TripsPageComponent` and `TripFormModalComponent` hydrated via `TripStore` with an existing `PLANNING` trip (`trip-1`).
 - **When**: User opens Create Trip (verifying 17 currencies and domestic/international defaults), edits `trip-1` metadata/notes/status, navigates via card click/Enter, and confirms trip deletion.
 - **Then**: `TripStore` updates `trips` and caches, dirty-form discard guard prompts only on unsaved changes (and ignores async `initialNotes` load), and deletion removes `trip-1` from `trips` and resets `lastSelectedTripId`.
@@ -168,26 +168,26 @@
 - **When**: Creating a 61-day trip via API vs. UI stepper, or creating an `"open"` trip in UI.
 - **Then**: Backend accepts `(end - start).days == 60` (`61` days) and rejects `62` days (`400`/`422`), whereas UI stepper clamps at `60` days (Known Limitation) and `"open"` submits a `1`-day trip (`end_date == start_date`, Intentional As-Is).
 
-### `T-22` Partial `PATCH /items/{id}` `details` replacement, omitted type-change validation, and UI extra-field stripping
+### `T-22` Partial `PATCH /items/{id}` `details` merge, type-change validation, flight IATA re-geocoding, and UI extra-field preservation
 - **Linked Rules**: `R-09`, `R-10`, `R-12`
-- **Status**: `[DEFERRED — TI-BUG-01]`
-- **Given**: An item with `details: {"mode": "METRO", "duration_minutes": 10, "operator": "JR"}` or a `FLIGHT` item with auto-resolved coordinates edited in `ItemFormModalComponent`.
-- **When**: Patching `details` partially via REST, changing `type` via `PATCH` without `details`, changing `start_time` via `PATCH`, or editing IATA codes in `ItemFormModalComponent`.
-- **Then**: *Current As-Is*: backend replaces `details` wholesale, skips details re-validation/enrichment when `details` is omitted, leaves `sort_order` unchanged on `start_time` patch (Known Limitation), and `ItemFormModalComponent` drops unexposed `details` keys and preserves stale flight lat/lng on IATA edits. *Expected Post-Fix*: preserve/merge unexposed `details` keys, re-geocode flights on IATA change (and clear `pinnedPlace` on non-venue switch), and re-validate/enrich on backend `type` change.
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_patch_item_merges_details_validates_type_switch_and_regeocodes_flights`, `apps/web/src/app/features/itinerary/item-form-modal.component.spec.ts::preserves unexposed details keys on edit, nulls cleared exposed keys, and drops incompatible old-type keys (TI-BUG-01)`, `nulls stale flight coordinates on IATA change and clears pinnedPlace when switching to FLIGHT or LOCAL_TRANSIT (TI-BUG-01)`
+- **Given**: An item with unexposed `details` keys (`operator`, `car_number`, `check_in_time`, `check_out_time`, `reservation_required`, `origin_terminal`, `dest_terminal`, custom MCP keys), an item with incompatible typed `details`, or a `FLIGHT` item with auto-resolved coordinates edited in `ItemFormModalComponent`.
+- **When**: Patching `details` partially via REST (including explicit `null` key deletions), changing `type` via `PATCH` without `details`, editing `FLIGHT` IATA codes in `ItemFormModalComponent`, or switching `type` to `FLIGHT` / `LOCAL_TRANSIT`.
+- **Then**: Backend merges `details` (deleting explicit `null` keys and dropping old-type-exclusive typed keys on `type` switches), re-validates against `effective_type` (`422` on invalid values), and recomputes flight `distance_km` + airport coordinates on IATA/`FLIGHT` switches; `ItemFormModalComponent` preserves compatible unexposed `details` keys, nulls stale flight coordinates on IATA changes, and clears `pinnedPlace`/address/maps URL when switching to `FLIGHT` or `LOCAL_TRANSIT`.
 
-### `T-23` Frontend downstream `STAY` route desync & silent `selectChoiceItem` error handling
+### `T-23` Frontend downstream `STAY` route refresh, `selectChoiceItem` error recording, and `TripStore.updateTripStatus` cache sync
 - **Linked Rules**: `R-03`, `R-06`, `R-08`, `R-11`
-- **Status**: `[DEFERRED — TI-BUG-02]`
-- **Given**: Multi-day trip in `ItineraryStore` where Day 1 has a `STAY` and Day 2 inherits `departureStay`.
-- **When**: Deleting Day 1 via `deleteDay`, switching Day 1 active plan via `setActiveOption`, failing `selectChoiceItem`, or calling `TripStore.updateTripStatus`.
-- **Then**: *Current As-Is*: backend cascades downstream route recalculation, but frontend `deleteDay`/`setActiveOption`/`selectChoiceItem` do not refresh downstream `route_segments`, `selectChoiceItem` silently reverts without setting `store.error`, and `TripStore.updateTripStatus` does not sync `trip.<id>` cache or rethrow. *Expected Post-Fix*: refresh downstream `route_segments` on cascading `STAY`/promoted-sibling mutations, surface errors in `store.error`, and align `updateTripStatus` cache sync & error propagation with `updateTrip`.
+- **Status**: `[COVERED]` — `apps/web/src/app/state/stores-crud.spec.ts::ItineraryStore refreshes downstream STAY routes on deleteDay, setActiveOption, selectChoiceItem, and promoted-sibling deleteItem (TI-BUG-02 / T-23)`, `TripStore.updateTripStatus syncs OfflineCacheService and ItineraryStore, records error, and rethrows (TI-BUG-02 / T-23)`, `apps/web/src/app/state/stores-guards.spec.ts::TripStore suppresses stale mutations across reset() and concurrent updates, and extracts API detail`, `ItineraryStore suppresses stale addItem, updateItem, moveItemToOption, and option/day mutations`, `apps/web/src/app/features/trips/trips-page.component.spec.ts::toggles Complete / Undo Complete status cleanly and surfaces API errors without unhandled rejections (TI-BUG-02)`
+- **Given**: Multi-day trip in `ItineraryStore` where Day 1 has a `STAY` and Day 2 inherits `departureStay`, plus choice-group items and `TripStore` loaded with `trip-1`.
+- **When**: Deleting Day 1 via `deleteDay`, switching Day 1 active plan via `setActiveOption`, switching or failing `selectChoiceItem`, deleting a non-geolocated selected choice that promotes a geolocated sibling, or calling `TripStore.updateTripStatus`.
+- **Then**: `ItineraryStore` fires `refreshTripSilently` on cascading `STAY`/geolocated/promoted-sibling mutations, `selectChoiceItem` reverts optimistic state and records `extractApiErrorMessage` into `store.error` (sequence-guarded), and `TripStore.updateTripStatus` syncs `trip.<id>` cache (when present) and `ItineraryStore` (if loaded), records `store.error`, and rethrows cleanly.
 
-### `T-24` `DayOptionUpdate.label` whitespace stripping & `reorder_items` duplicate IDs
+### `T-24` Option `label` whitespace validation (`422`) & `reorder_items` duplicate ID rejection (`400`)
 - **Linked Rules**: `R-08`, `R-12`
-- **Status**: `[DEFERRED — TI-BUG-03]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_option_blank_labels_and_reorder_duplicate_or_mismatched_ids_rejected`
 - **Given**: A `DayOption` with items `[a, b]`.
-- **When**: Sending `PATCH /options/{id}` with `{"label": "   "}` or `POST /options/{id}/items/reorder` with `{"item_ids": ["a", "a", "b"]}`.
-- **Then**: *Current As-Is*: service `.strip()` produces an empty label `""` despite Pydantic `min_length=1`, and `set(item_ids) == set(existing)` passes duplicate IDs. *Expected Post-Fix*: reject blank/whitespace-only labels (`422`) and reject duplicate `item_ids` (`400`/`422`).
+- **When**: Sending `POST /days/{id}/options`, `POST /options/{id}/clone`, or `PATCH /options/{id}` with `{"label": "   "}`, or `POST /options/{id}/items/reorder` with `{"item_ids": ["a", "a", "b"]}`.
+- **Then**: Empty/whitespace-only option labels fail Pydantic validation with `422`, valid labels strip surrounding whitespace, and duplicate `item_ids` in `reorder_items` fail with `400` without mutating `sort_order`.
 
 ### `T-25` `deriveStaySpans` first-stay selection and gap-day merging
 - **Linked Rules**: `R-21`
@@ -202,7 +202,7 @@
 
 ### `T-26` Unauthenticated, uninvited `USER`, and anti-IDOR cross-user access rejected across trip/day/option/item/place/link APIs
 - **Linked Rules**: `R-01`, `R-16`, `R-17`, `R-19`
-- **Status**: `[COVERED]` *(partial: places/links auth tested in `test_places_and_choices.py::test_places_search_and_resolve_url_endpoints`, `test_links.py::test_resolve_link_title_requires_auth_and_rejects_ssrf`, `test_ops_security.py::test_rate_limit_and_admin_exemption_across_firebase_and_pat`; cross-user `404` on direct `/trips`, `/days`, `/options`, `/items` routes is `[MISSING TEST]`)*.
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_direct_trip_routes_enforce_auth_scopes_and_anti_idor`, `apps/api/tests/test_places_and_choices.py::test_places_search_and_resolve_url_endpoints`, `apps/api/tests/test_links.py::test_resolve_link_title_requires_auth_and_rejects_ssrf`, `apps/api/tests/test_ops_security.py::test_rate_limit_and_admin_exemption_across_firebase_and_pat`
 - **Given**: Unauthenticated request (`401`), uninvited `USER` (`403`), PAT lacking `trips:write` (`403`), and another user's `trip_id`/`day_id`/`option_id`/`item_id`.
 - **When**: Calling protected endpoints in `trips.py`, `places.py`, and `links.py`.
 - **Then**: Returns `401` / `403` for auth/scope failures and `404` (never leaking cross-owner existence) for another user's resources.
@@ -216,16 +216,16 @@
 
 ### `T-28` Trip validation rejects `end_date < start_date`, `> 61`-day spans, and `append_day` past `61` days / `409` race
 - **Linked Rules**: `R-02`, `R-05`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_trip_date_bounds_append_day_cap_and_concurrency_conflict`
 - **Given**: `TripCreate` with `end_date < start_date` or `(end_date - start_date).days == 61`, and an existing 61-day trip calling `POST /trips/{id}/days`.
 - **When**: Submitting invalid create or append-day requests, or concurrent `append_day` raising `IntegrityError`.
 - **Then**: `TripCreate` fails with `422`, `append_day` past 61 days returns `400`, and `IntegrityError` maps to `409`.
 
-### `T-29` Cross-trip item move (`400`), missing alternative anchor (`404`), and mismatched reorder IDs (`400`)
+### `T-29` Cross-trip item move (`400`), missing alternative anchor (`404`), and mismatched/duplicate reorder IDs (`400`)
 - **Linked Rules**: `R-11`, `R-12`
-- **Status**: `[COVERED]` *(partial: cross-trip move covered in `apps/api/tests/test_trips.py::test_move_item_across_days_syncs_order_choices_expenses_and_blocks_cross_trip`; missing alternative anchor `404` and mismatched `reorder` `400` are `[MISSING TEST]`)*.
-- **Given**: Two distinct trips `A` and `B`.
-- **When**: Moving an item from `A` to `B`, creating an alternative referencing an item in another option (`404`), or calling `reorder` with missing/foreign IDs (`400`).
+- **Status**: `[COVERED]` — `apps/api/tests/test_trips.py::test_move_item_across_days_syncs_order_choices_expenses_and_blocks_cross_trip`, `test_option_blank_labels_and_reorder_duplicate_or_mismatched_ids_rejected`
+- **Given**: Two distinct trips `A` and `B`, and a multi-day trip with items across options.
+- **When**: Moving an item from `A` to `B`, creating an alternative referencing a missing item or an item in another option (`404`), or calling `reorder` with missing, foreign, or duplicate IDs (`400`).
 - **Then**: Requests fail with `400` / `404` without mutating DB state.
 
 ### `T-30` Delete sole remaining `TripDay` (`400`) and non-existent day (`404`)

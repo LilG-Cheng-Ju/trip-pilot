@@ -195,6 +195,8 @@ describe('SignalStore sequence guards and API error extraction', () => {
       addItem: vi.fn(),
       updateItem: vi.fn(),
       moveItem: vi.fn(),
+      deleteItem: vi.fn(),
+      selectChoiceItem: vi.fn(),
       addDayOption: vi.fn(),
       cloneDayOption: vi.fn(),
       updateDayOption: vi.fn(),
@@ -414,6 +416,21 @@ describe('SignalStore sequence guards and API error extraction', () => {
       }),
     ).rejects.toBeInstanceOf(HttpErrorResponse);
     expect(tripStore.error()).toBe('Trip quota exceeded');
+
+    // updateTripStatus extracts API error detail and rethrows, and suppresses stale error after reset().
+    apiMock['updateTrip'].mockRejectedValueOnce(makeHttpError('Cannot archive locked trip', 409));
+    await expect(tripStore.updateTripStatus('trip-1', 'ARCHIVED')).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    );
+    expect(tripStore.error()).toBe('Cannot archive locked trip');
+
+    const staleStatus = deferred<TripDetail>();
+    apiMock['updateTrip'].mockReturnValueOnce(staleStatus.promise);
+    const pStaleStatus = tripStore.updateTripStatus('trip-1', 'COMPLETED');
+    tripStore.reset();
+    staleStatus.reject(makeHttpError('Stale status failure', 500));
+    await expect(pStaleStatus).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(tripStore.error()).toBeNull();
   });
 
   it('ItineraryStore suppresses stale addItem, updateItem, moveItemToOption, and option/day mutations', async () => {
@@ -533,17 +550,20 @@ describe('SignalStore sequence guards and API error extraction', () => {
     const pendingAppendDay = deferred<TripDay>();
     const pendingDelDay = deferred<void>();
     const pendingSetActive = deferred<TripDay>();
+    const pendingSelectChoice = deferred<DayOption>();
     apiMock['cloneDayOption'].mockReturnValueOnce(pendingClone.promise);
     apiMock['deleteDayOption'].mockReturnValueOnce(pendingDelOpt.promise);
     apiMock['appendDay'].mockReturnValueOnce(pendingAppendDay.promise);
     apiMock['deleteDay'].mockReturnValueOnce(pendingDelDay.promise);
     apiMock['setActiveOption'].mockReturnValueOnce(pendingSetActive.promise);
+    apiMock['selectChoiceItem'].mockReturnValueOnce(pendingSelectChoice.promise);
 
     const pClone = itineraryStore.cloneCurrentOption('Plan A Copy');
     const pDelOpt = itineraryStore.deleteOption('d1', 'opt-d1-b');
     const pAppendDay = itineraryStore.appendDay();
     const pDelDay = itineraryStore.deleteDay('d2');
     const pSetActive = itineraryStore.setActiveOption('d1', 'opt-d1-b');
+    const pSelectChoice = itineraryStore.selectChoiceItem('item-1');
 
     itineraryStore.reset();
 
@@ -562,8 +582,9 @@ describe('SignalStore sequence guards and API error extraction', () => {
     pendingAppendDay.resolve(makeDay('d3', 3, '2026-11-03'));
     pendingDelDay.resolve(undefined);
     pendingSetActive.resolve({ ...makeDay('d1', 1, '2026-11-01'), active_option_id: 'opt-d1-b' });
+    pendingSelectChoice.reject(makeHttpError('Stale choice failure', 500));
 
-    await Promise.all([pClone, pDelOpt, pAppendDay, pDelDay, pSetActive]);
+    await Promise.all([pClone, pDelOpt, pAppendDay, pDelDay, pSetActive, pSelectChoice]);
     expect(itineraryStore.trip()).toBeNull();
     expect(itineraryStore.error()).toBeNull();
   });

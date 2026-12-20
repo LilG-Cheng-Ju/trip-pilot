@@ -18,6 +18,13 @@ import {
   refreshTripSilently,
 } from './itinerary.state';
 
+/** Check whether an item participates in ground or cross-day STAY route computation. */
+function itemAffectsRoutes(item: ItineraryItem | undefined): boolean {
+  return Boolean(
+    item && (item.type === 'STAY' || (item.latitude !== null && item.longitude !== null)),
+  );
+}
+
 /** Itinerary item CRUD, slot-choice switching, and drag/arrow reordering methods. */
 export function withItineraryItems() {
   return signalStoreFeature(
@@ -37,19 +44,40 @@ export function withItineraryItems() {
           store._runtime.recalculatedOptionIds.clear();
 
           // Optimistic 0ms UI flip so cards & map switch immediately before OSRM finishes.
+          let targetItem: ItineraryItem | undefined;
+          let priorSelectedSibling: ItineraryItem | undefined;
+          let groupHasStay = false;
           let targetGroupId: string | null = null;
           let targetOptionId: string | null = null;
           for (const day of trip.days) {
             for (const opt of day.options) {
               const hit = opt.items.find((it) => it.id === itemId);
               if (hit) {
+                targetItem = hit;
                 targetGroupId = hit.choice_group_id;
                 targetOptionId = opt.id;
+                if (hit.choice_group_id) {
+                  priorSelectedSibling = opt.items.find(
+                    (it) =>
+                      it.choice_group_id === hit.choice_group_id &&
+                      it.is_selected &&
+                      it.id !== itemId,
+                  );
+                  groupHasStay = opt.items.some(
+                    (it) =>
+                      it.choice_group_id === hit.choice_group_id && it.type === 'STAY',
+                  );
+                }
                 break;
               }
             }
             if (targetOptionId) break;
           }
+
+          const shouldRefreshRoutes =
+            groupHasStay ||
+            itemAffectsRoutes(targetItem) ||
+            itemAffectsRoutes(priorSelectedSibling);
 
           const previousTrip = trip;
           const previousSelectedItemId = store.selectedItemId();
@@ -91,12 +119,15 @@ export function withItineraryItems() {
                 ),
               })),
             };
-            cache.set(`trip.${mergedTrip.id}`, mergedTrip);
-            patchState(store, { trip: mergedTrip });
-          } catch {
+            commitTripState(store, cache, mergedTrip);
+            if (shouldRefreshRoutes) {
+              void refreshTripSilently(store, api, cache, store._runtime, mergedTrip.id);
+            }
+          } catch (err) {
             // Revert optimistic update only if no newer mutation or reload took over.
             if (isCurrentItineraryMutation(store._runtime, guard)) {
               patchState(store, { trip: previousTrip, selectedItemId: previousSelectedItemId });
+              recordItineraryError(store, err, 'Failed to select alternative item');
             }
           }
         },
@@ -275,10 +306,25 @@ export function withItineraryItems() {
           const guard = beginItineraryMutation(store._runtime);
           store._runtime.recalculatedOptionIds.clear();
           let deletedItem: ItineraryItem | undefined;
+          let promotedSibling: ItineraryItem | undefined;
           for (const day of trip.days) {
             for (const opt of day.options) {
-              deletedItem = opt.items.find((it) => it.id === itemId);
-              if (deletedItem) break;
+              const hit = opt.items.find((it) => it.id === itemId);
+              if (hit) {
+                deletedItem = hit;
+                if (hit.choice_group_id && hit.is_selected) {
+                  const remaining = opt.items.filter((it) => it.id !== itemId);
+                  const alreadySelected = remaining.some(
+                    (it) => it.choice_group_id === hit.choice_group_id && it.is_selected,
+                  );
+                  if (!alreadySelected) {
+                    promotedSibling = remaining.find(
+                      (it) => it.choice_group_id === hit.choice_group_id,
+                    );
+                  }
+                }
+                break;
+              }
             }
             if (deletedItem) break;
           }
@@ -303,12 +349,8 @@ export function withItineraryItems() {
             if (!isCurrentItineraryMutation(store._runtime, guard)) {
               return;
             }
-            cache.set(`trip.${nextTrip.id}`, nextTrip);
-            if (
-              deletedItem &&
-              deletedItem.latitude !== null &&
-              deletedItem.longitude !== null
-            ) {
+            commitTripState(store, cache, nextTrip);
+            if (itemAffectsRoutes(deletedItem) || itemAffectsRoutes(promotedSibling)) {
               void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
             }
           } catch (err) {

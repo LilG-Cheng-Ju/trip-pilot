@@ -9,9 +9,9 @@
 ## Coverage Summary
 
 - **Total Scenarios**: `33` (`T-01`..`T-33`)
-- **`[COVERED]`**: `19` (full) + `4` (partial: `T-14`, `T-17`, `T-20`, `T-26`)
-- **`[MISSING TEST]`**: `8` (`T-11`, `T-12`, `T-18`, `T-21`, `T-22`, `T-29`, `T-30`, `T-31`, plus partial gaps on `T-14`, `T-17`, `T-26`)
-- **`[DEFERRED — Follow-Up Bug]`**: `2` (`T-28`, `T-33`, plus `CL-BUG-02` note on `T-20`)
+- **`[COVERED]`**: `25` (full) + `3` (partial: `T-14`, `T-17`, `T-26`)
+- **`[MISSING TEST]`**: `5` (`T-11`, `T-12`, `T-18`, `T-21`, `T-29`, plus partial gaps on `T-14`, `T-17`, `T-26`)
+- **`[DEFERRED — Follow-Up Bug]`**: `0`
 
 ---
 
@@ -61,7 +61,7 @@
 
 ### T-07: Frontend checklist sorting, urgency classification, due formatting, and STAY alert extraction
 - **Linked Rules**: `R-14`, `R-15`, `R-16`
-- **Status**: `[COVERED]` — `apps/web/src/app/core/utils/checklist.utils.spec.ts` (`classifies due dates into overdue, today, soon, and normal`, `formats ISO dates as MM/DD and leaves free-text deadlines untruncated`, `sorts unchecked dated items before undated items and completed items last`, `extracts unique STAY free cancellation deadlines from trip days`)
+- **Status**: `[COVERED]` — `apps/web/src/app/core/utils/checklist.utils.spec.ts` (`classifies due dates into overdue, today, soon, and normal`, `formats ISO dates as MM/DD and leaves free-text deadlines untruncated`, `sorts unchecked dated items before undated items and completed items last`, `extracts unique STAY free cancellation deadlines from trip days`, `counts urgent STAY deadline alerts across overdue, today, and soon tiers`)
 - **Given** checklist items with mixed `is_done`, `due_date`, and `sort_order`, plus a trip with `STAY` items carrying `free_cancellation_deadline` across multiple days
 - **When** `sortChecklistItems`, `classifyDueUrgency`, `formatDueShort`, `extractTripDeadlineAlerts`, and `buildSavedEntriesFromItems` run
 - **Then** unchecked dated items sort first (`due_date ASC`), then undated unchecked, then completed; urgency tiers match `<0 / 0 / 1..7 / >7` days; `MM/DD` formats ISO dates while preserving free text; and multi-day duplicate `STAY` deadlines collapse into unique alerts.
@@ -82,7 +82,7 @@
 
 ### T-10: Inline row edit focus management, draft reset, and IME guard
 - **Linked Rules**: `R-18`
-- **Status**: `[COVERED]` — `apps/web/src/app/features/itinerary/checklist-item-row.component.spec.ts` (all 3 specs); `apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts` (`ignores Enter during CJK IME composition when editing a row and saves on confirmed Enter`)
+- **Status**: `[COVERED]` — `apps/web/src/app/features/itinerary/checklist-item-row.component.spec.ts` (all 3 specs); `apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts` (`ignores Enter during CJK IME composition when editing a row and closes only after updateSuccessSeq increments`)
 - **Given** `ChecklistItemRowComponent` entering or leaving `editing` mode
 - **When** `editing` transitions `false -> true`, `item` updates mid-edit, or `Enter` is pressed with `isComposing: true` vs `false`
 - **Then** focus moves to the edit input only on initial enter, exiting resets unsaved drafts, external `item` updates sync values without stealing focus, and only non-IME `Enter` commits.
@@ -156,10 +156,10 @@
 
 ### T-20: Empty checklist first-run prompt vs `STAY` deadline alert visibility
 - **Linked Rules**: `R-16`, `R-18`
-- **Status**: `[COVERED]` (partial) — `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts` (`shows a single first-run prompt instead of the hero when the checklist is empty`) covers `totalCount === 0` hiding `.ledger-body`. *(Follow-Up Bug `CL-BUG-02`: As-Is hides `deadlineAlerts` when empty and excludes them from `urgentCount()`; Expected Post-Fix surfaces `deadlineAlerts` and urgency signal even when `totalCount === 0`.)*
+- **Status**: `[COVERED]` — `apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts` (`surfaces STAY free-cancellation deadline alerts above first-run when totalCount is 0 (CL-BUG-02 / T-20)`); `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts` (`shows a single first-run prompt instead of the hero when the checklist is empty and surfaces STAY deadline alerts + Prep tab urgency dot (CL-BUG-02 / T-20)`)
 - **Given** a trip has `STAY` items with `free_cancellation_deadline` and `0` checklist items
-- **When** `TripChecklistPanelComponent` renders
-- **Then** *Current As-Is*: `.first-run` renders instead of `.ledger-body`, hiding `deadlineAlerts` and keeping `urgentCount()` at `0`. *Expected Post-Fix*: `deadlineAlerts` remain visible and urgent `STAY` deadlines light the Prep tab urgency signal.
+- **When** `TripBriefPageComponent` and `TripChecklistPanelComponent` render
+- **Then** `.alerts-strip--empty` surfaces the `STAY` free-cancellation deadline alerts above `.first-run` (without rendering `.ledger-hero` or `.ledger-body`), and urgent (`overdue | today | soon`) `STAY` deadlines light the Prep Checklist tab urgency dot even when `totalCount === 0`.
 
 ### T-21: `ChecklistLibraryModalComponent` `save-current` 100-entry truncation & tab-switch selection clearing
 - **Linked Rules**: `R-07`, `R-18`
@@ -170,10 +170,10 @@
 
 ### T-22: `ChecklistStore` `reset()` on sign-out, `loadLibrary` locale caching, and `deleteItem` / `createItem` error recovery
 - **Linked Rules**: `R-13`, `R-17`
-- **Status**: `[MISSING TEST]`
+- **Status**: `[COVERED]` — `apps/web/src/app/state/checklist.store.spec.ts` (`caches loadLibrary per locale, reloads on locale switch or force=true, and drops in-flight loads on reset() (T-22)`, `recovers from createItem failure and restores failed deleteItem at its original index unless superseded by a newer item mutation (T-22 / CL-BUG-03 / T-33)`)
 - **Given** `ChecklistStore` has loaded items/library for locale `'en'`
-- **When** `loadLibrary()` is called again without locale change vs after switching locale to `'zh-TW'`, when `deleteItem` fails on the API, or when `SessionCleanupService.signOutAndRedirect()` runs
-- **Then** `loadLibrary()` skips duplicate fetch for the same locale and reloads on locale switch; failed `deleteItem` restores the removed item; and `reset()` clears state and increments `sessionEpoch` so in-flight responses are dropped.
+- **When** `loadLibrary()` is called again without locale change vs after switching locale to `'zh-TW'` (or `force=true`), when `createItem` or `deleteItem` fails on the API, or when `ChecklistStore.reset()` runs
+- **Then** `loadLibrary()` skips duplicate fetch for the same locale and reloads on locale switch or `force=true`; failed `createItem` retains existing items and sets `error`; failed `deleteItem` restores the removed item at its original index; and `reset()` clears state and increments `sessionEpoch` so in-flight responses are dropped.
 
 ---
 
@@ -214,12 +214,12 @@
 - **When** calling `POST /checklist/import` with `source_trip_id == trip_id`, `preset_ids: ["nope"]`, `saved_list_ids: [valid_id, "missing-id"]`, or empty/whitespace-only sources (`{}` / `{"source_trip_id": "  "}` / `{"preset_ids": [" "]}`)
 - **Then** the API returns `400` (self-import), `404` (unknown preset listing valid IDs, or missing saved list), and `422` / MCP `ToolError` (no source provided).
 
-### T-28: Self-import order quirk on unowned/missing trip
+### T-28: Self-import ownership check precedes same-trip check on unowned/missing trip
 - **Linked Rules**: `R-01`, `R-11`
-- **Status**: `[DEFERRED — CL-BUG-01]`
+- **Status**: `[COVERED]` — `apps/api/tests/test_checklists.py::test_checklist_self_import_checks_ownership_before_same_trip_400`
 - **Given** `trip_id` does not exist or belongs to another user, and `source_trip_id == trip_id`
-- **When** `POST /api/v1/trips/{trip_id}/checklist/import` is called
-- **Then** *Current As-Is*: `import_into_trip` returns `400` before ownership check. *Expected Post-Fix*: ownership verification runs first and returns `404`.
+- **When** `POST /api/v1/trips/{trip_id}/checklist/import` (or MCP `import_checklist_into_trip`) is called
+- **Then** target trip existence and ownership verification runs first and returns `404` (`"Trip not found"`, or MCP `ToolError` `"Trip not found"`) without leaking `400`.
 
 ### T-29: Cloning a trip with `201..300` unique checklist items fails import cap
 - **Linked Rules**: `R-07`
@@ -230,17 +230,17 @@
 
 ### T-30: Auth, RBAC (`USER` / suspended), and PAT scope enforcement on checklist REST & MCP
 - **Linked Rules**: `R-02`
-- **Status**: `[MISSING TEST]` (for checklist routes/tools specifically; global auth mechanics covered in auth/MCP suites)
+- **Status**: `[COVERED]` — `apps/api/tests/test_checklists.py::test_checklist_auth_rbac_suspended_and_pat_scope_enforcement`
 - **Given** an unauthenticated caller, an uninvited `USER` account, a suspended user, or a PAT holding only `trips:read`
 - **When** invoking checklist REST endpoints or checklist MCP write tools (`add_checklist_items`, `update_checklist_item`, `delete_checklist_item`, `create_saved_checklist`, `update_saved_checklist`, `delete_saved_checklist`, `import_checklist_into_trip`)
 - **Then** REST returns `401`/`403` and MCP returns `401`/`403` or JSON-RPC `-32003` (`Missing required scope: trips:write`).
 
 ### T-31: Public share projection, cloned public trips, and `/gpt-openapi.json` exclude checklists
 - **Linked Rules**: Non-Goals (Section 1), Security Invariants
-- **Status**: `[MISSING TEST]` (specific assertions for checklist exclusion in `public.py` and `/gpt-openapi.json` paths are absent; `test_gpt_openapi_schema_is_public_curated_and_within_chatgpt_limits` checks total op count `<= 30` and non-checklist prefixes)
+- **Status**: `[COVERED]` — `apps/api/tests/test_checklists.py::test_public_share_clone_and_gpt_openapi_exclude_checklists`
 - **Given** a trip with checklist items and an active `TripShare` link
 - **When** fetching `GET /api/v1/public/trips/{token}`, cloning via `POST /api/v1/shares/{token}/clone`, or fetching `GET /gpt-openapi.json`
-- **Then** checklist items are absent from the public response and cloned trip, and all `/checklist*` paths are absent from `/gpt-openapi.json`.
+- **Then** checklist items are absent from the public response and cloned trip, and all `/checklist*` paths and checklist schemas are absent from `/gpt-openapi.json`.
 
 ### T-32: Inline saved-list deletion confirmation & failed quick-add draft retention in Web UI
 - **Linked Rules**: `R-18`
@@ -249,9 +249,9 @@
 - **When** Cancel is clicked in the inline confirmation or `createChecklistItem` rejects
 - **Then** no delete API call fires on cancel, and the quick-add draft remains intact on create failure.
 
-### T-33: Concurrent `updateItem` + `toggleItem` race & synchronous edit-close on `409`
+### T-33: Inline edit server-ack retention on `409`, store `mutationSeq` / `toggleSeqById` concurrency guards, & `untracked()` modal `defaultListName`
 - **Linked Rules**: `R-17`, `R-18`
-- **Status**: `[DEFERRED — CL-BUG-03]`
-- **Given** `ChecklistItemRowComponent` submits an edit that fails with `409 Conflict`, or `ChecklistStore` runs `updateItem` concurrently with `toggleItem` on the same item
-- **When** `handleEditSaved` runs or `updateItem` resolves after an optimistic `toggleItem`
-- **Then** *Current As-Is*: `editingId` closes immediately despite `409` (surfacing error only in the top banner), and `updateItem`'s full-row replacement can overwrite the optimistic `is_done` flag. *Expected Post-Fix*: inline editor stays open on `409`, and `ChecklistStore` guards mutations/loads with `mutationSeq` without clobbering `is_done`.
+- **Status**: `[COVERED]` — `apps/web/src/app/features/itinerary/trip-brief-page.component.spec.ts` (`keeps the inline row editor open with the user draft intact when PATCH fails with 409 Conflict (CL-BUG-03 / T-33)`); `apps/web/src/app/features/itinerary/trip-checklist-panel.component.spec.ts` (`ignores Enter during CJK IME composition when editing a row and closes only after updateSuccessSeq increments`, `does not reset user input in ChecklistLibraryModalComponent when defaultListName refreshes while open (CL-BUG-03 / T-33)`); `apps/web/src/app/state/checklist.store.spec.ts` (`recovers from createItem failure and restores failed deleteItem at its original index unless superseded by a newer item mutation (T-22 / CL-BUG-03 / T-33)`, `discards stale loadTripChecklist responses when an item mutation advances mutationSeq mid-flight (CL-BUG-03 / T-33)`, `preserves concurrent toggleItem is_done when updateItem edits title/due_date in either ordering (CL-BUG-03 / T-33)`)
+- **Given** `ChecklistItemRowComponent` submits an edit that fails with `409 Conflict`, `ChecklistStore` runs `updateItem` concurrently with `toggleItem` or races `loadTripChecklist` / `deleteItem` rollback against newer item mutations, or `ChecklistLibraryModalComponent` receives an updated `defaultListName` while open
+- **When** `handleEditSaved` runs, concurrent store operations settle, or parent trip metadata refreshes
+- **Then** the inline editor stays open with the user's draft intact on `409`, `ChecklistStore` honors `mutationSeq` (restoring failed `deleteItem` rows at their original index and discarding stale loads/rollbacks) without clobbering concurrent `toggleItem` `is_done`, and `ChecklistLibraryModalComponent` preserves open modal user input via `untracked(() => this.defaultListName())`.

@@ -22,7 +22,9 @@ export function withChecklistItems() {
         const switchedTrip = store.tripId() !== tripId;
         if (switchedTrip) {
           store._runtime.toggleSeqById.clear();
+          store._runtime.inFlightTogglesById.clear();
         }
+        const mutationSeqAtStart = store._runtime.mutationSeq;
         patchState(store, {
           tripId,
           items: switchedTrip ? [] : store.items(),
@@ -38,6 +40,10 @@ export function withChecklistItems() {
           ) {
             return;
           }
+          if (mutationSeqAtStart !== store._runtime.mutationSeq) {
+            patchState(store, { loading: false });
+            return;
+          }
           patchState(store, { items: summary.items, loading: false });
         } catch (err) {
           if (
@@ -45,6 +51,10 @@ export function withChecklistItems() {
             seq !== store._runtime.loadSeq ||
             store.tripId() !== tripId
           ) {
+            return;
+          }
+          if (mutationSeqAtStart !== store._runtime.mutationSeq) {
+            patchState(store, { loading: false });
             return;
           }
           patchState(store, {
@@ -93,6 +103,10 @@ export function withChecklistItems() {
         const nextDone = !originalDone;
         const toggleSeq = (store._runtime.toggleSeqById.get(item.id) ?? 0) + 1;
         store._runtime.toggleSeqById.set(item.id, toggleSeq);
+        store._runtime.inFlightTogglesById.set(
+          item.id,
+          (store._runtime.inFlightTogglesById.get(item.id) ?? 0) + 1,
+        );
         store._runtime.mutationSeq += 1;
 
         patchState(store, {
@@ -141,6 +155,15 @@ export function withChecklistItems() {
               ),
             error: extractApiErrorMessage(err, 'Failed to update checklist item'),
           });
+        } finally {
+          if (epoch === store._runtime.sessionEpoch && store.tripId() === targetTripId) {
+            const remaining = (store._runtime.inFlightTogglesById.get(item.id) ?? 0) - 1;
+            if (remaining > 0) {
+              store._runtime.inFlightTogglesById.set(item.id, remaining);
+            } else {
+              store._runtime.inFlightTogglesById.delete(item.id);
+            }
+          }
         }
       },
 
@@ -149,20 +172,47 @@ export function withChecklistItems() {
         payload: UpdateChecklistItemPayload,
       ): Promise<ChecklistItem | null> {
         const targetTripId = store.tripId();
+        const loadSeqAtStart = store._runtime.loadSeq;
+        if (payload.is_done !== undefined) {
+          store._runtime.toggleSeqById.set(
+            itemId,
+            (store._runtime.toggleSeqById.get(itemId) ?? 0) + 1,
+          );
+        }
+        const toggleSeqAtStart = store._runtime.toggleSeqById.get(itemId) ?? 0;
         const { epoch } = beginChecklistMutation(store, store._runtime);
         try {
           const updated = await api.updateChecklistItem(itemId, payload);
-          if (epoch !== store._runtime.sessionEpoch || store.tripId() !== targetTripId) {
+          if (
+            epoch !== store._runtime.sessionEpoch ||
+            loadSeqAtStart !== store._runtime.loadSeq ||
+            store.tripId() !== targetTripId
+          ) {
             return null;
           }
+          // Preserve live is_done if a concurrent toggleItem started or remained in flight
+          // while this title/due_date PATCH was awaiting the server.
+          const preserveLiveDone =
+            payload.is_done === undefined &&
+            ((store._runtime.toggleSeqById.get(itemId) ?? 0) !== toggleSeqAtStart ||
+              (store._runtime.inFlightTogglesById.get(itemId) ?? 0) > 0);
+          let committed: ChecklistItem = updated;
           patchState(store, {
-            items: store
-              .items()
-              .map((row) => (row.id === updated.id ? updated : row)),
+            items: store.items().map((row) => {
+              if (row.id !== updated.id) {
+                return row;
+              }
+              committed = preserveLiveDone ? { ...updated, is_done: row.is_done } : updated;
+              return committed;
+            }),
           });
-          return updated;
+          return committed;
         } catch (err) {
-          if (epoch === store._runtime.sessionEpoch && store.tripId() === targetTripId) {
+          if (
+            epoch === store._runtime.sessionEpoch &&
+            loadSeqAtStart === store._runtime.loadSeq &&
+            store.tripId() === targetTripId
+          ) {
             patchState(store, {
               error: extractApiErrorMessage(err, 'Failed to update checklist item'),
             });
@@ -177,13 +227,15 @@ export function withChecklistItems() {
         const epoch = store._runtime.sessionEpoch;
         const loadSeqAtStart = store._runtime.loadSeq;
         const targetTripId = store.tripId();
-        const removed = store.items().find((row) => row.id === itemId);
-        if (!removed) {
+        const snapshot = store.items();
+        const originalIndex = snapshot.findIndex((row) => row.id === itemId);
+        if (originalIndex === -1) {
           return;
         }
-        store._runtime.mutationSeq += 1;
+        const removed = snapshot[originalIndex];
+        const seq = ++store._runtime.mutationSeq;
         patchState(store, {
-          items: store.items().filter((row) => row.id !== itemId),
+          items: snapshot.filter((row) => row.id !== itemId),
           error: null,
         });
         try {
@@ -192,14 +244,21 @@ export function withChecklistItems() {
           if (
             epoch !== store._runtime.sessionEpoch ||
             loadSeqAtStart !== store._runtime.loadSeq ||
+            seq !== store._runtime.mutationSeq ||
             store.tripId() !== targetTripId
           ) {
             return;
           }
           const current = store.items();
-          const restored = current.some((row) => row.id === removed.id)
-            ? current
-            : [...current, removed];
+          let restored = current;
+          if (!current.some((row) => row.id === removed.id)) {
+            const insertAt = Math.min(Math.max(0, originalIndex), current.length);
+            restored = [
+              ...current.slice(0, insertAt),
+              removed,
+              ...current.slice(insertAt),
+            ];
+          }
           patchState(store, {
             items: restored,
             error: extractApiErrorMessage(err, 'Failed to delete checklist item'),

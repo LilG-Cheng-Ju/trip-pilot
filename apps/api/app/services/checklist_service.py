@@ -347,12 +347,12 @@ class ChecklistService:
     async def import_into_trip(
         self, trip_id: str, user_id: str, payload: ImportChecklistRequest
     ) -> ImportChecklistResponse:
+        await self._require_owned_trip(trip_id, user_id, lock=True)
         if payload.source_trip_id == trip_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot import checklist from the same trip",
             )
-        await self._require_owned_trip(trip_id, user_id, lock=True)
         candidates: list[ChecklistItemCreate] = []
 
         for preset_id in payload.preset_ids:

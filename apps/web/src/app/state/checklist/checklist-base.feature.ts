@@ -7,7 +7,11 @@ import {
   withState,
 } from '@ngrx/signals';
 
-import { classifyDueUrgency, sortChecklistItems } from '../../core/utils/checklist.utils';
+import {
+  classifyDueUrgency,
+  isUrgentDue,
+  sortChecklistItems,
+} from '../../core/utils/checklist.utils';
 import { createChecklistRuntime, initialChecklistState } from './checklist.state';
 
 /** Base state, sequence runtime, and computed selectors shared across ChecklistStore features. */
@@ -40,8 +44,7 @@ export function withChecklistBase() {
           if (item.is_done) {
             continue;
           }
-          const urgency = classifyDueUrgency(item.due_date);
-          if (urgency === 'overdue' || urgency === 'today' || urgency === 'soon') {
+          if (isUrgentDue(classifyDueUrgency(item.due_date))) {
             count += 1;
           }
         }

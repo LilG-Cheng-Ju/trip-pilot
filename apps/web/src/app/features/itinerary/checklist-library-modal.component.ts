@@ -641,7 +641,7 @@ export class ChecklistLibraryModalComponent {
       if (!this.open()) {
         return;
       }
-      const defaultName = this.defaultListName();
+      const defaultName = untracked(() => this.defaultListName());
       untracked(() => {
         this.activeTab.set('saved');
         this.selectedPresetIds.set([]);

@@ -11,7 +11,7 @@ import {
 import { findCountry } from '../../core/constants/travel-options';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { TripDetail, TripSummary } from '../../core/models/tripilot.models';
+import { TripDetail, TripStatus, TripSummary } from '../../core/models/tripilot.models';
 import { NetworkStatusService } from '../../core/network/network-status.service';
 import { handleTablistKeydown } from '../../core/utils/keyboard-nav.utils';
 import { AppConfirmModalComponent } from '../../shared/confirm-modal.component';
@@ -200,7 +200,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                       type="button"
                       class="card-ghost-action"
                       [disabled]="isOfflineReadOnly()"
-                      (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'COMPLETED')"
+                      (click)="$event.stopPropagation(); toggleTripStatus(trip.id, 'COMPLETED')"
                     >
                       <span class="ms-icon sm" aria-hidden="true">check_circle</span>
                       <span>{{ 'trips.action.complete' | t }}</span>
@@ -210,7 +210,7 @@ import { TripFormModalComponent, TripFormSubmitEvent } from './trip-form-modal.c
                       type="button"
                       class="card-ghost-action alert"
                       [disabled]="isOfflineReadOnly()"
-                      (click)="$event.stopPropagation(); tripStore.updateTripStatus(trip.id, 'PLANNING')"
+                      (click)="$event.stopPropagation(); toggleTripStatus(trip.id, 'PLANNING')"
                     >
                       <span class="ms-icon sm" aria-hidden="true">undo</span>
                       <span>{{ 'trips.action.undoComplete' | t }}</span>
@@ -661,6 +661,14 @@ export class TripsPageComponent implements OnInit {
       // Error state is recorded on TripStore and surfaced in the error banner.
     } finally {
       this.submitting.set(false);
+    }
+  }
+
+  protected async toggleTripStatus(tripId: string, status: TripStatus): Promise<void> {
+    try {
+      await this.tripStore.updateTripStatus(tripId, status);
+    } catch {
+      // Error state is recorded on TripStore and surfaced in the error banner.
     }
   }
 

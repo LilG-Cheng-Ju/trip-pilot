@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -120,6 +122,34 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
           </div>
         </div>
       } @else if (totalCount() === 0) {
+        @if (deadlineAlerts().length > 0) {
+          <div class="alerts-strip alerts-strip--empty">
+            @for (alert of deadlineAlerts(); track alert.id + '-' + alert.deadline) {
+              <div class="alert-row">
+                <div class="alert-body">
+                  <span class="alert-title">
+                    {{ 'checklist.stayCancelReminder' | t: { title: alert.stayTitle } }}
+                  </span>
+                </div>
+                <span
+                  class="due-pill font-mono tabular-nums"
+                  [class.overdue]="alert.urgency === 'overdue'"
+                  [class.today]="alert.urgency === 'today'"
+                  [class.soon]="alert.urgency === 'soon'"
+                >
+                  {{ formatDueShort(alert.deadline) }}
+                  @if (alert.daysLeft !== null && alert.daysLeft < 0) {
+                    · {{ 'checklist.overdue' | t }}
+                  } @else if (alert.daysLeft === 0) {
+                    · {{ 'checklist.dueToday' | t }}
+                  } @else if (alert.daysLeft !== null && alert.daysLeft <= 7) {
+                    · {{ 'checklist.dueDaysLeft' | t: { days: alert.daysLeft } }}
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        }
         <div class="empty-state empty-state--inline first-run">
           <p class="first-run-hint">{{ 'checklist.firstRunHint' | t }}</p>
           <button type="button" class="text-link" (click)="openLibraryRequested.emit()">
@@ -175,10 +205,11 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
                   <app-checklist-item-row
                     [item]="item"
                     [editing]="editingId() === item.id"
+                    [mutating]="mutating()"
                     (toggled)="itemToggled.emit($event)"
-                    (editStarted)="editingId.set($event.id)"
+                    (editStarted)="startEditing($event.id)"
                     (editSaved)="handleEditSaved($event)"
-                    (editCancelled)="editingId.set(null)"
+                    (editCancelled)="cancelEditing()"
                     (deleted)="itemDeleted.emit($event)"
                   />
                 }
@@ -204,10 +235,11 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
                   <app-checklist-item-row
                     [item]="item"
                     [editing]="editingId() === item.id"
+                    [mutating]="mutating()"
                     (toggled)="itemToggled.emit($event)"
-                    (editStarted)="editingId.set($event.id)"
+                    (editStarted)="startEditing($event.id)"
                     (editSaved)="handleEditSaved($event)"
-                    (editCancelled)="editingId.set(null)"
+                    (editCancelled)="cancelEditing()"
                     (deleted)="itemDeleted.emit($event)"
                   />
                 }
@@ -451,6 +483,10 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
       flex-direction: column;
     }
 
+    .alerts-strip--empty {
+      padding: var(--space-2) var(--space-4) 0;
+    }
+
     .alert-row {
       display: flex;
       align-items: center;
@@ -563,6 +599,9 @@ export type { CreateChecklistItemEvent, UpdateChecklistItemEvent };
     }
 
     @media (min-width: 900px) {
+      .alerts-strip--empty {
+        padding: var(--space-2) 20px 0;
+      }
       .ledger-body {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -588,6 +627,8 @@ export class TripChecklistPanelComponent {
   readonly mutating = input<boolean>(false);
   /** Bumped by the parent after each successful add so the draft is only cleared on success. */
   readonly createSuccessSeq = input<number>(0);
+  /** Bumped by the parent after each successful inline edit so edit mode stays open on API errors. */
+  readonly updateSuccessSeq = input<number>(0);
 
   readonly itemCreated = output<CreateChecklistItemEvent>();
   readonly itemToggled = output<ChecklistItem>();
@@ -597,6 +638,8 @@ export class TripChecklistPanelComponent {
   readonly saveCurrentRequested = output<void>();
 
   protected readonly editingId = signal<string | null>(null);
+  private lastUpdateSeq: number | null = null;
+  private savingItemId: string | null = null;
 
   protected readonly todoDoneCount = computed(
     () => this.todoItems().filter((i) => i.is_done).length,
@@ -605,9 +648,39 @@ export class TripChecklistPanelComponent {
     () => this.packingItems().filter((i) => i.is_done).length,
   );
 
-  protected handleEditSaved(event: UpdateChecklistItemEvent): void {
-    this.itemUpdated.emit(event);
+  constructor() {
+    effect(() => {
+      const seq = this.updateSuccessSeq();
+      if (this.lastUpdateSeq === null) {
+        this.lastUpdateSeq = seq;
+        return;
+      }
+      if (seq === this.lastUpdateSeq) {
+        return;
+      }
+      this.lastUpdateSeq = seq;
+      untracked(() => {
+        if (this.savingItemId === null || this.editingId() === this.savingItemId) {
+          this.editingId.set(null);
+        }
+        this.savingItemId = null;
+      });
+    });
+  }
+
+  protected startEditing(itemId: string): void {
+    this.savingItemId = null;
+    this.editingId.set(itemId);
+  }
+
+  protected cancelEditing(): void {
+    this.savingItemId = null;
     this.editingId.set(null);
+  }
+
+  protected handleEditSaved(event: UpdateChecklistItemEvent): void {
+    this.savingItemId = event.itemId;
+    this.itemUpdated.emit(event);
   }
 
   protected formatDueShort(due: string): string {

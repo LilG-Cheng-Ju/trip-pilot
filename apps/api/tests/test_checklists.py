@@ -1,12 +1,15 @@
 """Integration tests for pre-trip checklists, saved lists, and imports."""
 
+import json
 import logging
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -17,7 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
 from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
-from app.models import ChecklistList
+from app.models import ChecklistList, User
 from app.services import checklist_service
 from app.services.checklist_service import saved_list_to_response
 
@@ -476,3 +479,447 @@ def test_saved_list_response_skips_malformed_legacy_entries(
         response = saved_list_to_response(legacy)
     assert [entry.title for entry in response.items] == ["Adapter"]
     assert "Skipped 3 malformed entries" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_checklist_self_import_checks_ownership_before_same_trip_400() -> None:
+    """CL-BUG-01 / T-28: Unowned/missing trip_id returns 404 even on self-import."""
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        allowed_emails="alice@example.test,bob@example.test",
+        rate_limit_enabled=False,
+    )
+    app = create_app(prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    def _verify(raw: str) -> dict[str, str]:
+        if raw == "alice-tok":
+            return {"uid": "uid-alice", "email": "alice@example.test"}
+        if raw == "bob-tok":
+            return {"uid": "uid-bob", "email": "bob@example.test"}
+        raise ValueError("Invalid token")
+
+    alice_hdrs = {"Authorization": "Bearer alice-tok"}
+    bob_hdrs = {"Authorization": "Bearer bob-tok"}
+
+    with (
+        patch("app.core.auth._ensure_firebase_initialized"),
+        patch("app.core.auth.firebase_auth.verify_id_token", side_effect=_verify),
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            alice_trip = await _create_trip(client, alice_hdrs, "Alice Private Trip")
+
+            # Missing trip_id with source_trip_id == trip_id must return 404, not 400.
+            missing_id = "00000000-0000-0000-0000-000000000000"
+            missing_resp = await client.post(
+                f"/api/v1/trips/{missing_id}/checklist/import",
+                headers=bob_hdrs,
+                json={"source_trip_id": missing_id},
+            )
+            assert missing_resp.status_code == 404
+            assert missing_resp.json()["detail"] == "Trip not found"
+
+            # Unowned trip_id called by Bob with source_trip_id == trip_id -> 404.
+            foreign_resp = await client.post(
+                f"/api/v1/trips/{alice_trip}/checklist/import",
+                headers=bob_hdrs,
+                json={"source_trip_id": alice_trip},
+            )
+            assert foreign_resp.status_code == 404
+            assert foreign_resp.json()["detail"] == "Trip not found"
+
+            # MCP import_checklist_into_trip also surfaces "Trip not found".
+            mcp_foreign = await client.post(
+                "/mcp",
+                headers=bob_hdrs,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "import_checklist_into_trip",
+                        "arguments": {
+                            "trip_id": alice_trip,
+                            "source_trip_id": alice_trip,
+                        },
+                    },
+                },
+            )
+            assert mcp_foreign.status_code == 200
+            assert mcp_foreign.json()["result"]["isError"] is True
+            assert (
+                "Trip not found"
+                in mcp_foreign.json()["result"]["content"][0]["text"]
+            )
+
+            # Owned trip_id with source_trip_id == trip_id still returns 400.
+            owned_same = await client.post(
+                f"/api/v1/trips/{alice_trip}/checklist/import",
+                headers=alice_hdrs,
+                json={"source_trip_id": alice_trip},
+            )
+            assert owned_same.status_code == 400
+            assert "same trip" in owned_same.json()["detail"]
+
+    reset_rate_limiters()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_checklist_auth_rbac_suspended_and_pat_scope_enforcement() -> None:
+    """T-30: Enforce 401/403/-32003 auth, RBAC, suspension, and PAT scopes."""
+    reset_rate_limiters()
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    configure_sqlite_foreign_keys(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    prod_settings = Settings(
+        app_env="PROD",
+        allowed_emails="member@example.test,suspended@example.test",
+        rate_limit_enabled=False,
+    )
+    app = create_app(prod_settings)
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: prod_settings
+
+    def _verify(raw: str) -> dict[str, str]:
+        if raw == "member-tok":
+            return {"uid": "uid-member", "email": "member@example.test"}
+        if raw == "uninvited-tok":
+            return {"uid": "uid-uninvited", "email": "guest@example.test"}
+        if raw == "suspended-tok":
+            return {"uid": "uid-suspended", "email": "suspended@example.test"}
+        raise ValueError("Invalid token")
+
+    member_hdrs = {"Authorization": "Bearer member-tok"}
+    uninvited_hdrs = {"Authorization": "Bearer uninvited-tok"}
+    suspended_hdrs = {"Authorization": "Bearer suspended-tok"}
+
+    with (
+        patch("app.core.auth._ensure_firebase_initialized"),
+        patch("app.core.auth.firebase_auth.verify_id_token", side_effect=_verify),
+    ):
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            trip_id = await _create_trip(client, member_hdrs, "Scope Test Trip")
+            item_resp = await client.post(
+                f"/api/v1/trips/{trip_id}/checklist",
+                headers=member_hdrs,
+                json={"title": "Book hotel", "group": "TODO"},
+            )
+            assert item_resp.status_code == 201
+            item_id = item_resp.json()["id"]
+
+            list_resp = await client.post(
+                "/api/v1/checklist-lists",
+                headers=member_hdrs,
+                json={
+                    "name": "Starter List",
+                    "items": [{"title": "Passport", "group": "PACKING"}],
+                },
+            )
+            assert list_resp.status_code == 201
+            list_id = list_resp.json()["id"]
+
+            # Mint a trips:read-only PAT for the active member.
+            pat_resp = await client.post(
+                "/api/v1/tokens",
+                headers=member_hdrs,
+                json={"name": "Read-Only Agent", "scopes": ["trips:read"]},
+            )
+            assert pat_resp.status_code == 201
+            read_only_pat_hdrs = {
+                "Authorization": f"Bearer {pat_resp.json()['plaintext_token']}"
+            }
+
+            # Bootstrap suspended member (plus PAT), then mark is_active=False.
+            me_resp = await client.get("/api/v1/me", headers=suspended_hdrs)
+            assert me_resp.status_code == 200
+            susp_pat_resp = await client.post(
+                "/api/v1/tokens",
+                headers=suspended_hdrs,
+                json={
+                    "name": "Suspended PAT",
+                    "scopes": ["trips:read", "trips:write"],
+                },
+            )
+            assert susp_pat_resp.status_code == 201
+            suspended_pat_hdrs = {
+                "Authorization": f"Bearer {susp_pat_resp.json()['plaintext_token']}"
+            }
+            async with session_factory() as session:
+                susp_user = await session.scalar(
+                    select(User).where(User.firebase_uid == "uid-suspended")
+                )
+                assert susp_user is not None
+                susp_user.is_active = False
+                await session.commit()
+
+            write_rest_calls: list[tuple[str, str, dict[str, Any] | None]] = [
+                (
+                    "POST",
+                    f"/api/v1/trips/{trip_id}/checklist",
+                    {"title": "New item", "group": "TODO"},
+                ),
+                (
+                    "POST",
+                    f"/api/v1/trips/{trip_id}/checklist/batch",
+                    {"items": [{"title": "Batch item", "group": "PACKING"}]},
+                ),
+                (
+                    "POST",
+                    f"/api/v1/trips/{trip_id}/checklist/import",
+                    {"preset_ids": ["essentials"]},
+                ),
+                (
+                    "PATCH",
+                    f"/api/v1/checklist-items/{item_id}",
+                    {"is_done": True},
+                ),
+                ("DELETE", f"/api/v1/checklist-items/{item_id}", None),
+                (
+                    "POST",
+                    "/api/v1/checklist-lists",
+                    {
+                        "name": "Blocked List",
+                        "items": [{"title": "Charger", "group": "PACKING"}],
+                    },
+                ),
+                (
+                    "PATCH",
+                    f"/api/v1/checklist-lists/{list_id}",
+                    {"name": "Blocked Rename"},
+                ),
+                ("DELETE", f"/api/v1/checklist-lists/{list_id}", None),
+            ]
+            read_rest_paths = [
+                f"/api/v1/trips/{trip_id}/checklist",
+                "/api/v1/checklist-presets",
+                "/api/v1/checklist-lists",
+            ]
+
+            # 1) Unauthenticated -> 401 across all 11 checklist REST endpoints & /mcp.
+            for path in read_rest_paths:
+                assert (await client.get(path)).status_code == 401, path
+            for method, path, body in write_rest_calls:
+                resp = await client.request(method, path, json=body)
+                assert resp.status_code == 401, (method, path)
+            assert (
+                await client.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "list_trip_checklist",
+                            "arguments": {"trip_id": trip_id},
+                        },
+                    },
+                )
+            ).status_code == 401
+
+            # 2) Uninvited USER & 3) Suspended user (Firebase + PAT) -> 403.
+            for blocked_hdrs in (uninvited_hdrs, suspended_hdrs, suspended_pat_hdrs):
+                for path in read_rest_paths:
+                    resp = await client.get(path, headers=blocked_hdrs)
+                    assert resp.status_code == 403, (path, blocked_hdrs)
+                for method, path, body in write_rest_calls:
+                    resp = await client.request(
+                        method, path, headers=blocked_hdrs, json=body
+                    )
+                    assert resp.status_code == 403, (method, path, blocked_hdrs)
+                mcp_blocked = await client.post(
+                    "/mcp",
+                    headers=blocked_hdrs,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "list_trip_checklist",
+                            "arguments": {"trip_id": trip_id},
+                        },
+                    },
+                )
+                assert mcp_blocked.status_code == 403
+
+            # 4) trips:read-only PAT succeeds on read endpoints & read MCP tools...
+            for path in read_rest_paths:
+                resp = await client.get(path, headers=read_only_pat_hdrs)
+                assert resp.status_code == 200, path
+            for read_tool, read_args in (
+                ("list_trip_checklist", {"trip_id": trip_id}),
+                ("list_saved_checklists", {"lang": "en"}),
+            ):
+                mcp_ok = await client.post(
+                    "/mcp",
+                    headers=read_only_pat_hdrs,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {"name": read_tool, "arguments": read_args},
+                    },
+                )
+                assert mcp_ok.status_code == 200, read_tool
+                assert mcp_ok.json()["result"]["isError"] is False, read_tool
+
+            # ...and fails with 403 on all 8 checklist write REST endpoints...
+            for method, path, body in write_rest_calls:
+                resp = await client.request(
+                    method, path, headers=read_only_pat_hdrs, json=body
+                )
+                assert resp.status_code == 403, (method, path)
+
+            # ...and fails with JSON-RPC -32003 on all 7 checklist write MCP tools.
+            write_mcp_tools: list[tuple[str, dict[str, Any]]] = [
+                (
+                    "add_checklist_items",
+                    {
+                        "trip_id": trip_id,
+                        "items": [{"title": "Blocked", "group": "TODO"}],
+                    },
+                ),
+                (
+                    "update_checklist_item",
+                    {"item_id": item_id, "is_done": True},
+                ),
+                ("delete_checklist_item", {"item_id": item_id}),
+                (
+                    "create_saved_checklist",
+                    {
+                        "name": "Blocked",
+                        "items": [{"title": "Charger", "group": "PACKING"}],
+                    },
+                ),
+                (
+                    "update_saved_checklist",
+                    {"list_id": list_id, "name": "Blocked Rename"},
+                ),
+                ("delete_saved_checklist", {"list_id": list_id}),
+                (
+                    "import_checklist_into_trip",
+                    {"trip_id": trip_id, "preset_ids": ["essentials"]},
+                ),
+            ]
+            assert len(write_mcp_tools) == 7
+            for idx, (tool_name, tool_args) in enumerate(write_mcp_tools, start=10):
+                mcp_denied = await client.post(
+                    "/mcp",
+                    headers=read_only_pat_hdrs,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": idx,
+                        "method": "tools/call",
+                        "params": {"name": tool_name, "arguments": tool_args},
+                    },
+                )
+                assert mcp_denied.status_code == 200, tool_name
+                err_body = mcp_denied.json()
+                assert "error" in err_body, (tool_name, err_body)
+                assert err_body["error"]["code"] == -32003, tool_name
+                assert "trips:write" in err_body["error"]["message"], tool_name
+
+    reset_rate_limiters()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_public_share_clone_and_gpt_openapi_exclude_checklists(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """T-31: Public shares, cloned trips, and /gpt-openapi.json omit checklists."""
+    trip_id = await _create_trip(api_client, dev_headers, "Shared Kyoto Trip")
+    secret_todo = "Private Passport Renewal Reminder"
+    secret_pack = "Private Prescription Medication"
+
+    batch_resp = await api_client.post(
+        f"/api/v1/trips/{trip_id}/checklist/batch",
+        headers=dev_headers,
+        json={
+            "items": [
+                {"title": secret_todo, "group": "TODO", "notes": "Do not share"},
+                {"title": secret_pack, "group": "PACKING"},
+            ]
+        },
+    )
+    assert batch_resp.status_code == 201
+    assert batch_resp.json()["added_count"] == 2
+
+    share_resp = await api_client.post(
+        f"/api/v1/trips/{trip_id}/shares",
+        headers=dev_headers,
+        json={
+            "label": "Public Link",
+            "visibility_policy": {
+                "include_booking_refs": True,
+                "include_notes": True,
+                "include_expenses": True,
+                "include_backup_options": True,
+            },
+        },
+    )
+    assert share_resp.status_code == 201
+    share_token = share_resp.json()["token"]
+
+    # 1) Public read-only share omits checklist fields and private item titles.
+    public_resp = await api_client.get(f"/api/v1/public/trips/{share_token}")
+    assert public_resp.status_code == 200
+    public_json = public_resp.json()
+    assert "checklist" not in public_json
+    assert "checklist_items" not in public_json
+    serialized_public = json.dumps(public_json)
+    assert secret_todo not in serialized_public
+    assert secret_pack not in serialized_public
+
+    # 2) Cloning a public share creates a trip with 0 checklist items.
+    clone_resp = await api_client.post(
+        f"/api/v1/shares/{share_token}/clone",
+        headers=dev_headers,
+    )
+    assert clone_resp.status_code == 201
+    cloned_trip_id = clone_resp.json()["id"]
+    assert cloned_trip_id != trip_id
+    assert "checklist" not in clone_resp.json()
+    assert "checklist_items" not in clone_resp.json()
+
+    cloned_checklist = await api_client.get(
+        f"/api/v1/trips/{cloned_trip_id}/checklist",
+        headers=dev_headers,
+    )
+    assert cloned_checklist.status_code == 200
+    assert cloned_checklist.json()["total_count"] == 0
+    assert cloned_checklist.json()["items"] == []
+
+    # 3) /gpt-openapi.json excludes all checklist paths and prunes checklist schemas.
+    gpt_resp = await api_client.get("/gpt-openapi.json")
+    assert gpt_resp.status_code == 200
+    gpt_schema = gpt_resp.json()
+    for path in gpt_schema["paths"]:
+        assert "checklist" not in path, path
+    for schema_name in gpt_schema.get("components", {}).get("schemas", {}):
+        assert "Checklist" not in schema_name, schema_name

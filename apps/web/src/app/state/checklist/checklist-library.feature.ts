@@ -100,7 +100,9 @@ export function withChecklistLibrary() {
         async createSavedList(
           payload: CreateSavedChecklistPayload,
         ): Promise<ChecklistSavedList | null> {
-          const { epoch } = beginChecklistMutation(store, store._runtime);
+          const { epoch } = beginChecklistMutation(store, store._runtime, {
+            itemMutation: false,
+          });
           try {
             const created = await api.createSavedChecklistList(payload);
             if (epoch !== store._runtime.sessionEpoch) {
@@ -126,7 +128,9 @@ export function withChecklistLibrary() {
           listId: string,
           payload: UpdateSavedChecklistPayload,
         ): Promise<ChecklistSavedList | null> {
-          const { epoch } = beginChecklistMutation(store, store._runtime);
+          const { epoch } = beginChecklistMutation(store, store._runtime, {
+            itemMutation: false,
+          });
           try {
             const updated = await api.updateSavedChecklistList(listId, payload);
             if (epoch !== store._runtime.sessionEpoch) {
@@ -151,7 +155,9 @@ export function withChecklistLibrary() {
         },
 
         async deleteSavedList(listId: string): Promise<boolean> {
-          const { epoch } = beginChecklistMutation(store, store._runtime);
+          const { epoch } = beginChecklistMutation(store, store._runtime, {
+            itemMutation: false,
+          });
           try {
             await api.deleteSavedChecklistList(listId);
             if (epoch !== store._runtime.sessionEpoch) {

@@ -9,6 +9,7 @@ import {
 import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { TripDetail, TripStatus, TripSummary } from '../core/models/tripilot.models';
 import { extractApiErrorMessage } from '../core/utils/http-error.utils';
+import { ItineraryStore } from './itinerary.store';
 
 export type TripListTab = 'upcoming' | 'completed';
 
@@ -55,6 +56,7 @@ export const TripStore = signalStore(
       store,
       api = inject(TripilotApiService),
       cache = inject(OfflineCacheService),
+      itineraryStore = inject(ItineraryStore),
     ) => {
       let sessionEpoch = 0;
       let loadTripsSeq = 0;
@@ -158,6 +160,22 @@ export const TripStore = signalStore(
             }
             const nextTrips = store.trips().map((t) => (t.id === tripId ? updated : t));
             cache.set('trips', nextTrips);
+            const cachedDetail = cache.get<TripDetail>(`trip.${tripId}`);
+            if (cachedDetail) {
+              cache.set(`trip.${tripId}`, {
+                ...cachedDetail,
+                ...updated,
+                days: updated.days.length > 0 ? updated.days : cachedDetail.days,
+              });
+            }
+            const loadedItinerary = itineraryStore.trip();
+            if (loadedItinerary?.id === tripId) {
+              itineraryStore.applyTripUpdate({
+                ...loadedItinerary,
+                ...updated,
+                days: updated.days.length > 0 ? updated.days : loadedItinerary.days,
+              });
+            }
             patchState(store, { trips: nextTrips });
           } catch (err) {
             if (epoch === sessionEpoch && seq === mutationSeq) {
@@ -165,6 +183,7 @@ export const TripStore = signalStore(
                 error: extractApiErrorMessage(err, 'Failed to update trip'),
               });
             }
+            throw err;
           }
         },
 

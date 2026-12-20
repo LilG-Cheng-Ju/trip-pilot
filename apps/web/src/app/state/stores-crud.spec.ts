@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../core/api/tripilot-api.service';
+import { OfflineCacheService } from '../core/cache/offline-cache.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import {
   AdminUserItem,
@@ -607,5 +608,234 @@ describe('CRUD SignalStores', () => {
     resolveStaleShares([shareA]);
     await staleLoad;
     expect(itineraryStore.shares()).toEqual([]);
+  });
+
+  it('ItineraryStore refreshes downstream STAY routes on deleteDay, setActiveOption, selectChoiceItem, and promoted-sibling deleteItem (TI-BUG-02 / T-23)', async () => {
+    const stayA = makeItem({
+      id: 'stay-a',
+      day_option_id: 'opt-d1',
+      type: 'STAY',
+      title: 'Hakata Hotel',
+      latitude: 33.5902,
+      longitude: 130.4207,
+    });
+    const stayB = makeItem({
+      id: 'stay-b',
+      day_option_id: 'opt-d1-b',
+      type: 'STAY',
+      title: 'Tenjin Hotel',
+      latitude: 33.5914,
+      longitude: 130.3989,
+    });
+    const spotD2 = makeItem({
+      id: 'spot-d2',
+      day_option_id: 'opt-d2',
+      type: 'SPOT',
+      title: 'Dazaifu',
+      latitude: 33.5215,
+      longitude: 130.5349,
+    });
+
+    const initialTrip = makeTripDetail({
+      days: [
+        {
+          ...makeDay('d1', 1, '2026-11-01'),
+          options: [
+            {
+              ...makeDay('d1', 1, '2026-11-01').options[0],
+              items: [stayA],
+            },
+            {
+              id: 'opt-d1-b',
+              trip_day_id: 'd1',
+              label: 'Plan B',
+              sort_order: 1,
+              summary_notes: null,
+              cached_ground_distance_km: 0,
+              cached_distance_is_approx: false,
+              items: [stayB],
+              route_segments: [],
+            },
+          ],
+        },
+        {
+          ...makeDay('d2', 2, '2026-11-02'),
+          options: [
+            {
+              ...makeDay('d2', 2, '2026-11-02').options[0],
+              items: [spotD2],
+              route_segments: [
+                {
+                  id: 'seg-old',
+                  from_item_id: 'stay-a',
+                  to_item_id: 'spot-d2',
+                  profile: 'driving',
+                  distance_km: 15.2,
+                  duration_min: 28,
+                  geometry_polyline: 'old_poly',
+                  is_approx: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    let serverTrip = structuredClone(initialTrip);
+    const getTripSpy = vi.fn(async () => structuredClone(serverTrip));
+    apiMock['getTrip'] = getTripSpy;
+    apiMock['setActiveOption'] = vi.fn(async (_dayId: string, optionId: string) => {
+      serverTrip = {
+        ...serverTrip,
+        days: serverTrip.days.map((d, idx) =>
+          idx === 0
+            ? { ...d, active_option_id: optionId }
+            : {
+                ...d,
+                options: d.options.map((opt) => ({
+                  ...opt,
+                  route_segments: [
+                    {
+                      id: 'seg-switched',
+                      from_item_id: 'stay-b',
+                      to_item_id: 'spot-d2',
+                      profile: 'driving',
+                      distance_km: 16.4,
+                      duration_min: 31,
+                      geometry_polyline: 'new_poly',
+                      is_approx: false,
+                    },
+                  ],
+                })),
+              },
+        ),
+      };
+      return structuredClone(serverTrip.days[0]);
+    });
+
+    const itineraryStore = TestBed.inject(ItineraryStore);
+    await itineraryStore.loadTrip('trip-1');
+    expect(getTripSpy).toHaveBeenCalledTimes(1);
+
+    // 1. setActiveOption on a day with STAY refreshes downstream route_segments silently.
+    await itineraryStore.setActiveOption('d1', 'opt-d1-b');
+    await Promise.resolve();
+    expect(getTripSpy).toHaveBeenCalledTimes(2);
+    expect(itineraryStore.trip()?.days[1].options[0].route_segments[0].from_item_id).toBe(
+      'stay-b',
+    );
+
+    // 2. deleteDay on Day 1 (which contains STAYs) refreshes downstream route_segments silently.
+    apiMock['deleteDay'] = vi.fn(async () => {
+      serverTrip = {
+        ...serverTrip,
+        end_date: '2026-11-01',
+        days: [
+          {
+            ...serverTrip.days[1],
+            day_index: 1,
+            date: '2026-11-01',
+            options: serverTrip.days[1].options.map((opt) => ({
+              ...opt,
+              route_segments: [],
+            })),
+          },
+        ],
+      };
+    });
+    await itineraryStore.deleteDay('d1');
+    await Promise.resolve();
+    expect(getTripSpy).toHaveBeenCalledTimes(3);
+    expect(itineraryStore.trip()?.days[0].options[0].route_segments).toEqual([]);
+
+    // 3. selectChoiceItem refreshes routes on STAY/geolocated choice switch, and records store.error on failure.
+    const unpinnedChoice = makeItem({
+      id: 'choice-unpinned',
+      day_option_id: 'opt-d2',
+      title: 'Walkable Cafe',
+      choice_group_id: 'grp-1',
+      is_selected: true,
+      latitude: null,
+      longitude: null,
+    });
+    const geolocatedSibling = makeItem({
+      id: 'choice-geo',
+      day_option_id: 'opt-d2',
+      title: 'Canal City Ramen',
+      choice_group_id: 'grp-1',
+      is_selected: false,
+      latitude: 33.5898,
+      longitude: 130.4108,
+    });
+    serverTrip.days[0].options[0].items = [unpinnedChoice, geolocatedSibling];
+    await itineraryStore.loadTrip('trip-1');
+    const callsAfterReload = getTripSpy.mock.calls.length;
+
+    apiMock['selectChoiceItem'] = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Choice switch conflict'))
+      .mockImplementationOnce(async () => {
+        serverTrip.days[0].options[0].items = [
+          { ...unpinnedChoice, is_selected: false },
+          { ...geolocatedSibling, is_selected: true },
+        ];
+        return structuredClone(serverTrip.days[0].options[0]);
+      });
+
+    // Failure rolls back optimistic selection AND records store.error.
+    await itineraryStore.selectChoiceItem('choice-geo');
+    expect(itineraryStore.error()).toBe('Choice switch conflict');
+    expect(
+      itineraryStore.selectedOption()?.items.find((it) => it.id === 'choice-unpinned')
+        ?.is_selected,
+    ).toBe(true);
+
+    // Success clears error and triggers refreshTripSilently for geolocated choice.
+    await itineraryStore.selectChoiceItem('choice-geo');
+    await Promise.resolve();
+    expect(itineraryStore.error()).toBeNull();
+    expect(getTripSpy.mock.calls.length).toBe(callsAfterReload + 1);
+
+    // 4. deleteItem on a non-geolocated selected choice that promotes a geolocated sibling triggers refreshTripSilently.
+    serverTrip.days[0].options[0].items = [unpinnedChoice, geolocatedSibling];
+    await itineraryStore.loadTrip('trip-1');
+    const callsBeforeDelete = getTripSpy.mock.calls.length;
+    apiMock['deleteItem'] = vi.fn(async () => {
+      serverTrip.days[0].options[0].items = [{ ...geolocatedSibling, is_selected: true }];
+    });
+
+    await itineraryStore.deleteItem('choice-unpinned');
+    await Promise.resolve();
+    expect(getTripSpy.mock.calls.length).toBe(callsBeforeDelete + 1);
+  });
+
+  it('TripStore.updateTripStatus syncs OfflineCacheService and ItineraryStore, records error, and rethrows (TI-BUG-02 / T-23)', async () => {
+    const tripStore = TestBed.inject(TripStore);
+    const itineraryStore = TestBed.inject(ItineraryStore);
+    const cache = TestBed.inject(OfflineCacheService);
+
+    await tripStore.loadTrips();
+    await itineraryStore.loadTrip('trip-1');
+    expect(cache.get<TripDetail>('trip.trip-1')?.status).toBe('PLANNING');
+    expect(itineraryStore.trip()?.status).toBe('PLANNING');
+
+    apiMock['updateTrip'] = vi
+      .fn()
+      .mockResolvedValueOnce(makeTripDetail({ id: 'trip-1', status: 'COMPLETED', days: [] }))
+      .mockRejectedValueOnce(new Error('Status update blocked'));
+
+    await tripStore.updateTripStatus('trip-1', 'COMPLETED');
+    expect(tripStore.trips()[0].status).toBe('COMPLETED');
+    expect(cache.get<TripDetail>('trip.trip-1')?.status).toBe('COMPLETED');
+    // Existing cached days are preserved even if update response had empty days.
+    expect(cache.get<TripDetail>('trip.trip-1')?.days).toHaveLength(3);
+    expect(itineraryStore.trip()?.status).toBe('COMPLETED');
+    expect(itineraryStore.trip()?.days).toHaveLength(3);
+
+    await expect(tripStore.updateTripStatus('trip-1', 'PLANNING')).rejects.toThrow(
+      'Status update blocked',
+    );
+    expect(tripStore.error()).toBe('Status update blocked');
   });
 });

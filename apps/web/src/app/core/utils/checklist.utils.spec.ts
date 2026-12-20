@@ -2,8 +2,10 @@ import { ChecklistItem, TripDetail } from '../models/tripilot.models';
 import {
   buildSavedEntriesFromItems,
   classifyDueUrgency,
+  countUrgentDeadlineAlerts,
   extractTripDeadlineAlerts,
   formatDueShort,
+  isUrgentDue,
   sortChecklistItems,
 } from './checklist.utils';
 
@@ -164,5 +166,21 @@ describe('checklist.utils', () => {
       makeItem({ id: '2', title: 'adapter', group: 'PACKING' }),
     ]);
     expect(savedEntries).toHaveLength(1);
+  });
+
+  it('counts urgent STAY deadline alerts across overdue, today, and soon tiers', () => {
+    expect(isUrgentDue('overdue')).toBe(true);
+    expect(isUrgentDue('today')).toBe(true);
+    expect(isUrgentDue('soon')).toBe(true);
+    expect(isUrgentDue('normal')).toBe(false);
+
+    expect(
+      countUrgentDeadlineAlerts([
+        { id: '1', stayTitle: 'A', deadline: '2026-10-01', urgency: 'overdue', daysLeft: -3 },
+        { id: '2', stayTitle: 'B', deadline: '2026-10-04', urgency: 'today', daysLeft: 0 },
+        { id: '3', stayTitle: 'C', deadline: '2026-10-09', urgency: 'soon', daysLeft: 5 },
+        { id: '4', stayTitle: 'D', deadline: '2026-10-25', urgency: 'normal', daysLeft: 21 },
+      ]),
+    ).toBe(3);
   });
 });

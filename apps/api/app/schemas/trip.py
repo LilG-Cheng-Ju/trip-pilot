@@ -317,7 +317,12 @@ class ItineraryItemUpdate(BaseModel):
     @model_validator(mode="after")
     def _validate_typed_details(self) -> "ItineraryItemUpdate":
         if self.type is not None and self.details is not None:
-            self.details = validate_item_details_for_type(self.type, self.details)
+            normalized = validate_item_details_for_type(self.type, self.details)
+            # Preserve explicit None / cleared entries so PATCH merge deletes keys.
+            self.details = {
+                **{key: normalized.get(key) for key in self.details},
+                **normalized,
+            }
         return self
 
 
@@ -361,18 +366,37 @@ class ItineraryItemResponse(BaseModel):
         return self
 
 
+def _strip_option_label(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
 class DayOptionCreate(BaseModel):
     label: str = Field(min_length=1, max_length=80)
     summary_notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def _check_label(cls, value: Any) -> Any:
+        return _strip_option_label(value)
 
 
 class DayOptionCloneRequest(BaseModel):
     label: str = Field(min_length=1, max_length=80)
 
+    @field_validator("label", mode="before")
+    @classmethod
+    def _check_label(cls, value: Any) -> Any:
+        return _strip_option_label(value)
+
 
 class DayOptionUpdate(BaseModel):
     label: str | None = Field(default=None, min_length=1, max_length=80)
     summary_notes: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH)
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def _check_label(cls, value: Any) -> Any:
+        return _strip_option_label(value)
 
 
 class ActiveOptionUpdate(BaseModel):

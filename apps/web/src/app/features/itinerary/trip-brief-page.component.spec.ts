@@ -407,14 +407,76 @@ describe('TripBriefPageComponent', () => {
     expect(host.querySelector('.ledger-hero')).not.toBeNull();
   });
 
-  it('shows a single first-run prompt instead of the hero when the checklist is empty', async () => {
+  it('shows a single first-run prompt instead of the hero when the checklist is empty and surfaces STAY deadline alerts + Prep tab urgency dot (CL-BUG-02 / T-20)', async () => {
     checklistFixture = [];
+    const urgentTrip = makeBriefTrip();
+    urgentTrip.days[0].options[0].items[1].details = {
+      confirmation_code: 'CONF778',
+      free_cancellation_deadline: isoDayOffset(2),
+    };
+    apiMock['getTrip'].mockResolvedValueOnce(urgentTrip);
+
     const { host } = await openChecklistTab();
 
     expect(host.querySelector('.ledger-hero')).toBeNull();
     expect(host.querySelector('.ledger-body')).toBeNull();
     expect(host.querySelectorAll('.first-run').length).toBe(1);
     expect(host.querySelector('.first-run .text-link')).not.toBeNull();
+    // Urgent STAY cancellation deadline renders above first-run and lights the Prep tab dot.
+    expect(host.querySelector('.alerts-strip.alerts-strip--empty')?.textContent).toContain(
+      'Asakusa View Hotel',
+    );
+    expect(host.querySelector('.brief-view-tabs .tab-urgent-dot')).not.toBeNull();
+  });
+
+  it('keeps the inline row editor open with the user draft intact when PATCH fails with 409 Conflict (CL-BUG-03 / T-33)', async () => {
+    checklistFixture = [
+      initialTodo,
+      { ...initialTodo, id: 'ck-2', title: 'Reserve Pocket Wi-Fi', sort_order: 1 },
+    ];
+    apiMock['updateChecklistItem']
+      .mockRejectedValueOnce(new Error('An item with the same title already exists in this group.'))
+      .mockImplementationOnce(async (id: string, payload: Record<string, unknown>) => ({
+        ...initialTodo,
+        id,
+        ...payload,
+      }));
+
+    const { fixture, host } = await openChecklistTab();
+
+    const menuTrigger = host.querySelector('app-itinerary-card-menu button.icon-btn') as HTMLButtonElement;
+    menuTrigger.click();
+    fixture.detectChanges();
+    const editMenuItems = document.querySelectorAll('.action-menu button[role="menuitem"]');
+    (editMenuItems[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const editInput = host.querySelector('input.edit-input') as HTMLInputElement;
+    expect(editInput).not.toBeNull();
+    editInput.value = 'Reserve Pocket Wi-Fi';
+    editInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (host.querySelector('button.edit-save-btn') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Editor remains open with draft intact and top error banner visible.
+    const stillOpenInput = host.querySelector('input.edit-input') as HTMLInputElement;
+    expect(stillOpenInput).not.toBeNull();
+    expect(stillOpenInput.value).toBe('Reserve Pocket Wi-Fi');
+    expect(host.querySelector('.error-banner')?.textContent).toContain('same title');
+
+    // Fixing the title and saving again closes the editor cleanly.
+    stillOpenInput.value = 'Buy Keisei Skyliner round-trip';
+    stillOpenInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (host.querySelector('button.edit-save-btn') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('input.edit-input')).toBeNull();
+    expect(host.textContent).toContain('Buy Keisei Skyliner round-trip');
   });
 
   it('distinguishes due-today (amber) from overdue (red) badges', async () => {

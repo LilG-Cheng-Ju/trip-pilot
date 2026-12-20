@@ -67,8 +67,8 @@ export interface UpdateChecklistItemEvent {
                 type="button"
                 class="icon-btn edit-save-btn"
                 [attr.aria-label]="'common.save' | t"
-                [attr.title]="!editTitle().trim() ? null : ('common.save' | t)"
-                [disabled]="!editTitle().trim()"
+                [attr.title]="mutating() || !editTitle().trim() ? null : ('common.save' | t)"
+                [disabled]="mutating() || !editTitle().trim()"
                 (click)="saveEdit(row.id)"
               >
                 <span class="ms-icon sm" aria-hidden="true">check</span>
@@ -309,6 +309,7 @@ export interface UpdateChecklistItemEvent {
 export class ChecklistItemRowComponent {
   readonly item = input.required<ChecklistItem>();
   readonly editing = input(false);
+  readonly mutating = input(false);
 
   readonly toggled = output<ChecklistItem>();
   readonly editStarted = output<ChecklistItem>();
@@ -324,6 +325,8 @@ export class ChecklistItemRowComponent {
   protected readonly editDueDate = signal('');
 
   private wasEditing = false;
+  private syncedTitle: string | null = null;
+  private syncedDueDate: string | null = null;
 
   constructor() {
     effect(() => {
@@ -332,15 +335,27 @@ export class ChecklistItemRowComponent {
       untracked(() => {
         if (!isEditing) {
           this.wasEditing = false;
+          this.syncedTitle = null;
+          this.syncedDueDate = null;
           return;
         }
-        this.editTitle.set(row.title);
-        this.editDueDate.set(row.due_date ?? '');
+        const nextDue = row.due_date ?? '';
         if (!this.wasEditing) {
           this.wasEditing = true;
+          this.syncedTitle = row.title;
+          this.syncedDueDate = nextDue;
+          this.editTitle.set(row.title);
+          this.editDueDate.set(nextDue);
           afterNextRender(() => this.editInput()?.nativeElement.focus(), {
             injector: this.injector,
           });
+          return;
+        }
+        if (row.title !== this.syncedTitle || nextDue !== this.syncedDueDate) {
+          this.syncedTitle = row.title;
+          this.syncedDueDate = nextDue;
+          this.editTitle.set(row.title);
+          this.editDueDate.set(nextDue);
         }
       });
     });
@@ -356,7 +371,7 @@ export class ChecklistItemRowComponent {
 
   protected saveEdit(itemId: string): void {
     const title = this.editTitle().trim();
-    if (!title) {
+    if (!title || this.mutating()) {
       return;
     }
     this.editSaved.emit({

@@ -19,6 +19,7 @@ import {
 } from '../../core/models/tripilot.models';
 import {
   buildSavedEntriesFromItems,
+  countUrgentDeadlineAlerts,
   extractTripDeadlineAlerts,
   TripDeadlineAlert,
 } from '../../core/utils/checklist.utils';
@@ -105,7 +106,7 @@ import {
                 {{ checklistStore.doneCount() }}/{{ checklistStore.totalCount() }}
               </span>
             }
-            @if (checklistStore.urgentCount() > 0) {
+            @if (prepUrgentCount() > 0) {
               <span class="tab-urgent-dot" aria-hidden="true"></span>
             }
           </button>
@@ -146,10 +147,11 @@ import {
             [totalCount]="checklistStore.totalCount()"
             [doneCount]="checklistStore.doneCount()"
             [progressPercent]="checklistStore.progressPercent()"
-            [urgentCount]="checklistStore.urgentCount()"
+            [urgentCount]="prepUrgentCount()"
             [loading]="checklistStore.loading()"
             [mutating]="checklistStore.mutating()"
             [createSuccessSeq]="createSuccessSeq()"
+            [updateSuccessSeq]="updateSuccessSeq()"
             (itemCreated)="onItemCreated(trip.id, $event)"
             (itemToggled)="onItemToggled($event)"
             (itemUpdated)="onItemUpdated($event)"
@@ -359,6 +361,7 @@ export class TripBriefPageComponent implements OnInit {
   protected readonly libraryModalMode = signal<'import' | 'save-current'>('import');
   protected readonly importFeedback = signal<string | null>(null);
   protected readonly createSuccessSeq = signal(0);
+  protected readonly updateSuccessSeq = signal(0);
   protected readonly saveCompletedSeq = signal(0);
   protected readonly localNameCardItem = signal<ItineraryItem | null>(null);
   protected readonly localNameCardData = computed<LocalNameCardData | null>(() => {
@@ -368,6 +371,10 @@ export class TripBriefPageComponent implements OnInit {
 
   protected readonly deadlineAlerts = computed<TripDeadlineAlert[]>(() =>
     extractTripDeadlineAlerts(this.store.trip()),
+  );
+
+  protected readonly prepUrgentCount = computed<number>(
+    () => this.checklistStore.urgentCount() + countUrgentDeadlineAlerts(this.deadlineAlerts()),
   );
 
   protected readonly currentTripEntries = computed<ChecklistListEntry[]>(() =>
@@ -440,10 +447,13 @@ export class TripBriefPageComponent implements OnInit {
   }
 
   protected async onItemUpdated(event: UpdateChecklistItemEvent): Promise<void> {
-    await this.checklistStore.updateItem(event.itemId, {
+    const updated = await this.checklistStore.updateItem(event.itemId, {
       title: event.title,
       due_date: event.due_date,
     });
+    if (updated) {
+      this.updateSuccessSeq.update((seq) => seq + 1);
+    }
   }
 
   protected async onItemDeleted(itemId: string): Promise<void> {

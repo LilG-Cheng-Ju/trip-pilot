@@ -33,6 +33,7 @@ export interface ChecklistRuntime {
   mutationSeq: number;
   pendingMutations: number;
   toggleSeqById: Map<string, number>;
+  inFlightTogglesById: Map<string, number>;
 }
 
 export function createChecklistRuntime(): ChecklistRuntime {
@@ -43,15 +44,17 @@ export function createChecklistRuntime(): ChecklistRuntime {
     mutationSeq: 0,
     pendingMutations: 0,
     toggleSeqById: new Map<string, number>(),
+    inFlightTogglesById: new Map<string, number>(),
   };
 }
 
 export function beginChecklistMutation(
   store: WritableStateSource<ChecklistState>,
   runtime: ChecklistRuntime,
+  options: { itemMutation?: boolean } = {},
 ): { epoch: number; seq: number } {
   const epoch = runtime.sessionEpoch;
-  const seq = ++runtime.mutationSeq;
+  const seq = options.itemMutation === false ? runtime.mutationSeq : ++runtime.mutationSeq;
   runtime.pendingMutations += 1;
   patchState(store, { mutating: true, error: null });
   return { epoch, seq };

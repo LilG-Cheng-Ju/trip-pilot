@@ -10,6 +10,8 @@ from sqlalchemy import select, update
 
 from app.models import DayOption, Expense, ItemType, ItineraryItem, TripDay
 from app.schemas.trip import (
+    DETAIL_MODEL_BY_TYPE,
+    BaseItemDetails,
     ItineraryItemCreate,
     ItineraryItemMoveRequest,
     ItineraryItemUpdate,
@@ -184,37 +186,83 @@ class ItineraryItemsMixin(TripServiceBase):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Itinerary item not found"
             )
-        was_stay = item.type == ItemType.STAY.value
+        prev_type = ItemType(item.type)
+        was_stay = prev_type == ItemType.STAY
         updates = payload.model_dump(exclude_unset=True)
         if "type" in updates and updates["type"] is not None:
             updates["type"] = updates["type"].value
-        next_type = updates.get("type", item.type)
+        elif "type" in updates:
+            updates.pop("type")
+        effective_type = ItemType(updates.get("type", item.type))
+        type_changed = effective_type != prev_type
+
+        incoming_details = updates.get("details")
+        has_details_patch = "details" in updates and incoming_details is not None
+        if "details" in updates and incoming_details is None:
+            updates.pop("details")
+
         iata_changed = False
-        if "details" in updates and updates["details"] is not None:
+        if has_details_patch or type_changed:
+            existing_details = dict(item.details or {})
+            merged_details = dict(existing_details)
+            if type_changed:
+                # Drop typed keys that belong exclusively to the old ItemType.
+                prev_fields = set(
+                    DETAIL_MODEL_BY_TYPE.get(prev_type, BaseItemDetails).model_fields
+                )
+                next_fields = set(
+                    DETAIL_MODEL_BY_TYPE.get(
+                        effective_type, BaseItemDetails
+                    ).model_fields
+                )
+                for stale_key in prev_fields - next_fields:
+                    merged_details.pop(stale_key, None)
+
+            if has_details_patch and incoming_details is not None:
+                for key, val in incoming_details.items():
+                    if val is None:
+                        merged_details.pop(key, None)
+                    else:
+                        merged_details[key] = val
+
             try:
-                new_details = validate_item_details_for_type(
-                    ItemType(next_type), updates["details"]
+                validated_details = validate_item_details_for_type(
+                    effective_type, merged_details
                 )
             except ValidationError as exc:
                 raise HTTPException(
                     status_code=422,
                     detail=json.loads(exc.json()),
                 ) from exc
-            iata_changed = next_type == ItemType.FLIGHT.value and (
-                next_type != item.type
-                or norm_iata(new_details.get("origin_iata"))
-                != norm_iata(item.details.get("origin_iata"))
-                or norm_iata(new_details.get("dest_iata"))
-                != norm_iata(item.details.get("dest_iata"))
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=str(exc),
+                ) from exc
+
+            iata_changed = effective_type == ItemType.FLIGHT and (
+                type_changed
+                or norm_iata(validated_details.get("origin_iata"))
+                != norm_iata(existing_details.get("origin_iata"))
+                or norm_iata(validated_details.get("dest_iata"))
+                != norm_iata(existing_details.get("dest_iata"))
             )
-            updates["details"] = enrich_flight_details(
-                next_type, new_details, recompute_distance=iata_changed
-            )
-            if (
-                iata_changed
-                and "latitude" not in updates
-                and "longitude" not in updates
+            if iata_changed and not (
+                incoming_details is not None
+                and incoming_details.get("airport_role") is not None
             ):
+                validated_details.pop("airport_role", None)
+
+            updates["details"] = enrich_flight_details(
+                effective_type.value,
+                validated_details,
+                recompute_distance=iata_changed,
+            )
+            has_explicit_coords = (
+                updates.get("latitude") is not None
+                and updates.get("longitude") is not None
+            )
+            if iata_changed and not has_explicit_coords:
                 home_country = await self._user_home_country(user_id)
                 lat, lng = resolve_flight_airport_coords(
                     updates["details"], home_country=home_country
@@ -307,6 +355,11 @@ class ItineraryItemsMixin(TripServiceBase):
         if option is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Day option not found"
+            )
+        if len(item_ids) != len(set(item_ids)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="item_ids must not contain duplicate IDs",
             )
         items_by_id = {item.id: item for item in option.items}
         if set(item_ids) != set(items_by_id.keys()):

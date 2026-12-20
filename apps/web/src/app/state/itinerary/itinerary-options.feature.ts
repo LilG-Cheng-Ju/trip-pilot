@@ -11,6 +11,7 @@ import {
   commitTripState,
   isCurrentItineraryMutation,
   recordItineraryError,
+  refreshTripSilently,
 } from './itinerary.state';
 
 /** Day and Plan A/B option management methods for ItineraryStore. */
@@ -143,6 +144,12 @@ export function withItineraryOptions() {
             if (!latest || latest.id !== trip.id) {
               return;
             }
+            const targetDay = latest.days.find((d) => d.id === updatedDay.id);
+            const deletedOption = targetDay?.options.find((opt) => opt.id === optionId);
+            const wasActiveOption = targetDay?.active_option_id === optionId;
+            const deletedOptionHadStay = Boolean(
+              deletedOption?.items.some((it) => it.type === 'STAY'),
+            );
             const nextTrip: TripDetail = {
               ...latest,
               days: latest.days.map((d) => (d.id === updatedDay.id ? updatedDay : d)),
@@ -156,6 +163,9 @@ export function withItineraryOptions() {
                 },
                 selectedItemId: null,
               });
+            }
+            if (wasActiveOption && deletedOptionHadStay) {
+              void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
             }
           } catch (err) {
             if (isCurrentItineraryMutation(store._runtime, guard)) {
@@ -210,6 +220,12 @@ export function withItineraryOptions() {
             if (!latest || latest.id !== trip.id) {
               return;
             }
+            const deletedDay = latest.days.find((d) => d.id === dayId);
+            const deletedDayHadStay = Boolean(
+              deletedDay?.options.some((opt) =>
+                opt.items.some((it) => it.type === 'STAY'),
+              ),
+            );
             const remaining = latest.days.filter((d) => d.id !== dayId);
             if (remaining.length === latest.days.length) {
               return;
@@ -242,6 +258,9 @@ export function withItineraryOptions() {
               selectedItemId: null,
               error: null,
             });
+            if (deletedDayHadStay) {
+              void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
+            }
           } catch (err) {
             if (isCurrentItineraryMutation(store._runtime, guard)) {
               recordItineraryError(store, err, 'Failed to delete day');
@@ -295,6 +314,16 @@ export function withItineraryOptions() {
             if (!latest || latest.id !== trip.id) {
               return;
             }
+            const prevDay = latest.days.find((d) => d.id === updatedDay.id);
+            const switched = prevDay?.active_option_id !== updatedDay.active_option_id;
+            const dayHasStay = Boolean(
+              prevDay?.options.some((opt) =>
+                opt.items.some((it) => it.type === 'STAY'),
+              ) ||
+                updatedDay.options.some((opt) =>
+                  opt.items.some((it) => it.type === 'STAY'),
+                ),
+            );
             const nextTrip: TripDetail = {
               ...latest,
               days: latest.days.map((d) =>
@@ -304,6 +333,9 @@ export function withItineraryOptions() {
               ),
             };
             commitTripState(store, cache, nextTrip);
+            if (switched && dayHasStay) {
+              void refreshTripSilently(store, api, cache, store._runtime, nextTrip.id);
+            }
           } catch (err) {
             if (isCurrentItineraryMutation(store._runtime, guard)) {
               recordItineraryError(store, err, 'Failed to switch active plan');
