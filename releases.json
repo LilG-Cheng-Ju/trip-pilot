@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.14.2-beta",
+    "date": "2026-12-27",
+    "title": {
+      "zh-TW": "介面標題文案精簡優化",
+      "en": "Cleaner Traditional Chinese UI Copy"
+    },
+    "changes": {
+      "zh-TW": [
+        "精簡足跡與花費頁的區塊標題，移除多餘的報表感用詞",
+        "統一行程操作、分享視窗與後台確認對話框的標題語氣"
+      ],
+      "en": [
+        "Tightens Traditional Chinese section headings across Logbook and Expenses for natural readability",
+        "Aligns dialog titles across itinerary actions, sharing, and admin confirmations"
+      ]
+    }
+  },
+  {
     "version": "0.14.1-beta",
     "date": "2026-12-27",
     "title": {

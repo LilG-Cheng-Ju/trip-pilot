@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.2-beta (2026-12-27) — 介面標題文案精簡優化
+*Cleaner Traditional Chinese UI Copy*
+
+- 精簡足跡與花費頁的區塊標題，移除多餘的報表感用詞
+- 統一行程操作、分享視窗與後台確認對話框的標題語氣
+
 ## v0.14.1-beta (2026-12-27) — 足跡飛行里程補算與神戶機場支援
 *Flight Mileage Fix & Kobe Airport*
 
