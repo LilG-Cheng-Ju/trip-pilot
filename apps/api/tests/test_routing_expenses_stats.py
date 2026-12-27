@@ -1278,3 +1278,121 @@ async def test_stats_excludes_archived_trips_and_handles_empty_countries_and_cro
     assert stats_2026["total_trips"] == 0
     assert stats_2026["total_travel_days"] == 0
     assert stats_2026["total_spend_home"] == "0.00"
+
+
+@pytest.mark.asyncio
+async def test_stats_flight_distance_fallback_and_ukb_airport(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """T-31: Stats fallback computes missing flight distance and supports UKB."""
+    from sqlalchemy import update
+
+    from app.core.database import get_db
+    from app.models import ItineraryItem
+    from app.services.airport_service import compute_flight_distance_km
+
+    # Verify UKB (Kobe Airport) is searchable via the public airport catalog.
+    ukb_resp = await api_client.get("/api/v1/airports/search?q=UKB")
+    assert ukb_resp.status_code == 200
+    ukb_results = ukb_resp.json()
+    assert ukb_results and ukb_results[0]["iata"] == "UKB"
+    assert ukb_results[0]["country_code"] == "JP"
+
+    trip = (
+        await api_client.post(
+            "/api/v1/trips",
+            headers=dev_headers,
+            json={
+                "title": "2025 Legacy Flights & Kobe",
+                "country_codes": ["CZ", "JP"],
+                "start_date": "2025-05-01",
+                "end_date": "2025-05-02",
+            },
+        )
+    ).json()
+    day1_opt = trip["days"][0]["active_option_id"]
+
+    async def _add_flight(title: str, details: dict[str, object]) -> str:
+        resp = await api_client.post(
+            f"/api/v1/options/{day1_opt}/items",
+            headers=dev_headers,
+            json={"type": "FLIGHT", "title": title, "details": details},
+        )
+        assert resp.status_code == 201
+        return str(resp.json()["id"])
+
+    # (a) Legacy TPE->PRG with omitted distance_km
+    f_missing = await _add_flight(
+        "Legacy TPE->PRG", {"origin_iata": "TPE", "dest_iata": "PRG"}
+    )
+    # (b) PRG->TPE variants with 0, None, and boolean True distance_km
+    f_zero = await _add_flight(
+        "Zero PRG->TPE", {"origin_iata": "PRG", "dest_iata": "TPE"}
+    )
+    f_none = await _add_flight(
+        "None PRG->TPE", {"origin_iata": "PRG", "dest_iata": "TPE"}
+    )
+    f_bool = await _add_flight(
+        "Bool PRG->TPE", {"origin_iata": "PRG", "dest_iata": "TPE"}
+    )
+    # (c) TPE->UKB with omitted distance_km (should resolve via airports.json)
+    f_ukb = await _add_flight(
+        "JX834 TPE->UKB", {"origin_iata": "TPE", "dest_iata": "UKB"}
+    )
+    # (d) Positive stored distance_km should be preserved as-is
+    await _add_flight(
+        "Stored TPE->NRT",
+        {"origin_iata": "TPE", "dest_iata": "NRT", "distance_km": 2500.5},
+    )
+    # (e) Unknown IATA and identical origin==dest contribute 0 safely
+    await _add_flight(
+        "Unknown TPE->ZZZ", {"origin_iata": "TPE", "dest_iata": "ZZZ"}
+    )
+    await _add_flight(
+        "Same TPE->TPE", {"origin_iata": "TPE", "dest_iata": "TPE"}
+    )
+
+    # Simulate legacy persisted rows with missing/non-positive/boolean distance_km.
+    transport = api_client._transport
+    db_gen = transport.app.dependency_overrides[get_db]()  # type: ignore[attr-defined]
+    session = await anext(db_gen)
+    try:
+        legacy_patches: list[tuple[str, dict[str, object]]] = [
+            (f_missing, {"origin_iata": "TPE", "dest_iata": "PRG"}),
+            (f_zero, {"origin_iata": "PRG", "dest_iata": "TPE", "distance_km": 0}),
+            (f_none, {"origin_iata": "PRG", "dest_iata": "TPE", "distance_km": None}),
+            (f_bool, {"origin_iata": "PRG", "dest_iata": "TPE", "distance_km": True}),
+            (f_ukb, {"origin_iata": "TPE", "dest_iata": "UKB"}),
+        ]
+        for item_id, raw_details in legacy_patches:
+            await session.execute(
+                update(ItineraryItem)
+                .where(ItineraryItem.id == item_id)
+                .values(details=raw_details)
+            )
+        await session.commit()
+    finally:
+        await db_gen.aclose()
+
+    stats = (
+        await api_client.get("/api/v1/stats?year=2025", headers=dev_headers)
+    ).json()
+
+    tpe_prg = compute_flight_distance_km("TPE", "PRG")
+    tpe_ukb = compute_flight_distance_km("TPE", "UKB")
+    assert tpe_prg is not None and tpe_prg > 8500.0
+    assert tpe_ukb is not None and 1600.0 <= tpe_ukb <= 1800.0
+
+    expected_km = round(tpe_prg * 4 + tpe_ukb + 2500.5, 2)
+    assert stats["flight_count"] == 8
+    assert stats["total_flight_distance_km"] == pytest.approx(expected_km, abs=0.02)
+
+    routes = {
+        (r["origin_iata"], r["dest_iata"]): r["count"]
+        for r in stats["flight_routes"]
+    }
+    assert routes[("TPE", "PRG")] == 4
+    assert routes[("TPE", "UKB")] == 1
+    assert routes[("TPE", "NRT")] == 1
+    assert ("TPE", "ZZZ") not in routes
+    assert ("TPE", "TPE") not in routes

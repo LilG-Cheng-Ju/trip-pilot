@@ -17,7 +17,7 @@ from app.schemas.stats import (
     TravelStatsResponse,
     TripStatSummary,
 )
-from app.services.airport_service import AirportEntry, get_airport
+from app.services.airport_service import AirportEntry, get_airport, haversine_km
 from app.services.expense_service import compute_user_share_home, resolve_home_rates
 
 _HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
@@ -223,37 +223,60 @@ class StatsService:
                         continue
                     if item.type == ItemType.FLIGHT.value:
                         flight_count += 1
-                        dist = item.details.get("distance_km")
-                        if isinstance(dist, (int, float)):
-                            total_flight_km += float(dist)
                         origin_raw = item.details.get("origin_iata")
                         dest_raw = item.details.get("dest_iata")
-                        if isinstance(origin_raw, str) and isinstance(dest_raw, str):
-                            origin_ap = get_airport(origin_raw)
-                            dest_ap = get_airport(dest_raw)
-                            if (
-                                origin_ap
-                                and dest_ap
-                                and origin_ap.iata != dest_ap.iata
-                                and has_flight_landed(
-                                    day.date,
-                                    item.start_time,
-                                    item.end_time,
-                                    origin_ap,
-                                    dest_ap,
-                                    effective_now,
-                                )
-                            ):
-                                first_ap, second_ap = _canonical_flight_pair(
-                                    origin_ap, dest_ap, home_country
-                                )
-                                key = (first_ap.iata, second_ap.iata)
-                                prev = route_map.get(key)
-                                route_map[key] = (
-                                    first_ap,
-                                    second_ap,
-                                    (prev[2] + 1) if prev else 1,
-                                )
+                        origin_ap = (
+                            get_airport(origin_raw)
+                            if isinstance(origin_raw, str)
+                            else None
+                        )
+                        dest_ap = (
+                            get_airport(dest_raw)
+                            if isinstance(dest_raw, str)
+                            else None
+                        )
+                        dist = item.details.get("distance_km")
+                        if (
+                            isinstance(dist, (int, float))
+                            and not isinstance(dist, bool)
+                            and float(dist) > 0
+                        ):
+                            total_flight_km += float(dist)
+                        elif (
+                            origin_ap is not None
+                            and dest_ap is not None
+                            and origin_ap.iata != dest_ap.iata
+                        ):
+                            # Fallback Great-Circle distance when distance_km is absent.
+                            total_flight_km += haversine_km(
+                                origin_ap.latitude,
+                                origin_ap.longitude,
+                                dest_ap.latitude,
+                                dest_ap.longitude,
+                            )
+                        if (
+                            origin_ap is not None
+                            and dest_ap is not None
+                            and origin_ap.iata != dest_ap.iata
+                            and has_flight_landed(
+                                day.date,
+                                item.start_time,
+                                item.end_time,
+                                origin_ap,
+                                dest_ap,
+                                effective_now,
+                            )
+                        ):
+                            first_ap, second_ap = _canonical_flight_pair(
+                                origin_ap, dest_ap, home_country
+                            )
+                            key = (first_ap.iata, second_ap.iata)
+                            prev = route_map.get(key)
+                            route_map[key] = (
+                                first_ap,
+                                second_ap,
+                                (prev[2] + 1) if prev else 1,
+                            )
 
             self_member = next((m for m in trip.members if m.is_default_self), None)
             self_member_id = self_member.id if self_member is not None else None

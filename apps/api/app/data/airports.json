@@ -7,6 +7,7 @@
   {"iata": "NRT", "name": "Narita International Airport", "city": "Tokyo", "country_code": "JP", "latitude": 35.7647, "longitude": 140.3864, "timezone": "Asia/Tokyo"},
   {"iata": "KIX", "name": "Kansai International Airport", "city": "Osaka", "country_code": "JP", "latitude": 34.4273, "longitude": 135.2440, "timezone": "Asia/Tokyo"},
   {"iata": "ITM", "name": "Osaka International Airport (Itami)", "city": "Osaka", "country_code": "JP", "latitude": 34.7855, "longitude": 135.4382, "timezone": "Asia/Tokyo"},
+  {"iata": "UKB", "name": "Kobe Airport", "city": "Kobe", "country_code": "JP", "latitude": 34.6328, "longitude": 135.2239, "timezone": "Asia/Tokyo"},
   {"iata": "CTS", "name": "New Chitose Airport", "city": "Sapporo", "country_code": "JP", "latitude": 42.7752, "longitude": 141.6923, "timezone": "Asia/Tokyo"},
   {"iata": "FUK", "name": "Fukuoka Airport", "city": "Fukuoka", "country_code": "JP", "latitude": 33.5859, "longitude": 130.4507, "timezone": "Asia/Tokyo"},
   {"iata": "OKA", "name": "Naha Airport", "city": "Okinawa", "country_code": "JP", "latitude": 26.1958, "longitude": 127.6459, "timezone": "Asia/Tokyo"},

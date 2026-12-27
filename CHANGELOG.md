@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.1-beta (2026-12-27) — 足跡飛行里程補算與神戶機場支援
+*Flight Mileage Fix & Kobe Airport*
+
+- 修正舊航班未存里程時統計漏計的問題，足跡總里程自動補齊
+- 新增神戶機場（UKB）代碼與航線支援，進出關西更完整
+
 ## v0.14.0-beta (2026-12-21) — 本地快取秒開與連線狀態分級
 *Instant Offline Opening & Smart Sync*
 

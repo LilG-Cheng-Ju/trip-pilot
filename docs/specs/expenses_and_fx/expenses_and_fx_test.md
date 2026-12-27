@@ -164,6 +164,13 @@
 - **When**: `splitDraft.reset()` runs after submission.
 - **Then**: `splitType` reverts to `'PERSONAL'` alongside `paidByMemberId`, `selectedMemberIds`, and `lockedMemberIds`.
 
+### `T-31`: `StatsService` dynamically falls back to `haversine_km` when `details.distance_km` is missing/non-positive and includes `UKB` Kobe Airport
+- **Linked Rules**: `R-14` (and `trips_and_itinerary` `R-18`)
+- **Status**: `[COVERED]` — `apps/api/tests/test_routing_expenses_stats.py::test_stats_flight_distance_fallback_and_ukb_airport`
+- **Given**: Selected active-option `FLIGHT` items including: (a) a legacy `TPE -> PRG` flight whose `details` omits `distance_km`; (b) a `PRG -> TPE` flight with `details.distance_km = 0` or `None` or boolean `True`; (c) a `TPE -> UKB` (Kobe Airport) flight with omitted `distance_km`; (d) a `TPE -> NRT` flight with a positive stored `details.distance_km`; and (e) a flight with an unknown IATA code (`TPE -> ZZZ`) or identical `TPE -> TPE`.
+- **When**: `GET /api/v1/stats` aggregates `total_flight_distance_km` and `flight_routes`.
+- **Then**: (a), (b), and (c) dynamically compute Great-Circle distance via `haversine_km` (ignoring boolean `True`) and add it to `total_flight_distance_km`; (c) resolves `UKB` in `airports.json` and appears in landed `flight_routes`; (d) preserves its positive stored `details.distance_km`; and (e) contributes `0` km without erroring or emitting a route.
+
 ---
 
 ## 3. Failure & Security
