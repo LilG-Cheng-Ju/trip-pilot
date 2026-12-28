@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.8-beta (2026-12-29) — AI 平台分頁提示與連線清單微調
+*AI Platform Tabs & Connections Polish*
+
+- 修正平台分頁選中底線與手機版右緣滑動提示，並精簡已授權連線的圖示與日期排版
+
 ## v0.14.7-beta (2026-12-28) — AI 連線設定手機版排版優化
 *Mobile AI Setup Layout Polish*
 

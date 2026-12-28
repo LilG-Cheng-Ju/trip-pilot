@@ -70,18 +70,18 @@
     }
   ],
   "appData": {
-    "version": "0.14.7-beta",
-    "date": "2026-12-28",
+    "version": "0.14.8-beta",
+    "date": "2026-12-29",
     "title": {
-      "zh-TW": "AI 連線設定手機版排版優化",
-      "en": "Mobile AI Setup Layout Polish"
+      "zh-TW": "AI 平台分頁提示與連線清單微調",
+      "en": "AI Platform Tabs & Connections Polish"
     },
     "changes": {
       "zh-TW": [
-        "調整設定頁平台分頁列為單行滑動樣式，並修正手機版網址與授權清單換行"
+        "修正平台分頁選中底線與手機版右緣滑動提示，並精簡已授權連線的圖示與日期排版"
       ],
       "en": [
-        "Refines the AI platform switcher to a single-row underline bar and cleans up mobile line wrapping"
+        "Fixes the active platform underline, adds a mobile scroll hint, and tightens active connection rows"
       ]
     }
   }

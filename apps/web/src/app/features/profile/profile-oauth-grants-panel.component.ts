@@ -273,18 +273,13 @@ import {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .grant-brand-slot {
-      width: 28px;
-      height: 28px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: var(--radius-sm);
-      background: var(--color-surface-alt);
-      border: 1px solid var(--color-border-soft);
       color: var(--color-heading);
       flex-shrink: 0;
     }
@@ -303,7 +298,6 @@ import {
       display: flex;
       flex-direction: column;
       gap: 4px;
-      padding-left: 38px;
     }
 
     .grant-name {
@@ -331,15 +325,12 @@ import {
     .grant-meta {
       margin: 0;
       display: flex;
-      flex-direction: column;
-      gap: 2px;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
       font-family: var(--font-mono);
       font-size: 0.72rem;
       color: var(--color-text-muted);
-    }
-
-    .meta-sep {
-      display: none;
     }
 
     .pill-btn {
@@ -377,17 +368,6 @@ import {
     @media (min-width: 640px) {
       .panel:not(.is-embedded) {
         padding: var(--space-5);
-      }
-
-      .grant-meta {
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .meta-sep {
-        display: inline;
       }
     }
   `,
