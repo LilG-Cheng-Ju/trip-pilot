@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRouteSnapshot,
   CanActivateFn,
+  convertToParamMap,
   provideRouter,
   Router,
   RouterStateSnapshot,
@@ -24,7 +25,7 @@ import { UserProfile } from '../models/tripilot.models';
 import { BackendWakeService } from '../network/backend-wake.service';
 import { ConnectivityService } from '../network/connectivity.service';
 import { AuthSessionService } from './auth-session.service';
-import { adminGuard, authGuard, inviteGuard } from './auth.guard';
+import { adminGuard, authGuard, inviteGuard, oauthConsentGuard } from './auth.guard';
 import { SessionCleanupService } from './session-cleanup.service';
 
 function makeProfile(overrides?: Partial<UserProfile>): UserProfile {
@@ -452,5 +453,77 @@ describe('authGuard, inviteGuard, and adminGuard access matrix', () => {
       expect(spy).toHaveBeenCalledTimes(1);
     }
     expect(navSpy).toHaveBeenCalledWith('/login');
+  });
+
+  it('oauthConsentGuard strictly requires live-verified active member, rejects cache/offline bypass, and preserves returnUrl across /login and /invite', async () => {
+    const authStore = TestBed.inject(AuthStore);
+    const cache = TestBed.inject(OfflineCacheService);
+    const consentUrl = '/oauth/consent?request_id=opaque-req-1';
+
+    // 1. Unauthenticated -> /login?returnUrl=/oauth/consent?request_id=...
+    authenticated.set(false);
+    const unauth = await runGuard(oauthConsentGuard, consentUrl);
+    expect((unauth as UrlTree).toString()).toBe(
+      '/login?returnUrl=%2Foauth%2Fconsent%3Frequest_id%3Dopaque-req-1',
+    );
+    expect(getMeMock).not.toHaveBeenCalled();
+
+    // 2. Cached SWR member profile is NEVER trusted without live /me verification.
+    authenticated.set(true);
+    cache.set(CACHED_ME_STORAGE_KEY, {
+      sessionKey: 'firebase-uid:uid-traveler-1',
+      profile: makeProfile({ role: 'OWNER' }),
+    });
+    authStore.hydrateCachedMemberProfile();
+    expect(authStore.isProfileLiveVerified()).toBe(false);
+
+    // Offline mode fails closed to /login (never allows offline consent).
+    setNavigatorOnline(false);
+    getMeMock.mockRejectedValueOnce(new Error('Network offline'));
+    const offlineConsent = await runGuard(oauthConsentGuard, consentUrl);
+    expect((offlineConsent as UrlTree).toString()).toBe(
+      '/login?returnUrl=%2Foauth%2Fconsent%3Frequest_id%3Dopaque-req-1',
+    );
+    expect(getMeMock).toHaveBeenCalledTimes(1);
+
+    // 3. Online 401 fails closed to /login with returnUrl.
+    setNavigatorOnline(true);
+    authStore.reset();
+    getMeMock.mockRejectedValueOnce(makeHttpError('Expired JWT', 401));
+    const online401 = await runGuard(oauthConsentGuard, consentUrl);
+    expect((online401 as UrlTree).toString()).toBe(
+      '/login?returnUrl=%2Foauth%2Fconsent%3Frequest_id%3Dopaque-req-1',
+    );
+
+    // 4. Live USER redirects to /invite preserving returnUrl.
+    authStore.reset();
+    getMeMock.mockResolvedValueOnce(makeProfile({ role: 'USER' }));
+    const uninvited = await runGuard(oauthConsentGuard, consentUrl);
+    expect((uninvited as UrlTree).toString()).toBe(
+      '/invite?returnUrl=%2Foauth%2Fconsent%3Frequest_id%3Dopaque-req-1',
+    );
+
+    // 5. Live 403 suspended redirects to /invite preserving returnUrl.
+    authStore.reset();
+    getMeMock.mockRejectedValueOnce(makeHttpError('Account has been suspended', 403));
+    const suspended = await runGuard(oauthConsentGuard, consentUrl);
+    expect((suspended as UrlTree).toString()).toBe(
+      '/invite?returnUrl=%2Foauth%2Fconsent%3Frequest_id%3Dopaque-req-1',
+    );
+
+    // 6. Live verified FRIEND activates /oauth/consent and inviteGuard honors returnUrl.
+    authStore.reset();
+    getMeMock.mockResolvedValueOnce(makeProfile({ role: 'FRIEND' }));
+    expect(await runGuard(oauthConsentGuard, consentUrl)).toBe(true);
+
+    const inviteReturn = await TestBed.runInInjectionContext(() =>
+      inviteGuard(
+        {
+          queryParamMap: convertToParamMap({ returnUrl: consentUrl }),
+        } as unknown as ActivatedRouteSnapshot,
+        { url: `/invite?returnUrl=${encodeURIComponent(consentUrl)}` } as RouterStateSnapshot,
+      ),
+    );
+    expect((inviteReturn as UrlTree).toString()).toBe(consentUrl);
   });
 });

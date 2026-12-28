@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.3-beta (2026-12-28) — AI 工具 OAuth 一鍵授權連線
+*One-Click OAuth Sign-In for AI Assistants*
+
+- 支援 AI 工具透過 OAuth 直接授權連線，免手動複製金鑰
+- 新增授權確認頁，連線前可自由勾選要開放的行程與記帳權限
+- 設定頁新增已連線 AI 工具清單，隨時可查看上次使用並一鍵移除
+
 ## v0.14.2-beta (2026-12-27) — 介面標題文案精簡優化
 *Cleaner Traditional Chinese UI Copy*
 

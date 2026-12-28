@@ -29,9 +29,13 @@ export class ThemeService {
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly systemDark = signal<boolean>(this.readInitialSystemDark());
+  private readonly forceSystemTheme = signal<boolean>(false);
   readonly preference = signal<ThemePreference>(this.readStoredPreference());
 
   readonly resolvedTheme = computed<ResolvedTheme>(() => {
+    if (this.forceSystemTheme()) {
+      return this.systemDark() ? 'dark' : 'light';
+    }
     const pref = this.preference();
     if (pref === 'system') {
       return this.systemDark() ? 'dark' : 'light';
@@ -64,6 +68,17 @@ export class ThemeService {
     this.preference.set(next);
     this.writeStoredPreference(next);
 
+    const nextResolved = this.resolvedTheme();
+    if (nextResolved !== prevResolved) {
+      this.suppressTransitionsBriefly();
+    }
+    this.applyThemeToDom(nextResolved);
+  }
+
+  /** Temporarily follow browser prefers-color-scheme (e.g. on standalone OAuth consent) without overwriting saved preference. */
+  setForceSystemTheme(enabled: boolean): void {
+    const prevResolved = this.resolvedTheme();
+    this.forceSystemTheme.set(enabled);
     const nextResolved = this.resolvedTheme();
     if (nextResolved !== prevResolved) {
       this.suppressTransitionsBriefly();

@@ -21,6 +21,7 @@ import {
 import { filter, map } from 'rxjs';
 
 import { AuthSessionService } from './core/auth/auth-session.service';
+import { isPublicOrAuthGateUrl } from './core/auth/return-url.utils';
 import { SessionCleanupService } from './core/auth/session-cleanup.service';
 import { APP_VERSION, IS_BETA } from './core/config/app-version';
 import { LATEST_RELEASE_NOTE } from './core/config/latest-release.generated';
@@ -151,10 +152,10 @@ export class App {
     { initialValue: this.router.url },
   );
 
-  /** Hide topbar, avatar, and bottom nav on public share links, auth/invite gates, or signed-out cloud states. */
+  /** Hide topbar, avatar, and bottom nav on public share links, auth/invite/OAuth gates, or signed-out cloud states. */
   protected readonly hideAppChrome = computed(() => {
     const url = this.currentUrl();
-    if (url.startsWith('/s/') || url.startsWith('/login') || url.startsWith('/invite')) {
+    if (isPublicOrAuthGateUrl(url)) {
       return true;
     }
     return this.auth.isFirebaseEnabled() && !this.auth.isAuthenticated();

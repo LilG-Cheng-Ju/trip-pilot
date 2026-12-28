@@ -5,6 +5,7 @@
 - **Status**: `Approved`
 - **Test Suites Inspected**:
   - `apps/api/tests/test_mcp_and_llms.py`
+  - `apps/api/tests/test_oauth.py`
   - `apps/api/tests/test_ops_security.py`
   - `apps/api/tests/test_http_resilience.py`
   - `apps/api/tests/test_healthz.py`
@@ -16,8 +17,8 @@
 
 ## Coverage Summary
 
-- **Total Scenarios**: `35` (`T-01`..`T-35`)
-- **`[COVERED]`**: `29`
+- **Total Scenarios**: `43` (`T-01`..`T-43`)
+- **`[COVERED]`**: `37`
 - **`[MISSING TEST]`**: `6` (`T-15`..`T-17`, `T-19`, `T-20`, `T-22`)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
@@ -321,3 +322,70 @@
 - **Then**: The 2nd `search_places` call returns HTTP `200` with `result.isError == True` (`"Rate limit exceeded..."`) rather than HTTP `429` + `Retry-After` (Intentional As-Is); the unexpected `RuntimeError` rolls back `ctx.db` and returns `"Unexpected server error while executing tool."`.
 - **Covered By**:
   - `apps/api/tests/test_mcp_and_llms.py::test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback`
+
+### T-36: Decoupled `app/oauth/` Zero-Domain-Import Boundary `[COVERED]`
+- **Linked Rules**: `R-35`
+- **Given**: All Python modules under `apps/api/app/oauth/`.
+- **When**: Static source inspection checks imports against forbidden Tripilot domain modules (`app.models`, `app.core.auth`, `app.core.config`, `app.core.rate_limit`, `app.services`, `app.repositories`, `app.api`).
+- **Then**: Zero forbidden imports exist across all `app/oauth/*.py` modules.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_oauth_package_is_decoupled_from_tripilot_domains`
+
+### T-37: RFC 9728 / RFC 8414 Discovery Metadata, `POST /mcp` `WWW-Authenticate` & `PUBLIC_BASE_URL` `[COVERED]`
+- **Linked Rules**: `R-02`, `R-16`, `R-18`, `R-19`, `R-36`
+- **Given**: A `PROD` app configured with `PUBLIC_BASE_URL="https://api.tripilot.example"`.
+- **When**: Clients request `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/mcp`, `GET /.well-known/oauth-authorization-server`, `POST /mcp` (unauthenticated and invalid token), `GET /llms.txt`, and `GET /gpt-openapi.json`.
+- **Then**: Discovery endpoints advertise canonical `PUBLIC_BASE_URL` metadata; `POST /mcp` returns `401` with `WWW-Authenticate: Bearer [error="invalid_token", ]resource_metadata="https://api.tripilot.example/.well-known/oauth-protected-resource/mcp"`; `/llms.txt` documents OAuth 2.1; `/gpt-openapi.json` excludes `/api/v1/oauth` and stays `<= 30` ops.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_discovery_metadata_www_authenticate_and_public_base_url`
+
+### T-38: Scoped `_PublicOAuthCorsMiddleware` & `/oauth/*` `Cache-Control: no-store` / `Pragma: no-cache` `[COVERED]`
+- **Linked Rules**: `R-25`, `R-26`
+- **Given**: Cross-origin requests from an external MCP Inspector origin vs allowed `CORS_ORIGINS`.
+- **When**: Sending `OPTIONS` preflights and requests to `/.well-known/oauth-*`, `/oauth/{register,token,revoke}`, `/mcp`, `/oauth/authorize`, and `/api/v1/trips`.
+- **Then**: Public OAuth/MCP paths return `204` / `Access-Control-Allow-Origin: *` without `Access-Control-Allow-Credentials` and expose `WWW-Authenticate` (rejecting unlisted preflight headers with `400`); `/oauth/authorize` emits no CORS; `/api/v1/*` rejects evil origins (`400`); `/oauth/*` responses always include `Cache-Control: no-store` and `Pragma: no-cache`.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_public_oauth_cors_and_no_store_headers`
+
+### T-39: RFC 7591 Dynamic Client Registration Validation, Unknown-Scope Dropping & Rate Limiting `[COVERED]`
+- **Linked Rules**: `R-34`, `R-37`
+- **Given**: `POST /oauth/register` with valid/invalid `redirect_uris`, unknown/OIDC scopes (`openid profile trips:read`), and `rate_limit_enabled=True`.
+- **When**: Clients register public or confidential clients, submit wildcard/fragment/non-loopback-HTTP/userinfo URIs, or exceed the DCR rate limit.
+- **Then**: Invalid redirect URIs/metadata return `400`; unknown scopes are silently dropped (defaulting to `ALL_SCOPES` when none remain); exceeding `oauth_register` limit returns `429` with `Retry-After`.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_dcr_validation_and_rate_limiting`
+
+### T-40: Full PKCE `S256` OAuth 2.1 -> `POST /mcp` Handshake, Scope Enforcement & Human-Route Isolation `[COVERED]`
+- **Linked Rules**: `R-02`, `R-03`, `R-38`, `R-39`
+- **Given**: A DCR public client completing `GET /oauth/authorize` -> preview -> approve (trimmed scopes) -> `POST /oauth/token` with PKCE `S256` and `resource`.
+- **When**: The client calls `POST /mcp` (`initialize`, `tools/list`, allowed & disallowed tools), sends `tp_ort_*` as bearer, and calls `require_human_auth` endpoints with `tp_oat_*`.
+- **Then**: Callback includes RFC 9207 `iss` + `state`; `tp_oat_*` executes allowed MCP tools, receives `-32003` on missing scopes, receives `403` on human-only endpoints, and `tp_ort_*` fails with `401`.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_end_to_end_pkce_mcp_scopes_and_privilege_isolation`
+
+### T-41: Authorization-Code Replay Revokes Grant & Refresh Rotation / Downscope / Reuse Detection `[COVERED]`
+- **Linked Rules**: `R-39`
+- **Given**: Issued authorization codes and rotating refresh tokens across two clients.
+- **When**: A used authorization code is replayed; a second client presents the first client's refresh token; a refresh token narrows `scope` and later re-requests original grant scopes; or a previously rotated refresh token is reused.
+- **Then**: Code replay revokes the issued grant and tokens; cross-client refresh returns `invalid_grant` without mutating the victim's grant; per-token `oauth_tokens.scopes` enforces narrowed scopes without shrinking `grant.scopes`; and refresh reuse revokes the entire grant and all active access tokens.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_authorization_code_replay_revokes_issued_grant`
+  - `apps/api/tests/test_oauth.py::test_refresh_rotation_reuse_detection_and_cross_client_isolation`
+
+### T-42: Authorize Errors, RFC 8252 Loopback Port Matching, OIDC Scope Filtering & `PROD` Fail-Closed `503` `[COVERED]`
+- **Linked Rules**: `R-36`, `R-38`
+- **Given**: `GET /oauth/authorize` requests with invalid client/redirect, missing/invalid PKCE, OIDC scopes (`openid profile email offline_access`), dynamic loopback port, mismatched `resource`, or `PROD` without `FRONTEND_BASE_URL` / HTTPS `CORS_ORIGINS`.
+- **When**: Calling `GET /oauth/authorize`.
+- **Then**: Invalid client/redirect return `400` JSON (no open redirect); valid client errors redirect with `iss` + `state`; loopback dynamic port succeeds; OIDC scopes are silently ignored; invalid `resource` redirects with `invalid_target`; unconfigured `PROD` frontend returns `503`.
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_authorize_errors_loopback_port_and_prod_fail_closed`
+
+### T-43: Static Confidential Client Basic Auth, Public Empty-Secret Basic, PKCE Downgrade, RFC 7009 Revoke & Expiry/Content-Type Guards `[COVERED]`
+- **Linked Rules**: `R-39`, `R-40`
+- **Given**: Admin-provisioned static confidential client, public `none` client, and expired tickets/codes/tokens.
+- **When**: Exchanging tokens with RFC 6749 §2.3.1 Basic auth (valid, wrong secret -> `401` + `WWW-Authenticate: Basic`, empty-secret Basic on public `none` client), sending unexpected `code_verifier` on non-PKCE static code (RFC 9700 §2.1.1), sending JSON body to `/oauth/token`, calling `/oauth/revoke` (valid, unknown, cross-client), or using expired auth request/code/access token.
+- **Then**: Valid Basic & empty-secret public Basic succeed; invalid Basic returns `401` + `WWW-Authenticate: Basic`; PKCE downgrade returns `invalid_grant`; JSON body returns `400 invalid_request`; `/oauth/revoke` revokes only client-owned grants and returns `200 {}` otherwise; expired artifacts fail cleanly (`410`/`invalid_grant`/`401`).
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_static_confidential_client_basic_auth_pkce_downgrade_and_revoke`
+  - `apps/api/tests/test_oauth.py::test_expired_auth_request_code_access_token_and_content_type`
+

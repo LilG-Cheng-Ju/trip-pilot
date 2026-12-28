@@ -25,6 +25,13 @@ from app.models.trip import (
     TripShare,
 )
 from app.models.user import ApiToken, InviteCode, User
+from app.oauth.models import (
+    OAuthAuthorizationCode,
+    OAuthAuthRequest,
+    OAuthClient,
+    OAuthGrant,
+    OAuthToken,
+)
 
 __all__ = [
     "AnnouncementLevel",
@@ -39,6 +46,11 @@ __all__ = [
     "InviteCode",
     "ItemType",
     "ItineraryItem",
+    "OAuthAuthRequest",
+    "OAuthAuthorizationCode",
+    "OAuthClient",
+    "OAuthGrant",
+    "OAuthToken",
     "RouteProfile",
     "RouteSegment",
     "SystemAnnouncement",

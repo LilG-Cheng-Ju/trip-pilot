@@ -76,6 +76,11 @@ export interface RevokeTokenRequestEvent {
             </button>
           </div>
 
+          <p class="ai-oauth-note">
+            <span class="ms-icon sm" aria-hidden="true">verified_user</span>
+            <span>{{ 'profile.aiMcpOAuthNote' | t }}</span>
+          </p>
+
           <div class="ai-actions-row">
             <button
               type="button"
@@ -422,6 +427,24 @@ export interface RevokeTokenRequestEvent {
       font-size: 0.75rem;
       color: var(--color-text-secondary);
       line-height: 1.45;
+    }
+    .ai-oauth-note {
+      margin: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--color-accent-soft);
+      border: 1px solid var(--color-accent-border);
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+      line-height: 1.45;
+    }
+    .ai-oauth-note .ms-icon {
+      margin-top: 1px;
+      color: var(--color-accent-ink);
+      flex-shrink: 0;
     }
     .connect-row {
       width: 100%;

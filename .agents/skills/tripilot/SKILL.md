@@ -5,11 +5,22 @@ description: Manage trips, daily itineraries (including Day Themes, Plan A/B day
 
 # Tripilot Agent Skill
 
-Use Tripilot's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api/v1` REST API with `Authorization: Bearer tp_pat_...` to read and update the user's travel workspace cleanly.
+Use Tripilot's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api/v1` REST API with either **MCP OAuth 2.1** (`Authorization: Bearer tp_oat_...`) or a **Personal API Token** (`Authorization: Bearer tp_pat_...`) to read and update the user's travel workspace cleanly.
 
 - **Public AI Guide**: `GET <API_URL>/llms.txt` (English quick reference)
 - **OpenAPI Schema (ChatGPT Actions / REST)**: `GET <API_URL>/gpt-openapi.json`
 - **Remote MCP (Streamable HTTP / JSON-RPC 2.0)**: `POST <API_URL>/mcp`
+
+## Authentication
+
+1. **MCP OAuth 2.1 (Recommended for Claude, ChatGPT, Gemini, VS Code, MCP Inspector)**:
+   - Point the MCP client directly at `POST <API_URL>/mcp` for one-click connection. Unauthenticated requests return `401` with `WWW-Authenticate: Bearer resource_metadata="<API_URL>/.well-known/oauth-protected-resource/mcp"`.
+   - **Protected Resource Metadata (RFC 9728)**: `GET <API_URL>/.well-known/oauth-protected-resource/mcp`
+   - **Authorization Server Metadata (RFC 8414)**: `GET <API_URL>/.well-known/oauth-authorization-server`
+   - **Dynamic Client Registration (RFC 7591)**: `POST <API_URL>/oauth/register`
+   - **Interactive Consent & Token Flow**: PKCE `S256`, rotating refresh tokens (`tp_ort_...`), and `Authorization: Bearer tp_oat_...` access tokens (manage or revoke anytime in Tripilot -> Settings -> Connected AI Apps).
+2. **Personal API Token (PAT — for scripts, CLIs, and Custom GPT Actions)**:
+   - Create a `tp_pat_...` token in Tripilot -> Settings -> API Tokens and send `Authorization: Bearer tp_pat_...`.
 
 ## Core Data Model
 

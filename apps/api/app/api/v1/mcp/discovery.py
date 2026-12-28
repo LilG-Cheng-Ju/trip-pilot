@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings, resolve_public_origin
 from app.core.rate_limit import limit_public_endpoint
 
 discovery_router = APIRouter(tags=["mcp"])
@@ -17,6 +17,7 @@ _EXCLUDED_GPT_OPENAPI_PREFIXES: tuple[str, ...] = (
     "/api/v1/admin",
     "/api/v1/invites",
     "/api/v1/me",
+    "/api/v1/oauth",
     "/api/v1/tokens",
     "/api/v1/public",
     "/api/v1/shares",
@@ -34,14 +35,12 @@ _HTTP_METHODS = frozenset({"get", "post", "patch", "put", "delete"})
 _SCHEMA_REF_PREFIX = "#/components/schemas/"
 
 
-def _resolve_public_origin(request: Request) -> str:
-    base = str(request.base_url).rstrip("/")
-    forwarded_proto = (
-        request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+def _resolve_public_origin(request: Request, settings: Settings | None = None) -> str:
+    return resolve_public_origin(
+        str(request.base_url),
+        request.headers.get("x-forwarded-proto"),
+        public_base_url=settings.public_base_url if settings is not None else None,
     )
-    if forwarded_proto == "https" and base.startswith("http://"):
-        return "https://" + base[len("http://") :]
-    return base
 
 
 def _collect_schema_refs(node: Any, refs: set[str]) -> None:
@@ -76,7 +75,7 @@ async def gpt_openapi_schema(
         ),
         routes=request.app.routes,
     )
-    schema["servers"] = [{"url": _resolve_public_origin(request)}]
+    schema["servers"] = [{"url": _resolve_public_origin(request, settings)}]
 
     raw_paths = schema.get("paths")
     filtered_paths: dict[str, Any] = {}
@@ -148,17 +147,24 @@ async def gpt_openapi_schema(
     response_class=PlainTextResponse,
     dependencies=[Depends(limit_public_endpoint("public"))],
 )
-async def llms_txt(request: Request) -> str:
+async def llms_txt(request: Request, settings: SettingsDep) -> str:
     """Public English guide enabling any AI assistant to discover and operate Tripilot."""
-    base = _resolve_public_origin(request)
+    base = _resolve_public_origin(request, settings)
     return f"""# Tripilot — AI Assistant Integration Guide
 
 Tripilot is a personal travel itinerary, route-map, trip-brief, and expense platform.
 
 ## 1. Authentication
-Ask the user for their Personal API Token (`tp_pat_...`), created in Tripilot -> Settings -> API Tokens.
-Send it on every request as:
-`Authorization: Bearer tp_pat_...`
+Tripilot supports two bearer authentication mechanisms for AI clients:
+1. **MCP OAuth 2.1 (Recommended for Claude, ChatGPT, Gemini, VS Code, MCP Inspector)**:
+   - Protected Resource Metadata (RFC 9728): `GET {base}/.well-known/oauth-protected-resource/mcp`
+   - Authorization Server Metadata (RFC 8414): `GET {base}/.well-known/oauth-authorization-server`
+   - Dynamic Client Registration (RFC 7591): `POST {base}/oauth/register`
+   - Unauthenticated calls to `POST {base}/mcp` return `401` with `WWW-Authenticate: Bearer resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"`.
+   - Issued OAuth access tokens (`tp_oat_...`) are sent as `Authorization: Bearer tp_oat_...`.
+2. **Personal API Token (PAT, for scripts, CLIs, and Custom GPT Actions)**:
+   - Ask the user for their Personal API Token (`tp_pat_...`), created in Tripilot -> Settings -> API Tokens.
+   - Send it on every request as: `Authorization: Bearer tp_pat_...`
 
 ## 2. Option A — Remote MCP (Recommended)
 Endpoint: `POST {base}/mcp` (Official Stateless Streamable HTTP / JSON-RPC 2.0)

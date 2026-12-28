@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { inviteGuard } from './core/auth/auth.guard';
+import { inviteGuard, oauthConsentGuard } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'trips', pathMatch: 'full' },
@@ -14,6 +14,14 @@ export const routes: Routes = [
     canActivate: [inviteGuard],
     loadComponent: () =>
       import('./features/auth/invite-page.component').then((m) => m.InvitePageComponent),
+  },
+  {
+    path: 'oauth/consent',
+    canActivate: [oauthConsentGuard],
+    loadComponent: () =>
+      import('./features/oauth/oauth-consent-page.component').then(
+        (m) => m.OAuthConsentPageComponent,
+      ),
   },
   {
     path: 's/:shareToken',

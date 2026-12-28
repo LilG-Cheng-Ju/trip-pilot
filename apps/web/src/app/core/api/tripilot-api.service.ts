@@ -26,6 +26,10 @@ import {
   InviteCodeItem,
   ItemType,
   ItineraryItem,
+  OAuthAuthorizeDecisionPayload,
+  OAuthAuthorizeDecisionResponse,
+  OAuthAuthorizePreview,
+  OAuthGrantItem,
   PlaceCandidate,
   PublicTrip,
   ShareVisibilityPolicy,
@@ -147,6 +151,34 @@ export class TripilotApiService {
 
   revokeToken(tokenId: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${this.baseUrl}/tokens/${tokenId}`));
+  }
+
+  getOAuthAuthorizePreview(requestId: string): Promise<OAuthAuthorizePreview> {
+    const params = new HttpParams().set('request_id', requestId);
+    return firstValueFrom(
+      this.http.get<OAuthAuthorizePreview>(`${this.baseUrl}/oauth/authorize/preview`, { params }),
+    );
+  }
+
+  submitOAuthAuthorizeDecision(
+    payload: OAuthAuthorizeDecisionPayload,
+  ): Promise<OAuthAuthorizeDecisionResponse> {
+    return firstValueFrom(
+      this.http.post<OAuthAuthorizeDecisionResponse>(
+        `${this.baseUrl}/oauth/authorize/decision`,
+        payload,
+      ),
+    );
+  }
+
+  listOAuthGrants(): Promise<OAuthGrantItem[]> {
+    return firstValueFrom(this.http.get<OAuthGrantItem[]>(`${this.baseUrl}/oauth/grants`));
+  }
+
+  revokeOAuthGrant(grantId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.baseUrl}/oauth/grants/${encodeURIComponent(grantId)}`),
+    );
   }
 
   listTrips(status?: TripStatus): Promise<TripSummary[]> {

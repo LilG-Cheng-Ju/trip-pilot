@@ -31,6 +31,7 @@ import {
   CopySnippetEvent,
   ProfileApiTokensPanelComponent,
 } from './profile-api-tokens-panel.component';
+import { ProfileOAuthGrantsPanelComponent } from './profile-oauth-grants-panel.component';
 
 function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
   if (token.revoked_at) {
@@ -44,7 +45,7 @@ function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
   return !Number.isNaN(expiresMs) && expiresMs > nowMs;
 }
 
-/** User travel preferences (searchable country & currency dropdowns) and PAT manager. */
+/** User travel preferences (searchable country & currency dropdowns), Connected AI Apps, and PAT manager. */
 @Component({
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +56,7 @@ function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
     AppCountryPickerComponent,
     AppConfirmModalComponent,
     ProfileApiTokensPanelComponent,
+    ProfileOAuthGrantsPanelComponent,
   ],
   template: `
     <div class="page">
@@ -211,6 +213,8 @@ function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
         (tokenCopyRequested)="copyToken($event)"
         (snippetCopyRequested)="copySnippet($event)"
       />
+
+      <app-profile-oauth-grants-panel />
 
       <app-confirm-modal
         [open]="pendingRevokeToken() !== null"

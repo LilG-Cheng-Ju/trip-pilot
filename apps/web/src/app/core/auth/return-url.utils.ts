@@ -35,9 +35,16 @@ export function resolveSafeReturnUrl(
   return trimmed;
 }
 
-/** Return true for public share or auth/invite gate routes outside the member workspace chrome. */
+/** Return true for public share, auth/invite gate, or OAuth consent routes outside the member workspace chrome. */
 export function isPublicOrAuthGateUrl(url: string): boolean {
-  return url.startsWith('/s/') || url.startsWith('/login') || url.startsWith('/invite');
+  return (
+    url.startsWith('/s/') ||
+    url.startsWith('/login') ||
+    url.startsWith('/invite') ||
+    url === '/oauth' ||
+    url.startsWith('/oauth/') ||
+    url.startsWith('/oauth?')
+  );
 }
 
 /** Build a `/login` UrlTree preserving a validated non-default `?returnUrl=` target. */
@@ -52,4 +59,22 @@ export function buildLoginRedirectTree(
     });
   }
   return router.createUrlTree(['/login']);
+}
+
+/** Build an `/invite` UrlTree preserving a validated non-default `?returnUrl=` target without `/invite` loops. */
+export function buildInviteRedirectTree(
+  router: Router,
+  rawUrl: string | undefined,
+): UrlTree {
+  const safeReturnUrl = resolveSafeReturnUrl(rawUrl, '');
+  const isInviteLoop =
+    safeReturnUrl === '/invite' ||
+    safeReturnUrl.startsWith('/invite?') ||
+    safeReturnUrl.startsWith('/invite/');
+  if (safeReturnUrl && safeReturnUrl !== '/' && safeReturnUrl !== '/trips' && !isInviteLoop) {
+    return router.createUrlTree(['/invite'], {
+      queryParams: { returnUrl: safeReturnUrl },
+    });
+  }
+  return router.createUrlTree(['/invite']);
 }

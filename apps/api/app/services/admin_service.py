@@ -21,6 +21,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.oauth import cleanup_user_oauth_records, revoke_all_user_grants
 from app.schemas.admin import (
     AdminAnnouncementResponse,
     AdminAnnouncementUpdate,
@@ -345,7 +346,7 @@ class AdminService:
         return await self._build_user_item(target)
 
     async def revoke_user_tokens(self, *, actor: User, target_user_id: str) -> int:
-        """Revoke all active Personal API Tokens belonging to a target user."""
+        """Revoke all active PATs and OAuth grants/tokens belonging to a target user."""
         target = await self.db.get(User, target_user_id)
         if target is None:
             raise HTTPException(
@@ -365,8 +366,11 @@ class AdminService:
                 .returning(ApiToken.id)
             )
         ).all()
+        revoked_oauth_grants = await revoke_all_user_grants(
+            self.db, target_user_id, now=now
+        )
         await self.db.commit()
-        return len(revoked_ids)
+        return len(revoked_ids) + revoked_oauth_grants
 
     async def delete_user(self, *, actor: User, target_user_id: str) -> None:
         """Delete a non-OWNER user and cascade all associated records cleanly."""
@@ -399,6 +403,7 @@ class AdminService:
             .where(InviteCode.used_by_user_id == target_user_id)
             .values(used_by_user_id=None)
         )
+        await cleanup_user_oauth_records(self.db, target_user_id)
         await self.db.execute(delete(Trip).where(Trip.user_id == target_user_id))
         await self.db.execute(
             delete(ChecklistList).where(ChecklistList.user_id == target_user_id)

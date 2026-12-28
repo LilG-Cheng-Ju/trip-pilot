@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
 
 import { TripilotApiService } from '../../core/api/tripilot-api.service';
@@ -85,5 +85,30 @@ describe('InvitePageComponent', () => {
 
     expect(apiMock.redeemInviteCode).toHaveBeenCalledWith('TP-LINK-9999');
     expect(navSpy).toHaveBeenCalledWith(['/trips']);
+  });
+
+  it('resumes safe /oauth/consent returnUrl after redeeming an invite code', async () => {
+    const router = TestBed.inject(Router);
+    const navByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const route = TestBed.inject(ActivatedRoute);
+    vi.spyOn(route.snapshot, 'queryParamMap', 'get').mockReturnValue(
+      convertToParamMap({ returnUrl: '/oauth/consent?request_id=req-77' }),
+    );
+
+    const fixture = TestBed.createComponent(InvitePageComponent);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const input = el.querySelector('input[name="inviteCode"]') as HTMLInputElement;
+    input.value = 'TP-OAUTH-77';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const form = el.querySelector('form.invite-form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(apiMock.redeemInviteCode).toHaveBeenCalledWith('TP-OAUTH-77');
+    expect(navByUrlSpy).toHaveBeenCalledWith('/oauth/consent?request_id=req-77');
   });
 });
