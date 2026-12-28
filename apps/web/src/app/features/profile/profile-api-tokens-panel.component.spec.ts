@@ -43,11 +43,17 @@ describe('ProfileApiTokensPanelComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const platformTabs = Array.from(
+      host.querySelectorAll('.platform-tabs .platform-tab'),
+    ) as HTMLButtonElement[];
+    platformTabs[3].click();
+    fixture.detectChanges();
+
     (host.querySelector('.ai-action-btn.primary') as HTMLButtonElement).click();
     expect(snippetSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        key: 'mcpJson',
-        text: expect.stringContaining('Bearer tp_pat_secret_123'),
+        key: 'mcpOAuthJson',
+        text: expect.stringContaining('https://api.example.com/mcp'),
       }),
     );
 
@@ -56,7 +62,22 @@ describe('ProfileApiTokensPanelComponent', () => {
     fixture.detectChanges();
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
 
-    (host.querySelector('.ai-action-btn.primary') as HTMLButtonElement).click();
+    const detailsList = Array.from(
+      host.querySelectorAll('details.openapi-details'),
+    ) as HTMLDetailsElement[];
+    detailsList[0].open = true;
+    detailsList[1].open = true;
+    fixture.detectChanges();
+
+    (detailsList[0].querySelector('.ai-action-btn.primary') as HTMLButtonElement).click();
+    expect(snippetSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: 'mcpJson',
+        text: expect.stringContaining('Bearer tp_pat_secret_123'),
+      }),
+    );
+
+    (detailsList[1].querySelector('.ai-action-btn') as HTMLButtonElement).click();
     expect(snippetSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         key: 'gptPrompt',
@@ -83,6 +104,10 @@ describe('ProfileApiTokensPanelComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(host.querySelectorAll('.ai-tabs .ai-tab')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+
     const form = host.querySelector('form.token-form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit'));
     fixture.detectChanges();

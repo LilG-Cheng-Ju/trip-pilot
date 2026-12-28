@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  input,
   OnInit,
   signal,
 } from '@angular/core';
@@ -21,7 +22,7 @@ import { describeOAuthScope, OAuthScopeDescriptor } from '../oauth/oauth-scopes.
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppConfirmModalComponent, TranslatePipe],
   template: `
-    <section class="panel">
+    <section class="panel" [class.is-embedded]="embedded()">
       <div class="panel-head">
         <div class="head-title-wrap">
           <h3>{{ 'profile.oauthGrantsTitle' | t }}</h3>
@@ -156,6 +157,20 @@ import { describeOAuthScope, OAuthScopeDescriptor } from '../oauth/oauth-scopes.
       font-size: 1rem;
       font-weight: 600;
       color: var(--color-heading);
+    }
+
+    .panel.is-embedded {
+      padding: var(--space-3) 0 0;
+      margin-top: 2px;
+      background: transparent;
+      border: 0;
+      border-top: 1px solid var(--color-border-soft);
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .panel.is-embedded h3 {
+      font-size: 0.88rem;
     }
 
     .grant-count {
@@ -317,6 +332,9 @@ import { describeOAuthScope, OAuthScopeDescriptor } from '../oauth/oauth-scopes.
   `,
 })
 export class ProfileOAuthGrantsPanelComponent implements OnInit {
+  /** Render borderless inside the MCP Server tab without double-nested panel chrome. */
+  readonly embedded = input<boolean>(false);
+
   private readonly api = inject(TripilotApiService);
   private readonly i18n = inject(I18nService);
 

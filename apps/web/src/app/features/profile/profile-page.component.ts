@@ -212,9 +212,9 @@ function isTokenActive(token: ApiTokenItem, nowMs: number): boolean {
         (tokenRevokeRequested)="pendingRevokeToken.set($event)"
         (tokenCopyRequested)="copyToken($event)"
         (snippetCopyRequested)="copySnippet($event)"
-      />
-
-      <app-profile-oauth-grants-panel />
+      >
+        <app-profile-oauth-grants-panel mcp-grants [embedded]="true" />
+      </app-profile-api-tokens-panel>
 
       <app-confirm-modal
         [open]="pendingRevokeToken() !== null"

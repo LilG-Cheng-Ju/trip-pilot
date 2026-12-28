@@ -6,11 +6,12 @@ import re
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import MutableHeaders
@@ -273,6 +274,36 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if runtime_settings.is_dev:
             payload["env"] = runtime_settings.app_env
         return payload
+
+    _icons_dir = Path(__file__).resolve().parent / "data" / "icons"
+    _icon_routes: tuple[tuple[str, str, str], ...] = (
+        ("/favicon.ico", "favicon.ico", "image/x-icon"),
+        ("/favicon.svg", "favicon.svg", "image/svg+xml"),
+        ("/apple-touch-icon.png", "apple-touch-icon.png", "image/png"),
+        ("/icon.png", "icon-512.png", "image/png"),
+        ("/icon-192.png", "icon-192.png", "image/png"),
+    )
+    for _route_path, _filename, _media_type in _icon_routes:
+        _file_path = _icons_dir / _filename
+
+        def _make_icon_handler(
+            target: Path = _file_path, media_type: str = _media_type
+        ) -> Callable[[], Awaitable[FileResponse]]:
+            async def _serve_icon() -> FileResponse:
+                return FileResponse(
+                    target,
+                    media_type=media_type,
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+
+            return _serve_icon
+
+        application.add_api_route(
+            _route_path,
+            _make_icon_handler(),
+            methods=["GET"],
+            include_in_schema=False,
+        )
 
     @application.get("/readyz", tags=["system"])
     async def readyz(

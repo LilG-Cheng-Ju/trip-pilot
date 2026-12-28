@@ -399,10 +399,10 @@
 - **When** rendering untrusted `client_name`, trimming scopes to 0 vs subset, approving/denying, receiving `401`/`403`/`404`/`410`, or receiving tampered `redirect_to` values (`javascript:`, non-loopback `http://`, mismatched host/port/path/query, fragments, userinfo)
 - **Then** `client_name` renders strictly as plain text, Approve disables at 0 scopes and locks permanently after success, error states render distinct actions, and unsafe/mismatched redirects are blocked without navigating.
 
-### `T-54` — `ProfileOAuthGrantsPanelComponent` connected AI apps list, empty state, and confirm-modal revocation
+### `T-54` — `ProfileOAuthGrantsPanelComponent` (`Active Connections`) & `ProfileApiTokensPanelComponent` two-tab MCP/Tokens IA
 - **Linked Rules**: `R-28`
-- **Status**: `[COVERED]` (`apps/web/src/app/features/profile/profile-oauth-grants-panel.component.spec.ts` :: `shows inline empty state when no active OAuth grants exist`, `lists active grants with scope chips, timestamps, and revokes via AppConfirmModalComponent`, `shows error banner when loading grants fails`)
-- **Given** `ProfileOAuthGrantsPanelComponent` mounted on `/profile`
-- **When** `GET /api/v1/oauth/grants` returns empty, returns active grants and the user confirms revocation in `AppConfirmModalComponent`, or fails with an error
-- **Then** `.empty-state.empty-state--inline` displays when empty, active grants show scope chips/timestamps and invoke `DELETE /api/v1/oauth/grants/{id}` only after modal confirmation, and errors surface cleanly in an alert banner.
+- **Status**: `[COVERED]` (`apps/web/src/app/features/profile/profile-oauth-grants-panel.component.spec.ts`; `apps/web/src/app/features/profile/profile-page.component.spec.ts`)
+- **Given** `ProfilePageComponent` mounted on `/profile`
+- **When** the user inspects the shared `/mcp` URL header and default `MCP Server` tab, switches between `Gemini`, `ChatGPT`, `Claude`, and `CLI / Desktop` platform sub-tabs, switches to the `Access Tokens` tab to mint/revoke PATs or expand token usage / OpenAPI `/gpt-openapi.json` disclosures, and manages OAuth grants in the embedded `ProfileOAuthGrantsPanelComponent`
+- **Then** the `MCP Server` tab shows official brand icons, inline `noopener noreferrer` setup links (`gemini.google.com/customize/connectors`, `chatgpt.com/plugins`, `claude.ai/plugins`), pure-OAuth CLI config JSON (omitting `Authorization` headers), and zero PAT form clutter; the `Access Tokens` tab cleanly isolates PAT management and token/OpenAPI disclosures; and `ProfileOAuthGrantsPanelComponent` renders `.empty-state.empty-state--inline` when empty and revokes via `AppConfirmModalComponent`.
 

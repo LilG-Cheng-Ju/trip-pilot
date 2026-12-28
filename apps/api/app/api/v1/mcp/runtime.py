@@ -15,6 +15,7 @@ from mcp import MCPError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.types import Icon
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message
@@ -60,9 +61,38 @@ class McpRequestContext:
 
 mcp_ctx: ContextVar[McpRequestContext | None] = ContextVar("mcp_ctx", default=None)
 
+def _build_mcp_icons(settings: Settings) -> list[Icon]:
+    """Build MCP 2025-11-25 serverInfo.icons URLs for AI connector badges."""
+    api_origin = settings.public_base_url
+    if api_origin:
+        base = api_origin.rstrip("/")
+        return [
+            Icon(src=f"{base}/icon-192.png", mimeType="image/png", sizes=["192x192"]),
+            Icon(src=f"{base}/icon.png", mimeType="image/png", sizes=["512x512"]),
+            Icon(src=f"{base}/favicon.svg", mimeType="image/svg+xml", sizes=["any"]),
+        ]
+    web_origin = settings.resolved_frontend_base_url
+    if web_origin:
+        base = web_origin.rstrip("/")
+        return [
+            Icon(
+                src=f"{base}/icons/icon-192.png",
+                mimeType="image/png",
+                sizes=["192x192"],
+            ),
+            Icon(src=f"{base}/favicon.svg", mimeType="image/svg+xml", sizes=["any"]),
+        ]
+    return []
+
+
+_startup_settings = get_settings()
+
 mcp_server = MCPServer(
     "tripilot",
-    version=get_settings().app_version,
+    title="Tripilot",
+    version=_startup_settings.app_version,
+    website_url=_startup_settings.resolved_frontend_base_url,
+    icons=_build_mcp_icons(_startup_settings),
     instructions=(
         "Tripilot remote MCP server for trips, Plan A/B day options, "
         "itinerary items, places/airports lookups, pre-trip TODO/packing "

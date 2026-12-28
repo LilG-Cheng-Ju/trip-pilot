@@ -98,7 +98,7 @@ describe('ProfilePageComponent', () => {
     TestBed.inject(AuthStore).reset();
   });
 
-  it('shows AI Assistant Setup before Access Tokens even with zero active tokens, and switches setup tabs cleanly', async () => {
+  it('shows MCP Server platform guides cleanly without PAT clutter and isolates Access Tokens & OpenAPI in the second tab', async () => {
     tokensResponse = [];
     const fixture = TestBed.createComponent(ProfilePageComponent);
     fixture.detectChanges();
@@ -108,27 +108,44 @@ describe('ProfilePageComponent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('h1.page-title')?.textContent?.trim()).toBe('Settings');
-    expect(host.querySelector('label[for="new-token-name"]')?.textContent?.trim()).toBe(
-      'Token Name',
-    );
-    expect(host.querySelector('input#new-token-name')).toBeTruthy();
 
     const panelHeadings = Array.from(host.querySelectorAll('.panel h3')).map((el) =>
       el.textContent?.trim(),
     );
-    expect(panelHeadings).toContain('AI Assistant Setup');
-    expect(panelHeadings).toContain('Connected AI Apps');
-    expect(host.querySelector('.ai-oauth-note')?.textContent).toContain('OAuth 2.1');
-    expect(host.querySelector('.tokens-subpanel .mcp-subhead')?.textContent?.trim()).toBe(
-      'Access Tokens',
-    );
-    expect(host.querySelector('.token-list')).toBeNull();
+    expect(panelHeadings).toContain('AI Connections');
+    expect(panelHeadings).toContain('Active Connections');
 
+    // Default MCP Server tab shows single /mcp URL and hides PAT form clutter.
     const tabs = Array.from(host.querySelectorAll('.ai-tabs .ai-tab')) as HTMLButtonElement[];
     expect(tabs).toHaveLength(2);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(host.querySelector('.connect-url')?.textContent?.trim()).toContain('/mcp');
+    expect(host.querySelector('input#new-token-name')).toBeNull();
 
+    // Platform switcher: Gemini -> ChatGPT -> Claude -> CLI / Desktop.
+    const platformTabs = Array.from(
+      host.querySelectorAll('.platform-tabs .platform-tab'),
+    ) as HTMLButtonElement[];
+    expect(platformTabs).toHaveLength(4);
+    expect(platformTabs[0].getAttribute('aria-selected')).toBe('true');
+    const geminiLink = host.querySelector('.inline-ext-link') as HTMLAnchorElement;
+    expect(geminiLink.href).toBe('https://gemini.google.com/customize/connectors');
+    expect(geminiLink.rel).toContain('noopener');
+
+    platformTabs[1].click();
+    fixture.detectChanges();
+    expect((host.querySelector('.inline-ext-link') as HTMLAnchorElement).href).toBe(
+      'https://chatgpt.com/plugins',
+    );
+
+    platformTabs[2].click();
+    fixture.detectChanges();
+    expect((host.querySelector('.inline-ext-link') as HTMLAnchorElement).href).toBe(
+      'https://claude.ai/plugins',
+    );
+
+    platformTabs[3].click();
+    fixture.detectChanges();
     const copyJsonBtn = host.querySelector('.ai-action-btn.primary') as HTMLButtonElement;
     copyJsonBtn.click();
     await Promise.resolve();
@@ -136,23 +153,33 @@ describe('ProfilePageComponent', () => {
     const copiedJson = writeTextMock.mock.calls[0][0] as string;
     expect(copiedJson).toContain('"mcpServers"');
     expect(copiedJson).toContain('/mcp');
-    expect(copiedJson).toContain('Bearer <YOUR_TRIPILOT_TOKEN>');
+    expect(copiedJson).not.toContain('Authorization');
 
-    // Switch to ChatGPT Custom GPT tab.
+    // Switch to Access Tokens tab: PAT form + collapsible OpenAPI schema live here.
     tabs[1].click();
     fixture.detectChanges();
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
-    expect(host.querySelector('.connect-url')?.textContent?.trim()).toContain(
+    expect(host.querySelector('label[for="new-token-name"]')?.textContent?.trim()).toBe(
+      'Token Name',
+    );
+    expect(host.querySelector('input#new-token-name')).toBeTruthy();
+    expect(host.querySelector('.token-list')).toBeNull();
+
+    const detailsList = Array.from(
+      host.querySelectorAll('details.openapi-details'),
+    ) as HTMLDetailsElement[];
+    expect(detailsList).toHaveLength(2);
+    const details = detailsList[1];
+    details.open = true;
+    fixture.detectChanges();
+    expect(details.querySelector('.connect-url')?.textContent?.trim()).toContain(
       '/gpt-openapi.json',
     );
-    expect(host.querySelectorAll('.ai-steps li')).toHaveLength(2);
-
-    const copyGptBtn = host.querySelector('.ai-action-btn.primary') as HTMLButtonElement;
+    const copyGptBtn = details.querySelector('.ai-action-btn') as HTMLButtonElement;
     copyGptBtn.click();
     await Promise.resolve();
     expect(writeTextMock).toHaveBeenCalledTimes(2);
     expect(writeTextMock.mock.calls[1][0]).toContain('search_places');
-    expect(host.querySelector('.ai-footnote')?.textContent).toContain('Gemini');
   });
 
   it('lists active tokens cleanly with created date instead of internal permission scopes', async () => {
@@ -163,7 +190,11 @@ describe('ProfilePageComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('.token-count')?.textContent?.trim()).toBe('1');
+    expect(host.querySelector('.ai-tabs .tab-count')?.textContent?.trim()).toBe('1');
+    const tabs = Array.from(host.querySelectorAll('.ai-tabs .ai-tab')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+
     const meta = host.querySelector('.token-meta')?.textContent?.trim() ?? '';
     expect(meta).toContain('tp_pat_abc… · 2026-11-20');
     expect(meta).not.toContain('trips:read');
@@ -363,7 +394,11 @@ describe('ProfilePageComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('.token-count')?.textContent?.trim()).toBe('2');
+    expect(host.querySelector('.ai-tabs .tab-count')?.textContent?.trim()).toBe('2');
+    const tabs = Array.from(host.querySelectorAll('.ai-tabs .ai-tab')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+
     const renderedNames = Array.from(host.querySelectorAll('.token-row .token-info strong')).map(
       (el) => el.textContent?.trim(),
     );
@@ -381,6 +416,9 @@ describe('ProfilePageComponent', () => {
       fixture.detectChanges();
 
       const host = fixture.nativeElement as HTMLElement;
+      const tabs = Array.from(host.querySelectorAll('.ai-tabs .ai-tab')) as HTMLButtonElement[];
+      tabs[1].click();
+      fixture.detectChanges();
 
       // Mint a new PAT and verify one-time plaintext banner appears.
       const nameInput = host.querySelector('input#new-token-name') as HTMLInputElement;

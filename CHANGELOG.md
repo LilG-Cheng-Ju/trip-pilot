@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.5-beta (2026-12-28) — AI 連線設定改版與外掛圖示
+*AI Setup Redesign & Connector Icons*
+
+- 補上品牌圖示，在各 AI 平台的外掛列表可正常顯示
+- 設定頁拆分為 MCP 伺服器與存取金鑰分頁，並附各平台直達連結
+- 將已授權連線整合至 MCP 伺服器分頁，隨時可查看並移除連線
+
 ## v0.14.4-beta (2026-12-28) — 修正 Gemini OAuth 授權連線相容性
 *Gemini OAuth Connection Fix*
 

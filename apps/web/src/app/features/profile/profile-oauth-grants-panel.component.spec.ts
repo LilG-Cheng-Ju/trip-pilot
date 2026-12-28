@@ -79,10 +79,10 @@ describe('ProfileOAuthGrantsPanelComponent', () => {
     const fixture = await setup([revokedGrant]);
     const host = fixture.nativeElement as HTMLElement;
 
-    expect(host.querySelector('h3')?.textContent?.trim()).toBe('Connected AI Apps');
+    expect(host.querySelector('h3')?.textContent?.trim()).toBe('Active Connections');
     expect(host.querySelector('.grant-count')).toBeNull();
     expect(host.querySelector('.empty-state.empty-state--inline')?.textContent).toContain(
-      'No AI apps connected yet.',
+      'No active connections yet.',
     );
   });
 
