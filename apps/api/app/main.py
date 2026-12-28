@@ -57,17 +57,6 @@ _CORS_EXPOSE_HEADERS = [
     "WWW-Authenticate",
 ]
 
-# Browser MCP clients (e.g., MCP Inspector) call discovery, DCR, token, revoke,
-# and /mcp cross-origin without cookies. Keep credentialed /api/v1/* strict.
-_PUBLIC_OAUTH_CORS_PATHS: dict[str, str] = {
-    "/.well-known/oauth-protected-resource": "GET, OPTIONS",
-    "/.well-known/oauth-protected-resource/mcp": "GET, OPTIONS",
-    "/.well-known/oauth-authorization-server": "GET, OPTIONS",
-    "/oauth/register": "POST, OPTIONS",
-    "/oauth/token": "POST, OPTIONS",
-    "/oauth/revoke": "POST, OPTIONS",
-    "/mcp": "POST, OPTIONS",
-}
 _PUBLIC_OAUTH_ALLOW_HEADERS = (
     "Authorization, Content-Type, Accept, MCP-Protocol-Version, "
     "Mcp-Session-Id, X-Request-ID"
@@ -83,8 +72,9 @@ _PUBLIC_OAUTH_EXPOSE_HEADERS = (
 class _PublicOAuthCorsMiddleware:
     """Outermost non-credentialed CORS handler scoped strictly to OAuth/MCP paths."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, allowed_paths: dict[str, str]) -> None:
         self.app = app
+        self.allowed_paths = allowed_paths
 
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
@@ -94,7 +84,7 @@ class _PublicOAuthCorsMiddleware:
             return
 
         path = scope.get("path", "")
-        allowed_methods = _PUBLIC_OAUTH_CORS_PATHS.get(path)
+        allowed_methods = self.allowed_paths.get(path)
         if allowed_methods is None:
             await self.app(scope, receive, send)
             return
@@ -249,10 +239,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         allow_headers=_CORS_ALLOW_HEADERS,
         expose_headers=_CORS_EXPOSE_HEADERS,
     )
-    # Registered after CORSMiddleware so it runs outermost for public OAuth/MCP paths.
-    application.add_middleware(_PublicOAuthCorsMiddleware)
-
     oauth_routers = build_tripilot_oauth_routers()
+    # Registered after CORSMiddleware so it runs outermost for public OAuth/MCP paths.
+    application.add_middleware(
+        _PublicOAuthCorsMiddleware,
+        allowed_paths=oauth_routers.public_cors_paths,
+    )
+
     application.include_router(me_router.router, prefix="/api/v1")
     application.include_router(admin_router.router, prefix="/api/v1")
     application.include_router(oauth_routers.api_router, prefix="/api/v1")

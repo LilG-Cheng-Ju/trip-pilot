@@ -542,12 +542,11 @@ class OAuthService:
         has_challenge = bool(code_challenge)
         has_method = bool(code_challenge_method)
         if not is_static_confidential:
-            if not has_challenge or code_challenge_method != "S256":
+            if not code_challenge or code_challenge_method != "S256":
                 return _error_redirect(
                     "invalid_request",
                     "PKCE with code_challenge_method=S256 is required",
                 )
-            assert code_challenge is not None
             if not _PKCE_CHALLENGE_RE.fullmatch(code_challenge):
                 return _error_redirect(
                     "invalid_request",
@@ -591,6 +590,7 @@ class OAuthService:
                 )
 
         now = datetime.now(UTC)
+        await self._prune_expired_ephemeral_records(now)
         auth_req = OAuthAuthRequest(
             id=secrets.token_urlsafe(32),
             client_id=client.client_id,
@@ -865,6 +865,20 @@ class OAuthService:
             )
 
         return client
+
+    async def _prune_expired_ephemeral_records(
+        self, now: datetime, *, retention_hours: int = 24
+    ) -> None:
+        """Lazily prune long-expired consent tickets and auth codes."""
+        cutoff = now - timedelta(hours=retention_hours)
+        await self.db.execute(
+            delete(OAuthAuthRequest).where(OAuthAuthRequest.expires_at < cutoff)
+        )
+        await self.db.execute(
+            delete(OAuthAuthorizationCode).where(
+                OAuthAuthorizationCode.expires_at < cutoff
+            )
+        )
 
     async def _revoke_grant_and_tokens(self, grant_id: str, now: datetime) -> None:
         await self.db.execute(
@@ -1218,14 +1232,25 @@ class OAuthService:
         inactive-client tokens. Host app is responsible for checking user active
         status and RBAC membership.
         """
-        token_row = await self.db.scalar(
-            select(OAuthToken).where(
-                OAuthToken.token_hash == hash_secret(raw_token),
-                OAuthToken.token_type == "access",
+        row = (
+            await self.db.execute(
+                select(OAuthToken, OAuthGrant, OAuthClient)
+                .join(OAuthGrant, OAuthToken.grant_id == OAuthGrant.id)
+                .join(OAuthClient, OAuthGrant.client_id == OAuthClient.client_id)
+                .where(
+                    OAuthToken.token_hash == hash_secret(raw_token),
+                    OAuthToken.token_type == "access",
+                )
             )
-        )
+        ).first()
         now = datetime.now(UTC)
-        if token_row is None or token_row.revoked_at is not None:
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or revoked OAuth access token",
+            )
+        token_row, grant, client = row
+        if token_row.revoked_at is not None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or revoked OAuth access token",
@@ -1236,21 +1261,12 @@ class OAuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="OAuth access token has expired",
             )
-
-        grant = await self.db.get(OAuthGrant, token_row.grant_id)
-        if grant is None or grant.revoked_at is not None:
+        if grant.revoked_at is not None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="OAuth authorization grant has been revoked",
             )
-
-        client = await self.db.scalar(
-            select(OAuthClient).where(
-                OAuthClient.client_id == grant.client_id,
-                OAuthClient.is_active.is_(True),
-            )
-        )
-        if client is None:
+        if not client.is_active:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="OAuth client is inactive",

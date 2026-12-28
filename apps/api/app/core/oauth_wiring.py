@@ -30,7 +30,11 @@ from app.core.constants import (
     OAUTH_TOKEN_MAX_PER_MIN,
 )
 from app.core.database import get_db
-from app.core.rate_limit import enforce_key_rate_limit, limit_public_endpoint
+from app.core.rate_limit import (
+    enforce_key_rate_limit,
+    extract_client_ip,
+    limit_public_endpoint,
+)
 from app.models import User, UserRole
 from app.oauth import (
     OAuthPrincipal,
@@ -128,7 +132,7 @@ def _limit_oauth_endpoint(bucket: str, max_per_min: int) -> Callable[..., None]:
     ) -> None:
         if not settings.is_rate_limit_enabled:
             return
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = extract_client_ip(request, settings.trusted_proxy_hops)
         limit = min(settings.rate_limit_public_per_min, max_per_min)
         enforce_key_rate_limit(f"ip:{client_ip}:{bucket}", limit)
 

@@ -1344,3 +1344,81 @@ async def test_expired_auth_request_code_access_token_and_content_type(
     finally:
         reset_rate_limiters()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_dcr_rate_limit_xff_and_stale_ticket_pruning() -> None:
+    from pydantic import ValidationError
+
+    # PROD rejects insecure http:// PUBLIC_BASE_URL.
+    with pytest.raises(ValidationError):
+        Settings(app_env="PROD", public_base_url="http://insecure.example")
+
+    settings = Settings(
+        app_env="PROD",
+        public_base_url="https://api.tripilot.example",
+        frontend_base_url="https://tripilot.example",
+        rate_limit_enabled=True,
+        rate_limit_public_per_min=2,
+        trusted_proxy_hops=1,
+    )
+    client, engine, session_factory = await _build_test_client(settings)
+    try:
+        async with client:
+            # Spoofing leftmost X-Forwarded-For cannot bypass DCR rate limit because
+            # trusted_proxy_hops=1 reads the rightmost proxy-appended client IP.
+            body = {
+                "client_name": "Spoofer",
+                "redirect_uris": ["https://client.example/cb"],
+                "token_endpoint_auth_method": "none",
+            }
+            r1 = await client.post(
+                "/oauth/register",
+                json=body,
+                headers={"X-Forwarded-For": "1.1.1.1, 203.0.113.10"},
+            )
+            r2 = await client.post(
+                "/oauth/register",
+                json=body,
+                headers={"X-Forwarded-For": "2.2.2.2, 203.0.113.10"},
+            )
+            r3 = await client.post(
+                "/oauth/register",
+                json=body,
+                headers={"X-Forwarded-For": "3.3.3.3, 203.0.113.10"},
+            )
+            assert r1.status_code == 201
+            assert r2.status_code == 201
+            assert r3.status_code == 429
+
+            # Insert a >24h expired auth request and verify lazy pruning removes it.
+            cid = r1.json()["client_id"]
+            async with session_factory() as db:
+                db.add(
+                    OAuthAuthRequest(
+                        id="stale-ticket-id",
+                        client_id=cid,
+                        redirect_uri="https://client.example/cb",
+                        requested_scopes=["trips:read"],
+                        expires_at=datetime.now(UTC) - timedelta(hours=30),
+                        created_at=datetime.now(UTC) - timedelta(hours=31),
+                    )
+                )
+                await db.commit()
+
+            auth_resp = await client.get(
+                "/oauth/authorize",
+                params={
+                    "client_id": cid,
+                    "redirect_uri": "https://client.example/cb",
+                    "response_type": "code",
+                    "code_challenge": compute_pkce_s256("z" * 48),
+                    "code_challenge_method": "S256",
+                },
+            )
+            assert auth_resp.status_code == 302
+            async with session_factory() as db:
+                assert await db.get(OAuthAuthRequest, "stale-ticket-id") is None
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()

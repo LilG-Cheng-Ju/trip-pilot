@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Tripilot API"
-    app_version: str = "0.14.2-beta"
+    app_version: str = "0.14.3-beta"
     app_env: Literal["DEV", "PROD"] = "PROD"
 
     # Strictly honored only when app_env == "DEV".
@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool | None = None
     rate_limit_places_per_min: int = 30
     rate_limit_public_per_min: int = 60
+    # Number of trusted reverse-proxy hops appending real client IPs to X-Forwarded-For
+    # (1 for Cloud Run / single edge proxy; 0 to use request.client.host directly).
+    trusted_proxy_hops: int = 1
 
     @field_validator("app_env", mode="before")
     @classmethod
@@ -136,6 +139,21 @@ class Settings(BaseSettings):
         return _validate_http_origin(
             value, field_name="PUBLIC_BASE_URL", allow_path=False
         )
+
+    @field_validator("trusted_proxy_hops")
+    @classmethod
+    def _validate_trusted_proxy_hops(cls, value: int) -> int:
+        if value < 0 or value > 5:
+            raise ValueError("TRUSTED_PROXY_HOPS must be between 0 and 5")
+        return value
+
+    def model_post_init(self, __context: Any) -> None:
+        if (
+            not self.is_dev
+            and self.public_base_url is not None
+            and not self.public_base_url.startswith("https://")
+        ):
+            raise ValueError("PUBLIC_BASE_URL must use https:// when APP_ENV=PROD")
 
     @field_validator("frontend_base_url")
     @classmethod

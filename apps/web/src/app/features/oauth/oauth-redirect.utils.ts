@@ -46,9 +46,8 @@ function isLoopbackHttp(parsed: URL): boolean {
  * - Unconditionally blocks dangerous schemes (`javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`).
  * - Rejects non-loopback `http://` URLs.
  * - When `expectedRedirectUri` (from the server-validated preview) is provided, requires exact
- *   scheme + host + port + path equality (and preserves any static query parameters) so both
- *   `https://`, loopback `http://`, and private-use desktop schemes (e.g. `cursor://`) work safely
- *   without permitting open redirects.
+ *   scheme + host + port + path equality (and preserves any static query parameters) so
+ *   server-validated `https://` and loopback `http://` callbacks work safely without open redirects.
  */
 export function isSafeOAuthRedirectUrl(
   rawUrl: string | null | undefined,

@@ -30,11 +30,12 @@ _NO_STORE_HEADERS = {
 
 @dataclass(frozen=True)
 class OAuthRouters:
-    """Routers exposed by the OAuth 2.1 package for mounting on a FastAPI app."""
+    """Routers and public CORS path map exposed by the OAuth 2.1 package."""
 
     public_router: APIRouter
     api_router: APIRouter
     admin_router: APIRouter
+    public_cors_paths: dict[str, str]
 
 
 def _form_str(form: Any, key: str) -> str | None:
@@ -92,8 +93,13 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         """RFC 9728 Protected Resource Metadata (root discovery path)."""
         return _build_protected_resource_metadata(request, oauth_settings)
 
+    normalized_resource_path = "/" + wiring.resource_path.strip("/")
+    resource_metadata_path = (
+        f"/.well-known/oauth-protected-resource{normalized_resource_path}"
+    )
+
     @public_router.get(
-        "/.well-known/oauth-protected-resource/mcp",
+        resource_metadata_path,
         response_model=ProtectedResourceMetadata,
         dependencies=[Depends(wiring.rate_limit_discovery)],
     )
@@ -101,7 +107,7 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         request: Request,
         oauth_settings: SettingsDep,
     ) -> ProtectedResourceMetadata:
-        """RFC 9728 Protected Resource Metadata for /mcp."""
+        """RFC 9728 Protected Resource Metadata for the configured resource path."""
         return _build_protected_resource_metadata(request, oauth_settings)
 
     @public_router.get(
@@ -206,8 +212,12 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
                 headers=_NO_STORE_HEADERS,
             )
 
-        assert auth_req is not None
-        assert oauth_settings.frontend_base_url is not None
+        if auth_req is None or not oauth_settings.frontend_base_url:
+            return OAuthProtocolError(
+                "server_error",
+                "Unable to initialize OAuth authorization request",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ).to_json_response()
         consent_query = urlencode({"request_id": auth_req.id})
         consent_url = (
             f"{oauth_settings.frontend_base_url}/oauth/consent?{consent_query}"
@@ -418,8 +428,19 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         """Deactivate an OAuth client and revoke all grants/tokens issued to it."""
         await OAuthService(db, oauth_settings).deactivate_admin_client(client_id)
 
+    public_cors_paths = {
+        "/.well-known/oauth-protected-resource": "GET, OPTIONS",
+        resource_metadata_path: "GET, OPTIONS",
+        "/.well-known/oauth-authorization-server": "GET, OPTIONS",
+        "/oauth/register": "POST, OPTIONS",
+        "/oauth/token": "POST, OPTIONS",
+        "/oauth/revoke": "POST, OPTIONS",
+        normalized_resource_path: "POST, OPTIONS",
+    }
+
     return OAuthRouters(
         public_router=public_router,
         api_router=api_router,
         admin_router=admin_router,
+        public_cors_paths=public_cors_paths,
     )

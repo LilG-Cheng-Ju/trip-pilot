@@ -117,6 +117,25 @@ def require_scope_with_rate_limit(
     return _checker
 
 
+def extract_client_ip(request: Request, trusted_proxy_hops: int = 0) -> str:
+    """Resolve client IP safely without trusting attacker-spoofed leftmost XFF hops.
+
+    When running behind N trusted reverse proxies (e.g. Cloud Run GFE appends the
+    real client IP as the rightmost hop), pick the Nth entry from the right.
+    """
+    direct_host = request.client.host if request.client else "unknown"
+    if trusted_proxy_hops <= 0:
+        return direct_host
+    xff = request.headers.get("x-forwarded-for", "")
+    if not xff:
+        return direct_host
+    hops = [part.strip() for part in xff.split(",") if part.strip()]
+    if not hops:
+        return direct_host
+    idx = max(0, len(hops) - trusted_proxy_hops)
+    return hops[idx]
+
+
 def limit_public_endpoint(bucket: str) -> Callable[..., None]:
     """Dependency factory rate-limiting unauthenticated public endpoints by IP."""
 
@@ -126,7 +145,7 @@ def limit_public_endpoint(bucket: str) -> Callable[..., None]:
     ) -> None:
         if not settings.is_rate_limit_enabled:
             return
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = extract_client_ip(request, settings.trusted_proxy_hops)
         enforce_key_rate_limit(
             f"ip:{client_ip}:{bucket}",
             settings.rate_limit_public_per_min,

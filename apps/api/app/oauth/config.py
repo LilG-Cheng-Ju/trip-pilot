@@ -6,7 +6,6 @@ This module intentionally has zero imports from host application domains so
 
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,4 +65,4 @@ class OAuthWiring:
     rate_limit_register: RateLimitDependency
     rate_limit_authorize: RateLimitDependency
     rate_limit_token: RateLimitDependency
-    extra_router_kwargs: dict[str, Any] | None = None
+    resource_path: str = "/mcp"

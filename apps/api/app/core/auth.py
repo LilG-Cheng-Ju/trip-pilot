@@ -24,18 +24,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.constants import (
     API_TOKEN_PREFIX_LENGTH,
-    OAUTH_LAST_USED_MIN_INTERVAL_SEC,
     PAT_LAST_USED_MIN_INTERVAL_SEC,
     USER_LAST_LOGIN_MIN_INTERVAL_SEC,
 )
 from app.core.database import get_db
 from app.models import ApiToken, User, UserRole
-from app.oauth.config import OAuthSettings
 from app.oauth.service import OAuthService
 
 PAT_PREFIX = "tp_pat_"
-OAUTH_ACCESS_PREFIX = "tp_oat_"
-OAUTH_REFRESH_PREFIX = "tp_ort_"
 _firebase_init_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
@@ -266,12 +262,9 @@ async def _verify_pat(db: AsyncSession, raw_token: str) -> AuthContext:
 async def _verify_oauth(
     db: AsyncSession, raw_token: str, settings: Settings
 ) -> AuthContext:
-    oauth_settings = OAuthSettings(
-        supported_scopes=ALL_SCOPES,
-        frontend_base_url=settings.resolved_frontend_base_url,
-        public_base_url=settings.public_base_url,
-        last_used_min_interval_seconds=OAUTH_LAST_USED_MIN_INTERVAL_SEC,
-    )
+    from app.core.oauth_wiring import build_oauth_settings
+
+    oauth_settings = build_oauth_settings(settings)
     user_id, scopes = await OAuthService(db, oauth_settings).verify_access_token(
         raw_token
     )
@@ -338,10 +331,13 @@ async def get_auth_context(
     if raw_token.startswith(PAT_PREFIX):
         return await _verify_pat(db, raw_token)
 
-    if raw_token.startswith(OAUTH_ACCESS_PREFIX):
+    from app.core.oauth_wiring import build_oauth_settings
+
+    oauth_settings = build_oauth_settings(settings)
+    if raw_token.startswith(oauth_settings.access_token_prefix):
         return await _verify_oauth(db, raw_token, settings)
 
-    if raw_token.startswith(OAUTH_REFRESH_PREFIX):
+    if raw_token.startswith(oauth_settings.refresh_token_prefix):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh tokens cannot be used as bearer access tokens",
@@ -390,8 +386,14 @@ async def require_mcp_member_auth(
         auth_ctx = await get_auth_context(credentials_obj, db, settings)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            from app.core.oauth_wiring import build_oauth_settings
+
             origin = _resolve_request_public_origin(request, settings)
-            metadata_url = f"{origin}/.well-known/oauth-protected-resource/mcp"
+            raw_resource_path = build_oauth_settings(settings).resource_path.strip("/")
+            resource_path = f"/{raw_resource_path}"
+            metadata_url = (
+                f"{origin}/.well-known/oauth-protected-resource{resource_path}"
+            )
             challenge = (
                 f'Bearer error="invalid_token", resource_metadata="{metadata_url}"'
                 if has_token

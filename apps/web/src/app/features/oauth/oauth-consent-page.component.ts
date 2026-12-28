@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
@@ -14,6 +15,7 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { OAuthAuthorizePreview, OAuthDecisionChoice } from '../../core/models/tripilot.models';
+import { ThemeService } from '../../core/services/theme.service';
 import { extractApiErrorMessage } from '../../core/utils/http-error.utils';
 import { AuthStore } from '../../state/auth.store';
 import { isSafeOAuthRedirectUrl, OAUTH_EXTERNAL_REDIRECT } from './oauth-redirect.utils';
@@ -187,7 +189,7 @@ type ConsentErrorKind = 'missing' | 'expired' | 'not_found' | 'unauthorized' | '
                           {{ item.labelKey ? (item.labelKey | t) : item.scope }}
                         </span>
                         <span
-                          class="scope-level-badge"
+                          class="scope-access-meta"
                           [class.is-write]="item.accessLevel === 'write'"
                         >
                           {{
@@ -564,19 +566,28 @@ type ConsentErrorKind = 'missing' | 'expired' | 'not_found' | 'unauthorized' | '
       color: var(--color-heading);
     }
 
-    .scope-level-badge {
-      padding: 1px 6px;
-      border-radius: var(--radius-xs);
-      background: var(--color-surface-muted);
-      color: var(--color-text-secondary);
-      font-size: 0.7rem;
+    .scope-access-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: var(--color-text-muted);
+      flex-shrink: 0;
+    }
+
+    .scope-access-meta.is-write {
+      color: var(--color-accent-ink);
       font-weight: 600;
     }
 
-    .scope-level-badge.is-write {
-      background: var(--color-accent-soft);
-      border: 1px solid var(--color-accent-border);
-      color: var(--color-accent-ink);
+    .scope-access-meta.is-write::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--color-accent);
     }
 
     .scope-desc {
@@ -721,6 +732,8 @@ export class OAuthConsentPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly authStore = inject(AuthStore);
   private readonly session = inject(AuthSessionService);
+  private readonly theme = inject(ThemeService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly externalRedirect = inject(OAUTH_EXTERNAL_REDIRECT);
   protected readonly i18n = inject(I18nService);
 
@@ -771,6 +784,8 @@ export class OAuthConsentPageComponent implements OnInit {
   );
 
   async ngOnInit(): Promise<void> {
+    this.theme.setForceSystemTheme(true);
+    this.destroyRef.onDestroy(() => this.theme.setForceSystemTheme(false));
     this.requestId = this.route.snapshot.queryParamMap.get('request_id')?.trim() ?? '';
     await this.loadPreview();
   }

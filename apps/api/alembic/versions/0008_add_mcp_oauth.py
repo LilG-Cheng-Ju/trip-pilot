@@ -99,6 +99,12 @@ def upgrade() -> None:
             ["client_id"],
             unique=False,
         )
+        op.create_index(
+            op.f("ix_oauth_auth_requests_expires_at"),
+            "oauth_auth_requests",
+            ["expires_at"],
+            unique=False,
+        )
 
     if "oauth_grants" not in tables:
         op.create_table(
@@ -200,6 +206,12 @@ def upgrade() -> None:
             ["user_id"],
             unique=False,
         )
+        op.create_index(
+            op.f("ix_oauth_authorization_codes_expires_at"),
+            "oauth_authorization_codes",
+            ["expires_at"],
+            unique=False,
+        )
 
     if "oauth_tokens" not in tables:
         op.create_table(
@@ -234,6 +246,12 @@ def upgrade() -> None:
             ["token_hash"],
             unique=True,
         )
+        op.create_index(
+            op.f("ix_oauth_tokens_expires_at"),
+            "oauth_tokens",
+            ["expires_at"],
+            unique=False,
+        )
 
 
 def downgrade() -> None:
@@ -242,11 +260,16 @@ def downgrade() -> None:
     tables = set(inspector.get_table_names())
 
     if "oauth_tokens" in tables:
+        op.drop_index(op.f("ix_oauth_tokens_expires_at"), table_name="oauth_tokens")
         op.drop_index(op.f("ix_oauth_tokens_token_hash"), table_name="oauth_tokens")
         op.drop_index(op.f("ix_oauth_tokens_grant_id"), table_name="oauth_tokens")
         op.drop_table("oauth_tokens")
 
     if "oauth_authorization_codes" in tables:
+        op.drop_index(
+            op.f("ix_oauth_authorization_codes_expires_at"),
+            table_name="oauth_authorization_codes",
+        )
         op.drop_index(
             op.f("ix_oauth_authorization_codes_user_id"),
             table_name="oauth_authorization_codes",
@@ -271,6 +294,10 @@ def downgrade() -> None:
         op.drop_table("oauth_grants")
 
     if "oauth_auth_requests" in tables:
+        op.drop_index(
+            op.f("ix_oauth_auth_requests_expires_at"),
+            table_name="oauth_auth_requests",
+        )
         op.drop_index(
             op.f("ix_oauth_auth_requests_client_id"),
             table_name="oauth_auth_requests",

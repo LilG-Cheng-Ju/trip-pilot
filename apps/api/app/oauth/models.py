@@ -79,7 +79,7 @@ class OAuthAuthRequest(Base):
         String(16), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
+        DateTime(timezone=True), index=True, nullable=False
     )
     consumed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -161,7 +161,7 @@ class OAuthAuthorizationCode(Base):
         String(16), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
+        DateTime(timezone=True), index=True, nullable=False
     )
     used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -193,7 +193,7 @@ class OAuthToken(Base):
     token_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
     scopes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
+        DateTime(timezone=True), index=True, nullable=False
     )
     rotated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
