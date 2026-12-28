@@ -70,18 +70,18 @@
     }
   ],
   "appData": {
-    "version": "0.14.8-beta",
+    "version": "0.14.9-beta",
     "date": "2026-12-29",
     "title": {
-      "zh-TW": "AI 平台分頁提示與連線清單微調",
-      "en": "AI Platform Tabs & Connections Polish"
+      "zh-TW": "AI 授權服務模組解耦與架構精進",
+      "en": "OAuth Service Decoupling & Architecture Polish"
     },
     "changes": {
       "zh-TW": [
-        "修正平台分頁選中底線與手機版右緣滑動提示，並精簡已授權連線的圖示與日期排版"
+        "將 AI 授權服務重整為獨立模組架構，維持既有連線與金鑰完整相容"
       ],
       "en": [
-        "Fixes the active platform underline, adds a mobile scroll hint, and tightens active connection rows"
+        "Decouples the OAuth authorization server into a self-contained module while keeping existing connections fully compatible"
       ]
     }
   }

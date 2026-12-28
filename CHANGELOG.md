@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.9-beta (2026-12-29) — AI 授權服務模組解耦與架構精進
+*OAuth Service Decoupling & Architecture Polish*
+
+- 將 AI 授權服務重整為獨立模組架構，維持既有連線與金鑰完整相容
+
 ## v0.14.8-beta (2026-12-29) — AI 平台分頁提示與連線清單微調
 *AI Platform Tabs & Connections Polish*
 
