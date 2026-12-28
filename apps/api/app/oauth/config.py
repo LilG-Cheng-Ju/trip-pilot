@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.oauth.models import OAuthModels
+
 
 @dataclass(frozen=True)
 class OAuthSettings:
@@ -25,11 +27,11 @@ class OAuthSettings:
     access_token_ttl_seconds: int = 3600
     refresh_token_ttl_seconds: int = 30 * 86400
     last_used_min_interval_seconds: int = 300
-    client_id_prefix: str = "tp_cid_"
-    client_secret_prefix: str = "tp_ocs_"
-    code_prefix: str = "tp_ocd_"
-    access_token_prefix: str = "tp_oat_"
-    refresh_token_prefix: str = "tp_ort_"
+    client_id_prefix: str = "oauth_cid_"
+    client_secret_prefix: str = "oauth_ocs_"
+    code_prefix: str = "oauth_ocd_"
+    access_token_prefix: str = "oauth_oat_"
+    refresh_token_prefix: str = "oauth_ort_"
     token_prefix_length: int = 14
 
 
@@ -55,6 +57,7 @@ RateLimitDependency = Callable[..., None]
 class OAuthWiring:
     """Dependency bundle connecting the standalone OAuth 2.1 engine to a host app."""
 
+    models: OAuthModels
     get_db: DbDependency
     get_oauth_settings: SettingsDependency
     require_consent_user: PrincipalDependency

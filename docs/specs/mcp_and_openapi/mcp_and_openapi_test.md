@@ -323,11 +323,11 @@
 - **Covered By**:
   - `apps/api/tests/test_mcp_and_llms.py::test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback`
 
-### T-36: Decoupled `app/oauth/` Zero-Domain-Import Boundary `[COVERED]`
+### T-36: Decoupled `app/oauth/` Zero-External-Import Boundary `[COVERED]`
 - **Linked Rules**: `R-35`
 - **Given**: All Python modules under `apps/api/app/oauth/`.
-- **When**: Static source inspection checks imports against forbidden Tripilot domain modules (`app.models`, `app.core.auth`, `app.core.config`, `app.core.rate_limit`, `app.services`, `app.repositories`, `app.api`).
-- **Then**: Zero forbidden imports exist across all `app/oauth/*.py` modules.
+- **When**: AST static inspection checks all `import` and `from ... import` statements against external `app.*` modules (allowing only `app.oauth.*`), plus neutral `OAuthSettings` defaults, isolated `create_oauth_models()`, and `build_public_oauth_cors_paths()`.
+- **Then**: Zero external `app.*` imports exist across all `app/oauth/*.py` modules.
 - **Covered By**:
   - `apps/api/tests/test_oauth.py::test_oauth_package_is_decoupled_from_tripilot_domains`
 
@@ -339,7 +339,7 @@
 - **Covered By**:
   - `apps/api/tests/test_oauth.py::test_discovery_metadata_www_authenticate_and_public_base_url`
 
-### T-38: Scoped `_PublicOAuthCorsMiddleware` & `/oauth/*` `Cache-Control: no-store` / `Pragma: no-cache` `[COVERED]`
+### T-38: Scoped `PublicOAuthCorsMiddleware` & `/oauth/*` `Cache-Control: no-store` / `Pragma: no-cache` `[COVERED]`
 - **Linked Rules**: `R-25`, `R-26`
 - **Given**: Cross-origin requests from an external MCP Inspector origin vs allowed `CORS_ORIGINS`.
 - **When**: Sending `OPTIONS` preflights and requests to `/.well-known/oauth-*`, `/oauth/{register,token,revoke}`, `/mcp`, `/oauth/authorize`, and `/api/v1/trips`.

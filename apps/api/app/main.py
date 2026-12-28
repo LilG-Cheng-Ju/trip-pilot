@@ -14,8 +14,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.datastructures import MutableHeaders
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import models as _models  # noqa: F401
 from app.api.v1 import admin as admin_router
@@ -35,6 +33,7 @@ from app.core.database import get_db
 from app.core.http_client import close_shared_http_client
 from app.core.logging import configure_logging, request_id_ctx
 from app.core.oauth_wiring import build_tripilot_oauth_routers
+from app.oauth import PublicOAuthCorsMiddleware
 from app.services.fx_service import FxRateUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -57,85 +56,6 @@ _CORS_EXPOSE_HEADERS = [
     "Mcp-Session-Id",
     "WWW-Authenticate",
 ]
-
-_PUBLIC_OAUTH_ALLOW_HEADERS = (
-    "Authorization, Content-Type, Accept, MCP-Protocol-Version, "
-    "Mcp-Session-Id, X-Request-ID"
-)
-_PUBLIC_OAUTH_ALLOW_HEADERS_SET = frozenset(
-    h.strip().lower() for h in _PUBLIC_OAUTH_ALLOW_HEADERS.split(",")
-)
-_PUBLIC_OAUTH_EXPOSE_HEADERS = (
-    "WWW-Authenticate, Mcp-Session-Id, X-Request-ID, Retry-After"
-)
-
-
-class _PublicOAuthCorsMiddleware:
-    """Outermost non-credentialed CORS handler scoped strictly to OAuth/MCP paths."""
-
-    def __init__(self, app: ASGIApp, *, allowed_paths: dict[str, str]) -> None:
-        self.app = app
-        self.allowed_paths = allowed_paths
-
-    async def __call__(
-        self, scope: Scope, receive: Receive, send: Send
-    ) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-
-        path = scope.get("path", "")
-        allowed_methods = self.allowed_paths.get(path)
-        if allowed_methods is None:
-            await self.app(scope, receive, send)
-            return
-
-        raw_headers = {
-            k.decode("latin1").lower(): v.decode("latin1")
-            for k, v in scope.get("headers", [])
-        }
-        if "origin" not in raw_headers:
-            await self.app(scope, receive, send)
-            return
-
-        if scope.get("method") == "OPTIONS":
-            req_headers = raw_headers.get("access-control-request-headers", "")
-            requested = [
-                h.strip().lower() for h in req_headers.split(",") if h.strip()
-            ]
-            if any(h not in _PUBLIC_OAUTH_ALLOW_HEADERS_SET for h in requested):
-                resp = Response(
-                    content="Disallowed CORS header",
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    media_type="text/plain",
-                )
-                await resp(scope, receive, send)
-                return
-
-            preflight = Response(
-                status_code=status.HTTP_204_NO_CONTENT,
-                headers={
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": allowed_methods,
-                    "Access-Control-Allow-Headers": _PUBLIC_OAUTH_ALLOW_HEADERS,
-                    "Access-Control-Max-Age": "600",
-                },
-            )
-            await preflight(scope, receive, send)
-            return
-
-        async def _send_with_public_cors(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                headers = MutableHeaders(scope=message)
-                headers["Access-Control-Allow-Origin"] = "*"
-                headers["Access-Control-Expose-Headers"] = (
-                    _PUBLIC_OAUTH_EXPOSE_HEADERS
-                )
-                if "access-control-allow-credentials" in headers:
-                    del headers["access-control-allow-credentials"]
-            await send(message)
-
-        await self.app(scope, receive, _send_with_public_cors)
 
 
 @asynccontextmanager
@@ -243,7 +163,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     oauth_routers = build_tripilot_oauth_routers()
     # Registered after CORSMiddleware so it runs outermost for public OAuth/MCP paths.
     application.add_middleware(
-        _PublicOAuthCorsMiddleware,
+        PublicOAuthCorsMiddleware,
         allowed_paths=oauth_routers.public_cors_paths,
     )
 

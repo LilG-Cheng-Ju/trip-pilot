@@ -1,5 +1,6 @@
 """Comprehensive tests for MCP OAuth 2.1, discovery, consent, PKCE, and cleanup."""
 
+import ast
 import base64
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
@@ -16,19 +17,25 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import DeclarativeBase
 
 from app.core.auth import ALL_SCOPES
 from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
 from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
-from app.oauth import (
+from app.models import (
     OAuthAuthorizationCode,
     OAuthAuthRequest,
     OAuthClient,
     OAuthGrant,
     OAuthToken,
+)
+from app.oauth import (
+    OAuthSettings,
+    build_public_oauth_cors_paths,
     compute_pkce_s256,
+    create_oauth_models,
 )
 
 
@@ -161,23 +168,59 @@ async def _complete_pkce_grant(
 
 
 def test_oauth_package_is_decoupled_from_tripilot_domains() -> None:
-    """Verify app/oauth/* never imports Tripilot business models, auth, or services."""
+    """Verify app/oauth/* has zero external app.* imports (only app.oauth.*)."""
     oauth_dir = Path(__file__).resolve().parents[1] / "app" / "oauth"
-    forbidden = (
-        "app.models",
-        "app.core.auth",
-        "app.core.config",
-        "app.core.rate_limit",
-        "app.services",
-        "app.repositories",
-        "app.api",
-    )
     py_files = sorted(oauth_dir.glob("*.py"))
-    assert len(py_files) >= 6
+    assert len(py_files) >= 7
+
     for path in py_files:
-        text = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            assert token not in text, f"{path.name} must not import {token}"
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    name = alias.name
+                    if name == "app" or name.startswith("app."):
+                        assert name == "app.oauth" or name.startswith("app.oauth."), (
+                            f"{path.name} has forbidden external import: {name}"
+                        )
+            elif isinstance(node, ast.ImportFrom) and node.module is not None:
+                mod = node.module
+                if mod == "app" or mod.startswith("app."):
+                    assert mod == "app.oauth" or mod.startswith("app.oauth."), (
+                        f"{path.name} has forbidden external import: from {mod}"
+                    )
+
+    # Verify neutral OAuthSettings default prefixes (no Tripilot-specific tp_*).
+    generic_settings = OAuthSettings(supported_scopes=("read",))
+    assert generic_settings.client_id_prefix == "oauth_cid_"
+    assert generic_settings.client_secret_prefix == "oauth_ocs_"
+    assert generic_settings.code_prefix == "oauth_ocd_"
+    assert generic_settings.access_token_prefix == "oauth_oat_"
+    assert generic_settings.refresh_token_prefix == "oauth_ort_"
+
+    # Verify model factory binds cleanly to an arbitrary host Base and custom user_fk.
+    class _IsolatedBase(DeclarativeBase):
+        pass
+
+    isolated = create_oauth_models(_IsolatedBase, user_fk="accounts.uid")
+    assert set(_IsolatedBase.metadata.tables.keys()) == {
+        "oauth_clients",
+        "oauth_auth_requests",
+        "oauth_grants",
+        "oauth_authorization_codes",
+        "oauth_tokens",
+    }
+    grant_fks = {
+        fk.target_fullname for fk in isolated.grant.__table__.foreign_keys
+    }
+    assert "accounts.uid" in grant_fks
+
+    # Verify public CORS path helper supports custom resource paths.
+    cors_paths = build_public_oauth_cors_paths("/custom-mcp")
+    assert cors_paths["/.well-known/oauth-protected-resource/custom-mcp"] == (
+        "GET, OPTIONS"
+    )
+    assert cors_paths["/custom-mcp"] == "POST, OPTIONS"
 
 
 @pytest.mark.asyncio
@@ -1286,9 +1329,9 @@ async def test_expired_auth_request_code_access_token_and_content_type(
                 0
             ]
             async with session_factory() as db:
-                code_rows = (
-                    await db.scalars(select(OAuthAuthorizationCode))
-                ).all()
+                code_rows: list[Any] = list(
+                    (await db.scalars(select(OAuthAuthorizationCode))).all()
+                )
                 for c_row in code_rows:
                     c_row.expires_at = datetime.now(UTC) - timedelta(seconds=5)
                 await db.commit()
@@ -1315,11 +1358,13 @@ async def test_expired_auth_request_code_access_token_and_content_type(
                 verifier="m" * 50,
             )
             async with session_factory() as db:
-                tok_rows = (
-                    await db.scalars(
-                        select(OAuthToken).where(OAuthToken.token_type == "access")
-                    )
-                ).all()
+                tok_rows: list[Any] = list(
+                    (
+                        await db.scalars(
+                            select(OAuthToken).where(OAuthToken.token_type == "access")
+                        )
+                    ).all()
+                )
                 for t_row in tok_rows:
                     t_row.expires_at = datetime.now(UTC) - timedelta(seconds=5)
                 await db.commit()

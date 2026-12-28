@@ -5,7 +5,7 @@ import hashlib
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from fastapi import HTTPException, status
@@ -14,13 +14,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.oauth.config import OAuthSettings, PrincipalLookupFn
-from app.oauth.models import (
-    OAuthAuthorizationCode,
-    OAuthAuthRequest,
-    OAuthClient,
-    OAuthGrant,
-    OAuthToken,
-)
+from app.oauth.models import OAuthModels
 from app.oauth.schemas import (
     ClientRegistrationResponse,
     OAuthAdminClientCreatedResponse,
@@ -333,9 +327,12 @@ def parse_basic_auth_header(auth_header: str) -> tuple[str, str]:
 class OAuthService:
     """Stateless async service implementing OAuth 2.1 flows and persistence."""
 
-    def __init__(self, db: AsyncSession, settings: OAuthSettings) -> None:
+    def __init__(
+        self, db: AsyncSession, settings: OAuthSettings, models: OAuthModels
+    ) -> None:
         self.db = db
         self.settings = settings
+        self.models = models
 
     # ------------------------------------------------------------------
     # Dynamic Client Registration (RFC 7591)
@@ -431,7 +428,7 @@ class OAuthService:
             )
 
         now = datetime.now(UTC)
-        client = OAuthClient(
+        client = self.models.client(
             client_id=client_id,
             client_secret_hash=secret_hash,
             client_name=client_name,
@@ -478,7 +475,7 @@ class OAuthService:
         code_challenge: str | None,
         code_challenge_method: str | None,
         resource: str | None,
-    ) -> tuple[OAuthAuthRequest | None, str | None]:
+    ) -> tuple[Any | None, str | None]:
         """Validate GET /oauth/authorize params.
 
         Returns (auth_request, None) on success, or (None, error_redirect_url) for
@@ -490,9 +487,9 @@ class OAuthService:
                 "invalid_request", "Missing client_id parameter"
             )
         client = await self.db.scalar(
-            select(OAuthClient).where(
-                OAuthClient.client_id == client_id,
-                OAuthClient.is_active.is_(True),
+            select(self.models.client).where(
+                self.models.client.client_id == client_id,
+                self.models.client.is_active.is_(True),
             )
         )
         if client is None:
@@ -592,7 +589,7 @@ class OAuthService:
 
         now = datetime.now(UTC)
         await self._prune_expired_ephemeral_records(now)
-        auth_req = OAuthAuthRequest(
+        auth_req = self.models.auth_request(
             id=secrets.token_urlsafe(32),
             client_id=client.client_id,
             redirect_uri=redirect_uri,
@@ -613,7 +610,7 @@ class OAuthService:
         self, request_id: str
     ) -> OAuthAuthorizePreviewResponse:
         """Load an unconsumed, unexpired authorization request for consent UI."""
-        auth_req = await self.db.get(OAuthAuthRequest, request_id)
+        auth_req = await self.db.get(self.models.auth_request, request_id)
         if auth_req is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -632,9 +629,9 @@ class OAuthService:
                 detail="Authorization request has expired",
             )
         client = await self.db.scalar(
-            select(OAuthClient).where(
-                OAuthClient.client_id == auth_req.client_id,
-                OAuthClient.is_active.is_(True),
+            select(self.models.client).where(
+                self.models.client.client_id == auth_req.client_id,
+                self.models.client.is_active.is_(True),
             )
         )
         if client is None:
@@ -665,7 +662,7 @@ class OAuthService:
         payload: OAuthAuthorizeDecisionRequest,
     ) -> OAuthAuthorizeDecisionResponse:
         """Atomically consume a consent ticket and return the client redirect URL."""
-        auth_req = await self.db.get(OAuthAuthRequest, payload.request_id)
+        auth_req = await self.db.get(self.models.auth_request, payload.request_id)
         if auth_req is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -685,9 +682,9 @@ class OAuthService:
             )
 
         client = await self.db.scalar(
-            select(OAuthClient).where(
-                OAuthClient.client_id == auth_req.client_id,
-                OAuthClient.is_active.is_(True),
+            select(self.models.client).where(
+                self.models.client.client_id == auth_req.client_id,
+                self.models.client.is_active.is_(True),
             )
         )
         if client is None:
@@ -718,14 +715,14 @@ class OAuthService:
 
         # Atomic single-use consumption prevents double-submit races.
         consumed_id = await self.db.scalar(
-            update(OAuthAuthRequest)
+            update(self.models.auth_request)
             .where(
-                OAuthAuthRequest.id == auth_req.id,
-                OAuthAuthRequest.consumed_at.is_(None),
-                OAuthAuthRequest.expires_at > now,
+                self.models.auth_request.id == auth_req.id,
+                self.models.auth_request.consumed_at.is_(None),
+                self.models.auth_request.expires_at > now,
             )
             .values(consumed_at=now)
-            .returning(OAuthAuthRequest.id)
+            .returning(self.models.auth_request.id)
             .execution_options(synchronize_session=False)
         )
         if consumed_id is None:
@@ -752,7 +749,7 @@ class OAuthService:
             self.settings.code_prefix,
             prefix_length=self.settings.token_prefix_length,
         )
-        auth_code = OAuthAuthorizationCode(
+        auth_code = self.models.authorization_code(
             code_hash=code_hash,
             client_id=auth_req.client_id,
             user_id=user_id,
@@ -789,7 +786,7 @@ class OAuthService:
         authorization_header: str | None,
         form_client_id: str | None,
         form_client_secret: str | None,
-    ) -> OAuthClient:
+    ) -> Any:
         """Authenticate client via HTTP Basic, form POST, or public client_id."""
         used_basic = False
         client_id: str | None = None
@@ -826,9 +823,9 @@ class OAuthService:
             )
 
         client = await self.db.scalar(
-            select(OAuthClient).where(
-                OAuthClient.client_id == client_id,
-                OAuthClient.is_active.is_(True),
+            select(self.models.client).where(
+                self.models.client.client_id == client_id,
+                self.models.client.is_active.is_(True),
             )
         )
         if client is None:
@@ -873,30 +870,38 @@ class OAuthService:
         """Lazily prune long-expired consent tickets and auth codes."""
         cutoff = now - timedelta(hours=retention_hours)
         await self.db.execute(
-            delete(OAuthAuthRequest).where(OAuthAuthRequest.expires_at < cutoff)
+            delete(self.models.auth_request).where(
+                self.models.auth_request.expires_at < cutoff
+            )
         )
         await self.db.execute(
-            delete(OAuthAuthorizationCode).where(
-                OAuthAuthorizationCode.expires_at < cutoff
+            delete(self.models.authorization_code).where(
+                self.models.authorization_code.expires_at < cutoff
             )
         )
 
     async def _revoke_grant_and_tokens(self, grant_id: str, now: datetime) -> None:
         await self.db.execute(
-            update(OAuthGrant)
-            .where(OAuthGrant.id == grant_id, OAuthGrant.revoked_at.is_(None))
+            update(self.models.grant)
+            .where(
+                self.models.grant.id == grant_id,
+                self.models.grant.revoked_at.is_(None),
+            )
             .values(revoked_at=now)
         )
         await self.db.execute(
-            update(OAuthToken)
-            .where(OAuthToken.grant_id == grant_id, OAuthToken.revoked_at.is_(None))
+            update(self.models.token)
+            .where(
+                self.models.token.grant_id == grant_id,
+                self.models.token.revoked_at.is_(None),
+            )
             .values(revoked_at=now)
         )
 
     async def _issue_token_pair(
         self,
         *,
-        grant: OAuthGrant,
+        grant: Any,
         now: datetime,
         scopes: list[str] | None = None,
     ) -> OAuthTokenResponse:
@@ -910,7 +915,7 @@ class OAuthService:
             prefix_length=self.settings.token_prefix_length,
         )
         self.db.add(
-            OAuthToken(
+            self.models.token(
                 grant_id=grant.id,
                 token_type="access",
                 token_hash=access_hash,
@@ -924,7 +929,7 @@ class OAuthService:
             )
         )
         self.db.add(
-            OAuthToken(
+            self.models.token(
                 grant_id=grant.id,
                 token_type="refresh",
                 token_hash=refresh_hash,
@@ -948,7 +953,7 @@ class OAuthService:
     async def exchange_authorization_code(
         self,
         *,
-        client: OAuthClient,
+        client: Any,
         origin: str,
         code: str | None,
         redirect_uri: str | None,
@@ -969,8 +974,8 @@ class OAuthService:
             )
 
         code_row = await self.db.scalar(
-            select(OAuthAuthorizationCode).where(
-                OAuthAuthorizationCode.code_hash == hash_secret(code)
+            select(self.models.authorization_code).where(
+                self.models.authorization_code.code_hash == hash_secret(code)
             )
         )
         if code_row is None or code_row.client_id != client.client_id:
@@ -1040,19 +1045,19 @@ class OAuthService:
 
         # Atomic single-use update guards against concurrent code redemption races.
         consumed_id = await self.db.scalar(
-            update(OAuthAuthorizationCode)
+            update(self.models.authorization_code)
             .where(
-                OAuthAuthorizationCode.id == code_row.id,
-                OAuthAuthorizationCode.used_at.is_(None),
-                OAuthAuthorizationCode.expires_at > now,
+                self.models.authorization_code.id == code_row.id,
+                self.models.authorization_code.used_at.is_(None),
+                self.models.authorization_code.expires_at > now,
             )
             .values(used_at=now)
-            .returning(OAuthAuthorizationCode.id)
+            .returning(self.models.authorization_code.id)
             .execution_options(synchronize_session=False)
         )
         if consumed_id is None:
             await self.db.rollback()
-            fresh = await self.db.get(OAuthAuthorizationCode, code_row.id)
+            fresh = await self.db.get(self.models.authorization_code, code_row.id)
             if fresh is not None and fresh.grant_id is not None:
                 await self._revoke_grant_and_tokens(fresh.grant_id, now)
                 await self.db.commit()
@@ -1060,7 +1065,7 @@ class OAuthService:
                 "invalid_grant", "Authorization code has already been used"
             )
 
-        grant = OAuthGrant(
+        grant = self.models.grant(
             user_id=code_row.user_id,
             client_id=client.client_id,
             scopes=list(code_row.scopes or []),
@@ -1073,8 +1078,8 @@ class OAuthService:
         await self.db.flush()
 
         await self.db.execute(
-            update(OAuthAuthorizationCode)
-            .where(OAuthAuthorizationCode.id == code_row.id)
+            update(self.models.authorization_code)
+            .where(self.models.authorization_code.id == code_row.id)
             .values(grant_id=grant.id)
             .execution_options(synchronize_session=False)
         )
@@ -1085,7 +1090,7 @@ class OAuthService:
     async def refresh_access_token(
         self,
         *,
-        client: OAuthClient,
+        client: Any,
         origin: str,
         refresh_token: str | None,
         scope: str | None,
@@ -1104,15 +1109,15 @@ class OAuthService:
             )
 
         token_row = await self.db.scalar(
-            select(OAuthToken).where(
-                OAuthToken.token_hash == hash_secret(refresh_token),
-                OAuthToken.token_type == "refresh",
+            select(self.models.token).where(
+                self.models.token.token_hash == hash_secret(refresh_token),
+                self.models.token.token_type == "refresh",
             )
         )
         if token_row is None:
             raise OAuthProtocolError("invalid_grant", "Invalid refresh token")
 
-        grant = await self.db.get(OAuthGrant, token_row.grant_id)
+        grant = await self.db.get(self.models.grant, token_row.grant_id)
         # Verify owning client BEFORE touching rotation or revocation state!
         if grant is None or grant.client_id != client.client_id:
             raise OAuthProtocolError("invalid_grant", "Invalid refresh token")
@@ -1171,15 +1176,15 @@ class OAuthService:
 
         # Atomic single-use rotation prevents concurrent refresh races.
         rotated_id = await self.db.scalar(
-            update(OAuthToken)
+            update(self.models.token)
             .where(
-                OAuthToken.id == token_row.id,
-                OAuthToken.rotated_at.is_(None),
-                OAuthToken.revoked_at.is_(None),
-                OAuthToken.expires_at > now,
+                self.models.token.id == token_row.id,
+                self.models.token.rotated_at.is_(None),
+                self.models.token.revoked_at.is_(None),
+                self.models.token.expires_at > now,
             )
             .values(rotated_at=now)
-            .returning(OAuthToken.id)
+            .returning(self.models.token.id)
             .execution_options(synchronize_session=False)
         )
         if rotated_id is None:
@@ -1201,7 +1206,7 @@ class OAuthService:
     async def revoke_token(
         self,
         *,
-        client: OAuthClient,
+        client: Any,
         token: str | None,
     ) -> None:
         """RFC 7009 token revocation scoped strictly to the authenticated client."""
@@ -1210,11 +1215,13 @@ class OAuthService:
                 "invalid_request", "Missing token parameter"
             )
         token_row = await self.db.scalar(
-            select(OAuthToken).where(OAuthToken.token_hash == hash_secret(token))
+            select(self.models.token).where(
+                self.models.token.token_hash == hash_secret(token)
+            )
         )
         if token_row is None:
             return
-        grant = await self.db.get(OAuthGrant, token_row.grant_id)
+        grant = await self.db.get(self.models.grant, token_row.grant_id)
         if grant is None or grant.client_id != client.client_id:
             return
         await self._revoke_grant_and_tokens(grant.id, datetime.now(UTC))
@@ -1235,12 +1242,18 @@ class OAuthService:
         """
         row = (
             await self.db.execute(
-                select(OAuthToken, OAuthGrant, OAuthClient)
-                .join(OAuthGrant, OAuthToken.grant_id == OAuthGrant.id)
-                .join(OAuthClient, OAuthGrant.client_id == OAuthClient.client_id)
+                select(self.models.token, self.models.grant, self.models.client)
+                .join(
+                    self.models.grant,
+                    self.models.token.grant_id == self.models.grant.id,
+                )
+                .join(
+                    self.models.client,
+                    self.models.grant.client_id == self.models.client.client_id,
+                )
                 .where(
-                    OAuthToken.token_hash == hash_secret(raw_token),
-                    OAuthToken.token_type == "access",
+                    self.models.token.token_hash == hash_secret(raw_token),
+                    self.models.token.token_type == "access",
                 )
             )
         ).first()
@@ -1250,7 +1263,7 @@ class OAuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or revoked OAuth access token",
             )
-        token_row, grant, client = row
+        token_row, grant, client = cast(tuple[Any, Any, Any], row)
         if token_row.revoked_at is not None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1295,32 +1308,42 @@ class OAuthService:
     async def list_user_grants(self, user_id: str) -> list[OAuthGrantResponse]:
         """List all OAuth grants belonging to a user, newest first."""
         stmt = (
-            select(OAuthGrant, OAuthClient.client_name, OAuthClient.is_dynamic)
-            .join(OAuthClient, OAuthGrant.client_id == OAuthClient.client_id)
-            .where(OAuthGrant.user_id == user_id)
-            .order_by(OAuthGrant.created_at.desc())
+            select(
+                self.models.grant,
+                self.models.client.client_name,
+                self.models.client.is_dynamic,
+            )
+            .join(
+                self.models.client,
+                self.models.grant.client_id == self.models.client.client_id,
+            )
+            .where(self.models.grant.user_id == user_id)
+            .order_by(self.models.grant.created_at.desc())
         )
         rows = (await self.db.execute(stmt)).all()
-        return [
-            OAuthGrantResponse(
-                id=grant.id,
-                client_id=grant.client_id,
-                client_name=client_name,
-                is_dynamic=is_dynamic,
-                scopes=list(grant.scopes or []),
-                last_used_at=grant.last_used_at,
-                revoked_at=grant.revoked_at,
-                created_at=grant.created_at,
+        results: list[OAuthGrantResponse] = []
+        for raw_grant, client_name, is_dynamic in rows:
+            grant = cast(Any, raw_grant)
+            results.append(
+                OAuthGrantResponse(
+                    id=grant.id,
+                    client_id=grant.client_id,
+                    client_name=cast(str, client_name),
+                    is_dynamic=cast(bool, is_dynamic),
+                    scopes=list(grant.scopes or []),
+                    last_used_at=grant.last_used_at,
+                    revoked_at=grant.revoked_at,
+                    created_at=grant.created_at,
+                )
             )
-            for grant, client_name, is_dynamic in rows
-        ]
+        return results
 
     async def revoke_user_grant(self, *, user_id: str, grant_id: str) -> None:
         """Revoke a user-owned grant and all its tokens (404 if not owned)."""
         grant = await self.db.scalar(
-            select(OAuthGrant).where(
-                OAuthGrant.id == grant_id,
-                OAuthGrant.user_id == user_id,
+            select(self.models.grant).where(
+                self.models.grant.id == grant_id,
+                self.models.grant.user_id == user_id,
             )
         )
         if grant is None:
@@ -1337,11 +1360,15 @@ class OAuthService:
 
     async def list_admin_clients(self) -> list[OAuthAdminClientResponse]:
         """List all registered OAuth clients (static and dynamic), newest first."""
-        clients = (
-            await self.db.scalars(
-                select(OAuthClient).order_by(OAuthClient.created_at.desc())
-            )
-        ).all()
+        clients: list[Any] = list(
+            (
+                await self.db.scalars(
+                    select(self.models.client).order_by(
+                        self.models.client.created_at.desc()
+                    )
+                )
+            ).all()
+        )
         return [OAuthAdminClientResponse.model_validate(c) for c in clients]
 
     async def create_admin_client(
@@ -1391,7 +1418,7 @@ class OAuthService:
             )
 
         now = datetime.now(UTC)
-        client = OAuthClient(
+        client = self.models.client(
             client_id=client_id,
             client_secret_hash=secret_hash,
             client_name=client_name,
@@ -1417,7 +1444,9 @@ class OAuthService:
     async def deactivate_admin_client(self, client_id: str) -> None:
         """Deactivate a registered OAuth client and revoke all its grants and tokens."""
         client = await self.db.scalar(
-            select(OAuthClient).where(OAuthClient.client_id == client_id)
+            select(self.models.client).where(
+                self.models.client.client_id == client_id
+            )
         )
         if client is None:
             raise HTTPException(
@@ -1426,22 +1455,22 @@ class OAuthService:
             )
         now = datetime.now(UTC)
         client.is_active = False
-        grant_ids_subq = select(OAuthGrant.id).where(
-            OAuthGrant.client_id == client.client_id
+        grant_ids_subq = select(self.models.grant.id).where(
+            self.models.grant.client_id == client.client_id
         )
         await self.db.execute(
-            update(OAuthGrant)
+            update(self.models.grant)
             .where(
-                OAuthGrant.client_id == client.client_id,
-                OAuthGrant.revoked_at.is_(None),
+                self.models.grant.client_id == client.client_id,
+                self.models.grant.revoked_at.is_(None),
             )
             .values(revoked_at=now)
         )
         await self.db.execute(
-            update(OAuthToken)
+            update(self.models.token)
             .where(
-                OAuthToken.grant_id.in_(grant_ids_subq),
-                OAuthToken.revoked_at.is_(None),
+                self.models.token.grant_id.in_(grant_ids_subq),
+                self.models.token.revoked_at.is_(None),
             )
             .values(revoked_at=now)
         )
@@ -1449,47 +1478,56 @@ class OAuthService:
 
 
 async def revoke_all_user_grants(
-    db: AsyncSession, user_id: str, *, now: datetime | None = None
+    db: AsyncSession,
+    user_id: str,
+    *,
+    models: OAuthModels,
+    now: datetime | None = None,
 ) -> int:
     """Revoke all active OAuth grants and tokens for a user (caller commits)."""
     ts = now or datetime.now(UTC)
-    grant_ids_subq = select(OAuthGrant.id).where(OAuthGrant.user_id == user_id)
+    grant_ids_subq = select(models.grant.id).where(models.grant.user_id == user_id)
     revoked_grant_ids = (
         await db.scalars(
-            update(OAuthGrant)
+            update(models.grant)
             .where(
-                OAuthGrant.user_id == user_id,
-                OAuthGrant.revoked_at.is_(None),
+                models.grant.user_id == user_id,
+                models.grant.revoked_at.is_(None),
             )
             .values(revoked_at=ts)
-            .returning(OAuthGrant.id)
+            .returning(models.grant.id)
         )
     ).all()
     await db.execute(
-        update(OAuthToken)
+        update(models.token)
         .where(
-            OAuthToken.grant_id.in_(grant_ids_subq),
-            OAuthToken.revoked_at.is_(None),
+            models.token.grant_id.in_(grant_ids_subq),
+            models.token.revoked_at.is_(None),
         )
         .values(revoked_at=ts)
     )
     return len(revoked_grant_ids)
 
 
-async def cleanup_user_oauth_records(db: AsyncSession, user_id: str) -> None:
+async def cleanup_user_oauth_records(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    models: OAuthModels,
+) -> None:
     """Explicitly remove all OAuth records owned by a user before user deletion."""
-    grant_ids_subq = select(OAuthGrant.id).where(OAuthGrant.user_id == user_id)
+    grant_ids_subq = select(models.grant.id).where(models.grant.user_id == user_id)
     await db.execute(
-        delete(OAuthToken).where(OAuthToken.grant_id.in_(grant_ids_subq))
+        delete(models.token).where(models.token.grant_id.in_(grant_ids_subq))
     )
     await db.execute(
-        delete(OAuthAuthorizationCode).where(
-            OAuthAuthorizationCode.user_id == user_id
+        delete(models.authorization_code).where(
+            models.authorization_code.user_id == user_id
         )
     )
-    await db.execute(delete(OAuthGrant).where(OAuthGrant.user_id == user_id))
+    await db.execute(delete(models.grant).where(models.grant.user_id == user_id))
     await db.execute(
-        update(OAuthClient)
-        .where(OAuthClient.created_by_user_id == user_id)
+        update(models.client)
+        .where(models.client.created_by_user_id == user_id)
         .values(created_by_user_id=None)
     )

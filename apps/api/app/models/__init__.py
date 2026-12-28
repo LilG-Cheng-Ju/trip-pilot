@@ -11,6 +11,14 @@ from app.models.enums import (
     TripStatus,
     UserRole,
 )
+from app.models.oauth import (
+    OAUTH_MODELS,
+    OAuthAuthorizationCode,
+    OAuthAuthRequest,
+    OAuthClient,
+    OAuthGrant,
+    OAuthToken,
+)
 from app.models.system import SystemAnnouncement
 from app.models.trip import (
     DayOption,
@@ -25,13 +33,6 @@ from app.models.trip import (
     TripShare,
 )
 from app.models.user import ApiToken, InviteCode, User
-from app.oauth.models import (
-    OAuthAuthorizationCode,
-    OAuthAuthRequest,
-    OAuthClient,
-    OAuthGrant,
-    OAuthToken,
-)
 
 __all__ = [
     "AnnouncementLevel",
@@ -46,6 +47,7 @@ __all__ = [
     "InviteCode",
     "ItemType",
     "ItineraryItem",
+    "OAUTH_MODELS",
     "OAuthAuthRequest",
     "OAuthAuthorizationCode",
     "OAuthClient",

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.oauth.config import OAuthPrincipal, OAuthSettings, OAuthWiring
+from app.oauth.middleware import build_public_oauth_cors_paths
 from app.oauth.schemas import (
     AuthorizationServerMetadata,
     OAuthAdminClientCreatedResponse,
@@ -157,9 +158,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
             ).to_json_response()
 
         try:
-            registered = await OAuthService(db, oauth_settings).register_dynamic_client(
-                body
-            )
+            registered = await OAuthService(
+                db, oauth_settings, wiring.models
+            ).register_dynamic_client(body)
         except OAuthProtocolError as exc:
             return exc.to_json_response()
 
@@ -190,7 +191,7 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         origin = wiring.resolve_public_origin(request, oauth_settings)
         try:
             auth_req, error_redirect = await OAuthService(
-                db, oauth_settings
+                db, oauth_settings, wiring.models
             ).create_authorization_request(
                 origin=origin,
                 client_id=client_id,
@@ -239,7 +240,7 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
     ) -> JSONResponse:
         """OAuth 2.1 token endpoint supporting authorization_code and refresh_token."""
         origin = wiring.resolve_public_origin(request, oauth_settings)
-        service = OAuthService(db, oauth_settings)
+        service = OAuthService(db, oauth_settings, wiring.models)
         try:
             form = await _parse_urlencoded_form(request)
             client = await service.authenticate_client(
@@ -295,7 +296,7 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> JSONResponse:
         """RFC 7009 token revocation endpoint."""
-        service = OAuthService(db, oauth_settings)
+        service = OAuthService(db, oauth_settings, wiring.models)
         try:
             form = await _parse_urlencoded_form(request)
             client = await service.authenticate_client(
@@ -331,9 +332,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> OAuthAuthorizePreviewResponse:
         """Inspect a pending OAuth authorization request for the consent screen."""
-        return await OAuthService(db, oauth_settings).preview_authorization_request(
-            request_id
-        )
+        return await OAuthService(
+            db, oauth_settings, wiring.models
+        ).preview_authorization_request(request_id)
 
     @api_router.post(
         "/oauth/authorize/decision",
@@ -348,7 +349,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
     ) -> OAuthAuthorizeDecisionResponse:
         """Approve or deny a pending OAuth authorization request."""
         origin = wiring.resolve_public_origin(request, oauth_settings)
-        return await OAuthService(db, oauth_settings).decide_authorization_request(
+        return await OAuthService(
+            db, oauth_settings, wiring.models
+        ).decide_authorization_request(
             user_id=user.user_id,
             origin=origin,
             payload=payload,
@@ -364,7 +367,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> list[OAuthGrantResponse]:
         """List connected OAuth applications granted by the current user."""
-        return await OAuthService(db, oauth_settings).list_user_grants(user.user_id)
+        return await OAuthService(
+            db, oauth_settings, wiring.models
+        ).list_user_grants(user.user_id)
 
     @api_router.delete(
         "/oauth/grants/{grant_id}",
@@ -377,7 +382,7 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> None:
         """Revoke an OAuth application grant owned by the current user."""
-        await OAuthService(db, oauth_settings).revoke_user_grant(
+        await OAuthService(db, oauth_settings, wiring.models).revoke_user_grant(
             user_id=user.user_id,
             grant_id=grant_id,
         )
@@ -396,7 +401,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> list[OAuthAdminClientResponse]:
         """List all registered OAuth clients for Admin Console management."""
-        return await OAuthService(db, oauth_settings).list_admin_clients()
+        return await OAuthService(
+            db, oauth_settings, wiring.models
+        ).list_admin_clients()
 
     @admin_router.post(
         "/admin/oauth/clients",
@@ -410,7 +417,9 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> OAuthAdminClientCreatedResponse:
         """Register a static confidential or public OAuth client."""
-        return await OAuthService(db, oauth_settings).create_admin_client(
+        return await OAuthService(
+            db, oauth_settings, wiring.models
+        ).create_admin_client(
             actor_user_id=admin.user_id,
             payload=payload,
         )
@@ -426,17 +435,11 @@ def create_oauth_routers(wiring: OAuthWiring) -> OAuthRouters:
         oauth_settings: SettingsDep,
     ) -> None:
         """Deactivate an OAuth client and revoke all grants/tokens issued to it."""
-        await OAuthService(db, oauth_settings).deactivate_admin_client(client_id)
+        await OAuthService(
+            db, oauth_settings, wiring.models
+        ).deactivate_admin_client(client_id)
 
-    public_cors_paths = {
-        "/.well-known/oauth-protected-resource": "GET, OPTIONS",
-        resource_metadata_path: "GET, OPTIONS",
-        "/.well-known/oauth-authorization-server": "GET, OPTIONS",
-        "/oauth/register": "POST, OPTIONS",
-        "/oauth/token": "POST, OPTIONS",
-        "/oauth/revoke": "POST, OPTIONS",
-        normalized_resource_path: "POST, OPTIONS",
-    }
+    public_cors_paths = build_public_oauth_cors_paths(wiring.resource_path)
 
     return OAuthRouters(
         public_router=public_router,

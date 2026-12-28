@@ -28,7 +28,7 @@ from app.core.constants import (
     USER_LAST_LOGIN_MIN_INTERVAL_SEC,
 )
 from app.core.database import get_db
-from app.models import ApiToken, User, UserRole
+from app.models import OAUTH_MODELS, ApiToken, User, UserRole
 from app.oauth.service import OAuthService
 
 PAT_PREFIX = "tp_pat_"
@@ -265,9 +265,9 @@ async def _verify_oauth(
     from app.core.oauth_wiring import build_oauth_settings
 
     oauth_settings = build_oauth_settings(settings)
-    user_id, scopes = await OAuthService(db, oauth_settings).verify_access_token(
-        raw_token
-    )
+    user_id, scopes = await OAuthService(
+        db, oauth_settings, OAUTH_MODELS
+    ).verify_access_token(raw_token)
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(

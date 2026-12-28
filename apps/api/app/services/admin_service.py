@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    OAUTH_MODELS,
     AnnouncementLevel,
     ApiToken,
     ChecklistList,
@@ -367,7 +368,7 @@ class AdminService:
             )
         ).all()
         revoked_oauth_grants = await revoke_all_user_grants(
-            self.db, target_user_id, now=now
+            self.db, target_user_id, models=OAUTH_MODELS, now=now
         )
         await self.db.commit()
         return len(revoked_ids) + revoked_oauth_grants
@@ -403,7 +404,9 @@ class AdminService:
             .where(InviteCode.used_by_user_id == target_user_id)
             .values(used_by_user_id=None)
         )
-        await cleanup_user_oauth_records(self.db, target_user_id)
+        await cleanup_user_oauth_records(
+            self.db, target_user_id, models=OAUTH_MODELS
+        )
         await self.db.execute(delete(Trip).where(Trip.user_id == target_user_id))
         await self.db.execute(
             delete(ChecklistList).where(ChecklistList.user_id == target_user_id)

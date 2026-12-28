@@ -35,7 +35,7 @@ from app.core.rate_limit import (
     extract_client_ip,
     limit_public_endpoint,
 )
-from app.models import User, UserRole
+from app.models import OAUTH_MODELS, User, UserRole
 from app.oauth import (
     OAuthPrincipal,
     OAuthRouters,
@@ -78,6 +78,11 @@ def build_oauth_settings(settings: Settings) -> OAuthSettings:
         access_token_ttl_seconds=OAUTH_ACCESS_TOKEN_TTL_SEC,
         refresh_token_ttl_seconds=OAUTH_REFRESH_TOKEN_TTL_SEC,
         last_used_min_interval_seconds=OAUTH_LAST_USED_MIN_INTERVAL_SEC,
+        client_id_prefix="tp_cid_",
+        client_secret_prefix="tp_ocs_",
+        code_prefix="tp_ocd_",
+        access_token_prefix="tp_oat_",
+        refresh_token_prefix="tp_ort_",
         token_prefix_length=API_TOKEN_PREFIX_LENGTH,
     )
 
@@ -142,6 +147,7 @@ def _limit_oauth_endpoint(bucket: str, max_per_min: int) -> Callable[..., None]:
 def build_tripilot_oauth_routers() -> OAuthRouters:
     """Wire Tripilot auth, DB, origin resolution, and rate limits into app/oauth."""
     wiring = OAuthWiring(
+        models=OAUTH_MODELS,
         get_db=get_db,
         get_oauth_settings=get_oauth_settings,
         require_consent_user=_require_consent_principal,
