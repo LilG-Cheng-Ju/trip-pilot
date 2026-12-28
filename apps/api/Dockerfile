@@ -13,6 +13,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH"
 
 COPY pyproject.toml uv.lock ./
+# Install git for fetching git-hosted dependencies (e.g., fastapi-core).
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 # Install dependencies before copying app source to maximize Docker layer caching.
 RUN uv sync --frozen --no-dev --no-install-project
 
@@ -35,6 +37,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=builder /opt/venv /opt/venv
 COPY pyproject.toml uv.lock ./
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --extra dev --no-install-project && rm -rf /tmp/build
 
 WORKDIR /app

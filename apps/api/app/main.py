@@ -1,19 +1,18 @@
 """FastAPI application entrypoint for Tripilot."""
 
-import asyncio
-import logging
-import re
-import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi_core.oauth import PublicOAuthCorsMiddleware
+from fastapi_core.observability.health import create_health_router
+from fastapi_core.observability.logging import configure_logging
+from fastapi_core.resilience.http import close_shared_http_client
+from fastapi_core.security.headers import install_edge_middleware
 
 from app import models as _models  # noqa: F401
 from app.api.v1 import admin as admin_router
@@ -30,15 +29,8 @@ from app.api.v1 import stats as stats_router
 from app.api.v1 import trips as trips_router
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.http_client import close_shared_http_client
-from app.core.logging import configure_logging, request_id_ctx
 from app.core.oauth_wiring import build_tripilot_oauth_routers
-from app.oauth import PublicOAuthCorsMiddleware
 from app.services.fx_service import FxRateUnavailableError
-
-logger = logging.getLogger(__name__)
-_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_READYZ_TIMEOUT_SECONDS = 2.0
 
 _CORS_ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 _CORS_ALLOW_HEADERS = [
@@ -68,37 +60,11 @@ async def _lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
             await close_shared_http_client()
 
 
-def _apply_security_headers(
-    request: Request,
-    response: Response,
-    *,
-    is_dev: bool,
-) -> None:
-    """Attach baseline API edge security headers to every HTTP response."""
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-
-    path = request.url.path
-    if is_dev and path in ("/api/v1/docs", "/api/v1/redoc"):
-        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
-    else:
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'none'; frame-ancestors 'none'",
-        )
-
-    # Public share tokens may carry booking refs or be soft-revoked at any time,
-    # so only static airport lookups omit Cache-Control: no-store under /api/v1/.
-    is_no_store_api = path.startswith("/api/v1/") and not path.startswith(
-        "/api/v1/airports/"
-    )
-    is_mcp = path == "/mcp" or path.startswith("/mcp/")
-    is_oauth = path.startswith("/oauth/")
-    if is_no_store_api or is_mcp or is_oauth:
-        response.headers.setdefault("Cache-Control", "no-store")
-    if is_oauth:
-        response.headers.setdefault("Pragma", "no-cache")
+def _get_health_dev_env(
+    runtime_settings: Annotated[Settings, Depends(get_settings)],
+) -> str | None:
+    """Expose APP_ENV in /healthz solely when running in DEV mode."""
+    return runtime_settings.app_env if runtime_settings.is_dev else None
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -124,33 +90,16 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             content={"detail": str(exc)},
         )
 
-    @application.middleware("http")
-    async def attach_request_id(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        incoming = request.headers.get("X-Request-ID", "").strip()
-        req_id = (
-            incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex[:16]
-        )
-        token = request_id_ctx.set(req_id)
-        try:
-            try:
-                response = await call_next(request)
-            except Exception as exc:
-                logger.exception("Unhandled exception: %s", type(exc).__name__)
-                response = JSONResponse(
-                    status_code=500,
-                    content={
-                        "detail": "Internal server error",
-                        "request_id": req_id,
-                    },
-                )
-            response.headers["X-Request-ID"] = req_id
-            _apply_security_headers(request, response, is_dev=settings.is_dev)
-            return response
-        finally:
-            request_id_ctx.reset(token)
+    # Public share tokens may carry booking refs or be soft-revoked at any time,
+    # so only static airport lookups omit Cache-Control: no-store under /api/v1/.
+    install_edge_middleware(
+        application,
+        is_dev=settings.is_dev,
+        no_store_prefixes=("/api/v1/", "/mcp", "/oauth/"),
+        no_store_exclude_prefixes=("/api/v1/airports/",),
+        pragma_no_cache_prefixes=("/oauth/",),
+        relaxed_csp_paths=("/api/v1/docs", "/api/v1/redoc"),
+    )
 
     application.add_middleware(
         CORSMiddleware,
@@ -183,17 +132,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(oauth_routers.public_router)
     application.include_router(mcp_router.router)
 
-    @application.get("/healthz", tags=["system"])
-    async def healthz(
-        runtime_settings: Annotated[Settings, Depends(get_settings)],
-    ) -> dict[str, str]:
-        payload = {
-            "status": "ok",
-            "service": "tripilot-api",
-        }
-        if runtime_settings.is_dev:
-            payload["env"] = runtime_settings.app_env
-        return payload
+    application.include_router(
+        create_health_router(
+            service_name="tripilot-api",
+            get_db=get_db,
+            get_dev_env=_get_health_dev_env,
+        )
+    )
 
     _icons_dir = Path(__file__).resolve().parent / "data" / "icons"
     _icon_routes: tuple[tuple[str, str, str], ...] = (
@@ -223,35 +168,6 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             _make_icon_handler(),
             methods=["GET"],
             include_in_schema=False,
-        )
-
-    @application.get("/readyz", tags=["system"])
-    async def readyz(
-        db: Annotated[AsyncSession, Depends(get_db)],
-    ) -> JSONResponse:
-        """Verify live database connectivity with a bounded timeout."""
-        try:
-            await asyncio.wait_for(
-                db.execute(text("SELECT 1")),
-                timeout=_READYZ_TIMEOUT_SECONDS,
-            )
-        except Exception as exc:
-            logger.warning("Readiness probe failed: %s", type(exc).__name__)
-            return JSONResponse(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                content={
-                    "status": "unavailable",
-                    "service": "tripilot-api",
-                    "database": "unavailable",
-                },
-            )
-        return JSONResponse(
-            status_code=status.HTTP_200_OK,
-            content={
-                "status": "ok",
-                "service": "tripilot-api",
-                "database": "ok",
-            },
         )
 
     return application

@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from fastapi_core.security.ratelimit import reset_rate_limiters
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
@@ -18,7 +19,6 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
 from app.models import ChecklistList, User
 from app.services import checklist_service

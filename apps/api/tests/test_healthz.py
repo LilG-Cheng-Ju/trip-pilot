@@ -5,10 +5,10 @@ from collections.abc import AsyncGenerator, Coroutine
 from typing import Any
 from unittest.mock import patch
 
+import fastapi_core.observability.health as health_module
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-import app.main as main_module
 from app.core.database import get_db
 from app.main import create_app
 
@@ -67,7 +67,7 @@ async def test_readyz_returns_503_without_leaking_internals_when_db_fails() -> N
 
 @pytest.mark.asyncio
 async def test_readyz_returns_503_when_db_probe_times_out() -> None:
-    assert main_module._READYZ_TIMEOUT_SECONDS == 2.0
+    assert health_module.DEFAULT_READYZ_TIMEOUT_SECONDS == 2.0
     observed_timeouts: list[float | None] = []
     real_wait_for = asyncio.wait_for
 
@@ -87,7 +87,10 @@ async def test_readyz_returns_503_when_db_probe_times_out() -> None:
     app = create_app()
     app.dependency_overrides[get_db] = _override_hanging_db
 
-    with patch("app.main.asyncio.wait_for", side_effect=_fast_wait_for):
+    with patch(
+        "fastapi_core.observability.health.asyncio.wait_for",
+        side_effect=_fast_wait_for,
+    ):
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",

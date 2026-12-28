@@ -1004,6 +1004,7 @@ async def test_move_item_across_days_syncs_order_choices_expenses_and_blocks_cro
 
 @pytest.mark.asyncio
 async def test_clone_shared_trip_enforces_privacy_auth_and_isolation() -> None:
+    from fastapi_core.security.ratelimit import reset_rate_limiters
     from httpx import ASGITransport
     from sqlalchemy.ext.asyncio import (
         AsyncSession,
@@ -1013,7 +1014,6 @@ async def test_clone_shared_trip_enforces_privacy_auth_and_isolation() -> None:
 
     from app.core.config import Settings, get_settings
     from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-    from app.core.rate_limit import reset_rate_limiters
     from app.main import create_app
 
     reset_rate_limiters()
@@ -1353,6 +1353,7 @@ async def test_public_share_rejects_unknown_revoked_and_expired_tokens(
 
 @pytest.mark.asyncio
 async def test_trip_share_crud_enforces_auth_pat_scopes_and_anti_idor() -> None:
+    from fastapi_core.security.ratelimit import reset_rate_limiters
     from httpx import ASGITransport
     from sqlalchemy.ext.asyncio import (
         AsyncSession,
@@ -1362,7 +1363,6 @@ async def test_trip_share_crud_enforces_auth_pat_scopes_and_anti_idor() -> None:
 
     from app.core.config import Settings, get_settings
     from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-    from app.core.rate_limit import reset_rate_limiters
     from app.main import create_app
 
     reset_rate_limiters()
@@ -1869,6 +1869,7 @@ async def test_trip_date_bounds_append_day_cap_and_concurrency_conflict(
 @pytest.mark.asyncio
 async def test_direct_trip_routes_enforce_auth_scopes_and_anti_idor() -> None:
     """T-26: Unauth 401, USER 403, under-scoped PAT 403, and cross-user 404."""
+    from fastapi_core.security.ratelimit import reset_rate_limiters
     from httpx import ASGITransport
     from sqlalchemy.ext.asyncio import (
         AsyncSession,
@@ -1878,7 +1879,6 @@ async def test_direct_trip_routes_enforce_auth_scopes_and_anti_idor() -> None:
 
     from app.core.config import Settings, get_settings
     from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-    from app.core.rate_limit import reset_rate_limiters
     from app.main import create_app
 
     reset_rate_limiters()

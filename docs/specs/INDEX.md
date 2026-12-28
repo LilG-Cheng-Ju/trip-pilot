@@ -4,7 +4,7 @@ Registry of Tripilot's living Spec-Driven Development (SDD) artifacts. Every spe
 
 ## Foundation Docs
 - **System Overview**: [overview_spec.md](./overview_spec.md) — System boundaries, core entities, and global non-goals (`Approved`).
-- **Architectural Decisions**: [decisions.md](./decisions.md) — Verified trade-offs (`ADR-01`..`ADR-08`).
+- **Architectural Decisions**: [decisions.md](./decisions.md) — Verified trade-offs (`ADR-01`..`ADR-09`).
 - **Design System Gate**: [../../DESIGN.md](../../DESIGN.md) — Editorial Travel & Precision Aviation tokens, Light/Dark sibling scopes, UI bans.
 
 ## Domain Specifications
@@ -15,4 +15,4 @@ Registry of Tripilot's living Spec-Driven Development (SDD) artifacts. Every spe
 | `expenses_and_fx` | [expenses_and_fx_spec.md](./expenses_and_fx/expenses_and_fx_spec.md) | [expenses_and_fx_test.md](./expenses_and_fx/expenses_and_fx_test.md) | `expenses.py`, `fx.py`, `stats.py`, `services/{expense,fx,stats}_service.py`, `split_math.py`, `features/{expenses,stats}`, `state/{expense,stats}` | `Approved` (`18R` / `31T`) |
 | `checklists` | [checklists_spec.md](./checklists/checklists_spec.md) | [checklists_test.md](./checklists/checklists_test.md) | `checklists.py`, `mcp/tools_checklists.py`, `models/checklist.py`, `services/checklist_{service,presets}.py`, `state/checklist`, `features/itinerary/{trip-brief-page,*checklist*}` | `Approved` (`18R` / `33T`) |
 | `public_sharing` | [public_sharing_spec.md](./public_sharing/public_sharing_spec.md) | [public_sharing_test.md](./public_sharing/public_sharing_test.md) | `public.py`, share routes in `trips.py`, `services/trip_service/shares.py`, `features/share`, `trip-share-modal`, `state/itinerary/itinerary-shares.feature.ts` | `Approved` (`14R` / `23T`) |
-| `mcp_and_openapi` | [mcp_and_openapi_spec.md](./mcp_and_openapi/mcp_and_openapi_spec.md) | [mcp_and_openapi_test.md](./mcp_and_openapi/mcp_and_openapi_test.md) | `api/v1/mcp/*`, `main.py` (`/healthz`, `/readyz`, middleware), `core/{http_client,rate_limit,net_safety,logging}.py`, `SKILL.md` parity | `Approved` (`34R` / `35T`) |
+| `mcp_and_openapi` | [mcp_and_openapi_spec.md](./mcp_and_openapi/mcp_and_openapi_spec.md) | [mcp_and_openapi_test.md](./mcp_and_openapi/mcp_and_openapi_test.md) | `api/v1/mcp/*`, `main.py`, `core/{oauth_wiring,rate_limit}.py`, `fastapi_core.{oauth,security,resilience,observability}`, `SKILL.md` parity | `Approved` (`40R` / `43T`) |

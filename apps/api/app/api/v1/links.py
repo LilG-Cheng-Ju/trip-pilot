@@ -7,6 +7,8 @@ from typing import Annotated
 from urllib.parse import urljoin, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi_core.resilience.http import get_shared_http_client
+from fastapi_core.security.ssrf import ensure_public_url_target
 from pydantic import BaseModel, Field
 
 from app.core.auth import AuthContext
@@ -16,8 +18,6 @@ from app.core.constants import (
     LINK_RESOLVE_TIMEOUT_SEC,
     LINK_TITLE_MAX_LENGTH,
 )
-from app.core.http_client import get_shared_http_client
-from app.core.net_safety import ensure_public_url_target
 from app.core.rate_limit import require_scope_with_rate_limit
 
 logger = logging.getLogger(__name__)

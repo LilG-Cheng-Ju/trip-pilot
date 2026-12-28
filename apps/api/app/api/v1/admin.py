@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi_core.security.ratelimit import enforce_key_rate_limit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -13,7 +14,6 @@ from app.core.auth import (
 from app.core.config import Settings, get_settings
 from app.core.constants import INVITE_REDEEM_MAX_PER_MIN
 from app.core.database import get_db
-from app.core.rate_limit import enforce_key_rate_limit
 from app.models.enums import UserRole
 from app.schemas.admin import (
     AdminAnnouncementResponse,

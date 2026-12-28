@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
+from fastapi_core.resilience.http import (
+    get_shared_http_client,
+    request_with_resilience,
+)
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +20,6 @@ from app.core.constants import (
     ROUTING_HTTP_TIMEOUT_SEC,
     SECONDS_PER_MINUTE,
 )
-from app.core.http_client import get_shared_http_client, request_with_resilience
 from app.models import DayOption, ItemType, ItineraryItem, RouteProfile, RouteSegment
 from app.services.airport_service import haversine_km, infer_flight_airport_role
 

@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from fastapi_core.security.ratelimit import reset_rate_limiters
+from fastapi_core.security.ssrf import ensure_public_url_target
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy.ext.asyncio import (
@@ -17,8 +19,6 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-from app.core.net_safety import ensure_public_url_target
-from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
 from app.services.places import (
     GooglePlacesProvider,

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from fastapi import HTTPException, status
+from fastapi_core.oauth import cleanup_user_oauth_records, revoke_all_user_grants
 from sqlalchemy import asc, case, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +23,6 @@ from app.models import (
     User,
     UserRole,
 )
-from app.oauth import cleanup_user_oauth_records, revoke_all_user_grants
 from app.schemas.admin import (
     AdminAnnouncementResponse,
     AdminAnnouncementUpdate,

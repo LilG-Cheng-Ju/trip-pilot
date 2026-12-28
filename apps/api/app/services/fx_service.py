@@ -7,8 +7,9 @@ import re
 import time
 from typing import Protocol
 
+from fastapi_core.resilience.http import request_with_resilience
+
 from app.core.constants import FX_CACHE_TTL_SECONDS, FX_HTTP_TIMEOUT_SEC
-from app.core.http_client import request_with_resilience
 
 OPEN_ER_API_URL = "https://open.er-api.com/v6/latest/{base}"
 DEFAULT_TTL_SECONDS = FX_CACHE_TTL_SECONDS

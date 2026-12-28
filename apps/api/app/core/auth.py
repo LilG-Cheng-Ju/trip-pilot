@@ -15,6 +15,7 @@ from typing import Annotated
 import firebase_admin
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi_core.oauth import OAuthService
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from sqlalchemy import select
@@ -29,7 +30,6 @@ from app.core.constants import (
 )
 from app.core.database import get_db
 from app.models import OAUTH_MODELS, ApiToken, User, UserRole
-from app.oauth.service import OAuthService
 
 PAT_PREFIX = "tp_pat_"
 _firebase_init_lock = threading.Lock()

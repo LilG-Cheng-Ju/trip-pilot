@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
+from fastapi_core.security.ratelimit import reset_rate_limiters
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
@@ -17,7 +18,6 @@ from sqlalchemy.ext.asyncio import (
 from app.core.auth import _verify_pat, generate_personal_token
 from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
 from app.models import ApiToken, User, UserRole
 

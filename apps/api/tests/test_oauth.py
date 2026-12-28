@@ -1,6 +1,5 @@
 """Comprehensive tests for MCP OAuth 2.1, discovery, consent, PKCE, and cleanup."""
 
-import ast
 import base64
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
@@ -10,6 +9,13 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
 import pytest
+from fastapi_core.oauth import (
+    OAuthSettings,
+    build_public_oauth_cors_paths,
+    compute_pkce_s256,
+    create_oauth_models,
+)
+from fastapi_core.security.ratelimit import reset_rate_limiters
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
@@ -22,7 +28,6 @@ from sqlalchemy.orm import DeclarativeBase
 from app.core.auth import ALL_SCOPES
 from app.core.config import Settings, get_settings
 from app.core.database import Base, configure_sqlite_foreign_keys, get_db
-from app.core.rate_limit import reset_rate_limiters
 from app.main import create_app
 from app.models import (
     OAuthAuthorizationCode,
@@ -30,12 +35,6 @@ from app.models import (
     OAuthClient,
     OAuthGrant,
     OAuthToken,
-)
-from app.oauth import (
-    OAuthSettings,
-    build_public_oauth_cors_paths,
-    compute_pkce_s256,
-    create_oauth_models,
 )
 
 
@@ -168,30 +167,13 @@ async def _complete_pkce_grant(
 
 
 def test_oauth_package_is_decoupled_from_tripilot_domains() -> None:
-    """Verify app/oauth/* has zero external app.* imports (only app.oauth.*)."""
+    """Verify local app/oauth was removed and fastapi_core.oauth stays neutral."""
     oauth_dir = Path(__file__).resolve().parents[1] / "app" / "oauth"
-    py_files = sorted(oauth_dir.glob("*.py"))
-    assert len(py_files) >= 7
+    assert oauth_dir.exists() is False
 
-    for path in py_files:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    name = alias.name
-                    if name == "app" or name.startswith("app."):
-                        assert name == "app.oauth" or name.startswith("app.oauth."), (
-                            f"{path.name} has forbidden external import: {name}"
-                        )
-            elif isinstance(node, ast.ImportFrom) and node.module is not None:
-                mod = node.module
-                if mod == "app" or mod.startswith("app."):
-                    assert mod == "app.oauth" or mod.startswith("app.oauth."), (
-                        f"{path.name} has forbidden external import: from {mod}"
-                    )
-
-    # Verify neutral OAuthSettings default prefixes (no Tripilot-specific tp_*).
+    # Verify neutral OAuthSettings defaults (no Tripilot-specific tp_* or origin).
     generic_settings = OAuthSettings(supported_scopes=("read",))
+    assert generic_settings.frontend_base_url is None
     assert generic_settings.client_id_prefix == "oauth_cid_"
     assert generic_settings.client_secret_prefix == "oauth_ocs_"
     assert generic_settings.code_prefix == "oauth_ocd_"

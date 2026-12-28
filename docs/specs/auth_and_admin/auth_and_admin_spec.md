@@ -3,7 +3,7 @@
 - **Domain**: `auth_and_admin`
 - **Status**: `Approved`
 - **Primary Sources**:
-  - Backend: `apps/api/app/api/v1/me.py`, `apps/api/app/api/v1/admin.py`, `apps/api/app/core/auth.py`, `apps/api/app/core/config.py`, `apps/api/app/core/constants.py`, `apps/api/app/core/oauth_wiring.py`, `apps/api/app/core/rate_limit.py`, `apps/api/app/oauth/{config,middleware,models,schemas,service,router}.py`, `apps/api/app/models/{oauth,user,system,enums}.py`, `apps/api/app/schemas/auth.py`, `apps/api/app/schemas/admin.py`, `apps/api/app/services/admin_service.py`
+  - Backend: `apps/api/app/api/v1/me.py`, `apps/api/app/api/v1/admin.py`, `apps/api/app/core/auth.py`, `apps/api/app/core/config.py`, `apps/api/app/core/constants.py`, `apps/api/app/core/oauth_wiring.py`, `apps/api/app/core/rate_limit.py`, `fastapi_core.oauth`, `apps/api/app/models/{oauth,user,system,enums}.py`, `apps/api/app/schemas/auth.py`, `apps/api/app/schemas/admin.py`, `apps/api/app/services/admin_service.py`
   - Frontend: `apps/web/src/app/core/auth/{auth.guard,auth-session.service,firebase-sdk.token,pending-invite.utils,return-url.utils,session-cleanup.service}.ts`, `apps/web/src/app/core/api/{auth.interceptor,backend-wake.interceptor,tripilot-api.service}.ts`, `apps/web/src/app/core/network/{backend-wake.service,connectivity.service,network-status.service}.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.ts`, `apps/web/src/app/state/{auth.store,announcement.store,admin.store}.ts`, `apps/web/src/app/state/admin/{admin.state,admin-base.feature,admin-users.feature,admin-governance.feature}.ts`, `apps/web/src/app/features/auth/{login-page.component,login-artifact-showcase.component,login-preview-slides,invite-page.component}.ts`, `apps/web/src/app/features/oauth/{oauth-consent-page.component,oauth-redirect.utils,oauth-scopes.utils}.ts`, `apps/web/src/app/features/profile/{profile-page.component,profile-api-tokens-panel.component,profile-oauth-grants-panel.component}.ts`, `apps/web/src/app/features/admin/{admin-page.component,admin-users-panel.component,admin-invites-panel.component,admin-announcement-panel.component}.ts`, `apps/web/src/app/shared/{backend-wake-overlay.component,connectivity-pill.component,system-banner.component}.ts`, `apps/web/src/app/{app,app.config,app.routes,workspace.routes}.ts`
 - **Related Specs**: [overview_spec.md](../overview_spec.md), [decisions.md](../decisions.md) (`ADR-01`, `ADR-08`, `ADR-09`), [mcp_and_openapi_spec.md](../mcp_and_openapi/mcp_and_openapi_spec.md)
 
@@ -30,7 +30,7 @@ Provide fail-closed caller authentication across browser sessions, Personal API 
 
 ## 2. Data & State Contracts
 
-### 2.1 ORM Entities (`apps/api/app/models/{user,system,enums}.py`, `apps/api/app/oauth/models.py`)
+### 2.1 ORM Entities (`apps/api/app/models/{user,system,enums,oauth}.py`, `fastapi_core.oauth.models`)
 
 | Table | Entity | Columns & Constraints | Relationships / Cascades |
 |---|---|---|---|
@@ -55,7 +55,7 @@ Provide fail-closed caller authentication across browser sessions, Personal API 
   - `has_member_access`: `user.role in {"OWNER", "ADMIN", "FRIEND"}`.
   - `is_admin(settings)`: `True` when `method == DEV`, or `user.role in {"OWNER", "ADMIN"}`, or `user.email.strip().lower() in settings.admin_email_set`.
 
-### 2.3 API DTO Schemas (`apps/api/app/schemas/{auth,admin}.py`, `apps/api/app/oauth/schemas.py`)
+### 2.3 API DTO Schemas (`apps/api/app/schemas/{auth,admin}.py`, `fastapi_core.oauth.schemas`)
 - **`UserProfileResponse`**: `id`, `email`, `display_name`, `role: UserRole`, `is_active`, `last_login_at`, `home_country_code`, `home_currency`, `created_at`, `system_announcement: SystemAnnouncementPublic | None = None`.
 - **`UserProfileUpdate`**: `display_name` (`max_length=120`, stripped when non-null; allows explicit `null` to clear and rejects empty/whitespace-only strings), `home_country_code` (`^[A-Za-z]{2}$`, uppercased, rejects explicit `null`), `home_currency` (`^[A-Za-z]{3}$`, uppercased, rejects explicit `null`). All optional; `exclude_unset=True` applied on update.
 - **`ApiTokenCreate`**: `name` (`min_length=1, max_length=100`, stripped; rejects empty/whitespace-only strings), `scopes` (default `list(ALL_SCOPES)`, validated non-empty, deduplicated, subset of `ALL_SCOPES`), `expires_at: datetime | None = None`.
@@ -102,7 +102,7 @@ Provide fail-closed caller authentication across browser sessions, Personal API 
 
 ## 3. API & UI Contracts
 
-### 3.1 REST Endpoints (`apps/api/app/api/v1/me.py`, `admin.py`, `apps/api/app/oauth/router.py`)
+### 3.1 REST Endpoints (`apps/api/app/api/v1/me.py`, `admin.py`, `fastapi_core.oauth.router`)
 All routes below are mounted under `/api/v1`, return `Cache-Control: no-store` and edge security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`), and are excluded from `GET /gpt-openapi.json`.
 
 | Method & Path | Auth Dependency | Request / Query Contract | Response Contract | Error Codes |

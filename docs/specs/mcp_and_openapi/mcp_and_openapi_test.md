@@ -134,7 +134,7 @@
 ### T-13: Malformed `X-Request-ID` Replacement & Blank Env Defaults `[COVERED]`
 - **Linked Rules**: `R-22`, `R-23`, `R-33`
 - **Given**: Requests carrying invalid `X-Request-ID: bad id!@#` and environments with blank `APP_ENV=""` or `RATE_LIMIT_ENABLED=""`.
-- **When**: Settings load and requests traverse `attach_request_id`.
+- **When**: Settings load and requests traverse pure ASGI `EdgeSecurityMiddleware`.
 - **Then**: Unsafe `X-Request-ID` is replaced with a generated hex ID; `Settings().app_env` defaults to `"PROD"`; `Settings().rate_limit_enabled` defaults to `None` (`True` in `PROD`, `False` in `DEV`).
 - **Covered By**:
   - `apps/api/tests/test_ops_security.py::test_request_id_and_prod_exception_masking`
@@ -143,7 +143,7 @@
 
 ### T-14: Circuit Breaker Cooldown Transition & Single Half-Open Probe `[COVERED]`
 - **Linked Rules**: `R-29`
-- **Given**: An open circuit breaker after `CIRCUIT_BREAKER_FAILURE_THRESHOLD` (`4`) failures and monotonic clock advanced past `CIRCUIT_BREAKER_RECOVERY_SEC` (`30.0s`).
+- **Given**: An open circuit breaker after `DEFAULT_CIRCUIT_BREAKER_FAILURE_THRESHOLD` (`4`) failures and monotonic clock advanced past `DEFAULT_CIRCUIT_BREAKER_RECOVERY_SEC` (`30.0s`).
 - **When**: Two concurrent callers invoke `request_with_resilience` while the first probe is in flight.
 - **Then**: The breaker enters `half_open`, permits the first probe, immediately raises `UpstreamUnavailableError` for the concurrent second call, and transitions to `closed` (`failure_count == 0`) once the probe returns `200`.
 - **Covered By**:
@@ -204,9 +204,9 @@
 
 ### T-22: CORS Preflight (`OPTIONS`) Bypass of Request-ID & Security Headers `[MISSING TEST]`
 - **Linked Rules**: `R-26`
-- **Given**: `CORSMiddleware` registered outermost in `main.py`.
+- **Given**: `CORSMiddleware` and `PublicOAuthCorsMiddleware` registered outside `EdgeSecurityMiddleware` in `main.py`.
 - **When**: A browser sends an `OPTIONS` preflight request to `/api/v1/trips` or `/mcp`.
-- **Then**: `CORSMiddleware` handles the response directly without invoking `attach_request_id`, omitting `X-Request-ID` and edge security headers (Intentional As-Is).
+- **Then**: `CORSMiddleware` / `PublicOAuthCorsMiddleware` handles the response directly without invoking `EdgeSecurityMiddleware`, omitting `X-Request-ID` and edge security headers (Intentional As-Is).
 - **Status**: `[MISSING TEST]`
 
 ---
@@ -323,11 +323,11 @@
 - **Covered By**:
   - `apps/api/tests/test_mcp_and_llms.py::test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback`
 
-### T-36: Decoupled `app/oauth/` Zero-External-Import Boundary `[COVERED]`
+### T-36: Extracted `fastapi_core.oauth` Boundary & Neutral Defaults `[COVERED]`
 - **Linked Rules**: `R-35`
-- **Given**: All Python modules under `apps/api/app/oauth/`.
-- **When**: AST static inspection checks all `import` and `from ... import` statements against external `app.*` modules (allowing only `app.oauth.*`), plus neutral `OAuthSettings` defaults, isolated `create_oauth_models()`, and `build_public_oauth_cors_paths()`.
-- **Then**: Zero external `app.*` imports exist across all `app/oauth/*.py` modules.
+- **Given**: Removed `apps/api/app/oauth/` and imported `fastapi_core.oauth` (`@v0.1.0`).
+- **When**: Checking `(Path("apps/api/app/oauth")).exists()`, `OAuthSettings(supported_scopes=("read",))`, isolated `create_oauth_models()`, and `build_public_oauth_cors_paths()`.
+- **Then**: Local `apps/api/app/oauth/` does not exist; `OAuthSettings` defaults to `frontend_base_url=None` and neutral `oauth_*` prefixes; `create_oauth_models` and `build_public_oauth_cors_paths` bind to arbitrary host bases/paths. (Cross-package AST boundary test lives in `LilG-Cheng-Ju/fastapi-core`.)
 - **Covered By**:
   - `apps/api/tests/test_oauth.py::test_oauth_package_is_decoupled_from_tripilot_domains`
 

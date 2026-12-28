@@ -6,6 +6,12 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import unquote, urljoin, urlparse
 
+from fastapi_core.resilience.http import (
+    get_shared_http_client,
+    request_with_resilience,
+)
+from fastapi_core.security.ssrf import ensure_public_url_target
+
 from app.core.config import get_settings
 from app.core.constants import (
     PLACES_DEFAULT_LIMIT,
@@ -13,8 +19,6 @@ from app.core.constants import (
     PLACES_MAX_LIMIT,
     PLACES_MAX_REDIRECTS,
 )
-from app.core.http_client import get_shared_http_client, request_with_resilience
-from app.core.net_safety import ensure_public_url_target
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +98,7 @@ class GooglePlacesProvider:
             headers=headers,
             json=body,
             timeout=self.timeout_sec,
+            retry_non_idempotent=True,
         )
         response.raise_for_status()
         data = response.json()

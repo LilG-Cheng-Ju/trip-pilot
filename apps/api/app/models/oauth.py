@@ -1,7 +1,8 @@
-"""Tripilot-bound OAuth 2.1 ORM models created from the decoupled oauth factory."""
+"""Tripilot-bound OAuth 2.1 ORM models created from fastapi_core.oauth factory."""
+
+from fastapi_core.oauth import OAuthModels, create_oauth_models
 
 from app.core.database import Base
-from app.oauth.models import OAuthModels, create_oauth_models
 
 OAUTH_MODELS: OAuthModels = create_oauth_models(Base, user_fk="users.id")
 

@@ -4,11 +4,11 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi_core.resilience.http import UpstreamUnavailableError
 from pydantic import BaseModel, Field
 
 from app.core.auth import AuthContext
 from app.core.constants import PLACES_DEFAULT_LIMIT, PLACES_MAX_LIMIT
-from app.core.http_client import UpstreamUnavailableError
 from app.core.rate_limit import require_scope_with_rate_limit
 from app.services.places import (
     PlaceCandidate,

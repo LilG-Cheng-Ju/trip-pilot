@@ -1,9 +1,20 @@
-"""Thin adapter wiring the decoupled app/oauth package into Tripilot."""
+"""Thin adapter wiring fastapi_core.oauth into Tripilot."""
 
 from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi_core.oauth import (
+    OAuthPrincipal,
+    OAuthRouters,
+    OAuthSettings,
+    OAuthWiring,
+    create_oauth_routers,
+)
+from fastapi_core.security.ratelimit import (
+    enforce_key_rate_limit,
+    extract_client_ip,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -30,19 +41,8 @@ from app.core.constants import (
     OAUTH_TOKEN_MAX_PER_MIN,
 )
 from app.core.database import get_db
-from app.core.rate_limit import (
-    enforce_key_rate_limit,
-    extract_client_ip,
-    limit_public_endpoint,
-)
+from app.core.rate_limit import limit_public_endpoint
 from app.models import OAUTH_MODELS, User, UserRole
-from app.oauth import (
-    OAuthPrincipal,
-    OAuthRouters,
-    OAuthSettings,
-    OAuthWiring,
-    create_oauth_routers,
-)
 
 _MEMBER_ROLES: frozenset[str] = frozenset(
     {UserRole.OWNER.value, UserRole.ADMIN.value, UserRole.FRIEND.value}
@@ -145,7 +145,7 @@ def _limit_oauth_endpoint(bucket: str, max_per_min: int) -> Callable[..., None]:
 
 
 def build_tripilot_oauth_routers() -> OAuthRouters:
-    """Wire Tripilot auth, DB, origin resolution, and rate limits into app/oauth."""
+    """Wire Tripilot auth, DB, origin, and rate limits into fastapi_core.oauth."""
     wiring = OAuthWiring(
         models=OAUTH_MODELS,
         get_db=get_db,
