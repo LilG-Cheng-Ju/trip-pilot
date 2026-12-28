@@ -1,6 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+
+@Component({ template: '<p>oauth consent stub</p>' })
+class OAuthConsentStubComponent {}
 
 import { App } from './app';
 import { TripilotApiService } from './core/api/tripilot-api.service';
@@ -501,5 +505,19 @@ describe('App', () => {
       fixture.destroy();
       fixture.nativeElement.remove();
     }
+  });
+
+  it('hides app shell topbar and bottom nav chrome on /oauth/consent routes', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'oauth/consent', component: OAuthConsentStubComponent }]);
+
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/oauth/consent?request_id=req-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('header.topbar')).toBeNull();
+    expect(compiled.querySelector('app-mobile-bottom-nav')).toBeNull();
   });
 });

@@ -4,15 +4,15 @@
 - **Status**: `Approved`
 - **Parent Spec**: [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Primary Test Sources**:
-  - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
-  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/network/backend-wake.service.spec.ts`, `apps/web/src/app/core/network/connectivity.service.spec.ts`, `apps/web/src/app/core/auth/auth.guard.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/shared/backend-wake-overlay.component.spec.ts`, `apps/web/src/app/shared/connectivity-pill.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
+  - Backend: `apps/api/tests/test_auth.py`, `apps/api/tests/test_oauth.py`, `apps/api/tests/test_admin_and_invites.py`, `apps/api/tests/test_ops_security.py`, `apps/api/tests/test_mcp_and_llms.py`, `apps/api/tests/test_models.py`
+  - Frontend: `apps/web/src/app/core/api/auth.interceptor.spec.ts`, `apps/web/src/app/core/network/backend-wake.service.spec.ts`, `apps/web/src/app/core/network/connectivity.service.spec.ts`, `apps/web/src/app/core/auth/auth.guard.spec.ts`, `apps/web/src/app/core/auth/auth-session.service.spec.ts`, `apps/web/src/app/core/auth/return-url.utils.spec.ts`, `apps/web/src/app/core/utils/system-banner-dismissal.utils.spec.ts`, `apps/web/src/app/features/auth/login-page.component.spec.ts`, `apps/web/src/app/features/auth/invite-page.component.spec.ts`, `apps/web/src/app/features/oauth/oauth-consent-page.component.spec.ts`, `apps/web/src/app/features/oauth/oauth-redirect.utils.spec.ts`, `apps/web/src/app/features/profile/profile-page.component.spec.ts`, `apps/web/src/app/features/profile/profile-api-tokens-panel.component.spec.ts`, `apps/web/src/app/features/profile/profile-oauth-grants-panel.component.spec.ts`, `apps/web/src/app/features/admin/admin-page.component.spec.ts`, `apps/web/src/app/shared/backend-wake-overlay.component.spec.ts`, `apps/web/src/app/shared/connectivity-pill.component.spec.ts`, `apps/web/src/app/app.spec.ts`, `apps/web/src/app/state/stores-crud.spec.ts`, `apps/web/src/app/state/stores-guards.spec.ts`
 
 ---
 
 ## Coverage Summary
 
-- **Total Scenarios**: `48` (`T-01`..`T-48`)
-- **`[COVERED]`**: `38` (full) + `5` (partial: `T-26`, `T-37`, `T-38`, `T-39`, `T-44`)
+- **Total Scenarios**: `54` (`T-01`..`T-54`)
+- **`[COVERED]`**: `44` (full) + `5` (partial: `T-26`, `T-37`, `T-38`, `T-39`, `T-44`)
 - **`[MISSING TEST]`**: `5` (`T-15`, `T-16`, `T-17`, `T-20`, `T-29`, plus partial gaps noted above)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
@@ -363,3 +363,46 @@
 - **Given** a cached `localStorage['tripilot.swr.me']` active member entry
 - **When** (a) a different Firebase `uid` (even sharing the same email) or different `DEV` token signs in; (b) `adminGuard` or `inviteGuard` runs while only unverified optimistic `tripilot.swr.me` is hydrated; or (c) background or `ConnectivityService` recovery `GET /api/v1/me` on a workspace route returns `401`, `403` suspended, or `200` (`role === 'USER' || !is_active`) vs `status === 0` / `TimeoutError` / `503`
 - **Then** (a) mismatched `sessionIdentityKey` ignores `tripilot.swr.me` and never caches `USER` or suspended profiles; (b) `adminGuard` and `inviteGuard` await live `ensureProfileLoaded()` rather than trusting unverified cache (clearing `profile: null, isProfileLiveVerified: false` on `401`); and (c) workspace background/recovery `401` evicts `tripilot.swr.me`, clears `AuthStore.profile`, and redirects to `/login` (preserving safe `?returnUrl=`), `403` suspended or `USER`/`!is_active` evicts `tripilot.swr.me` and redirects to `/invite`, while transport/timeout/`5xx` failures retain cached workspace UI without navigating away.
+
+### `T-49` — OAuth bearer verification (`tp_oat_*`), `tp_ort_*` bearer rejection, scope enforcement, and `require_human_auth` isolation
+- **Linked Rules**: `R-02, R-05, R-06, R-33`
+- **Status**: `[COVERED]` (`apps/api/tests/test_oauth.py` :: `test_end_to_end_pkce_mcp_scopes_and_privilege_isolation`, `test_expired_auth_request_code_access_token_and_content_type`)
+- **Given** a valid OAuth access token (`tp_oat_*`) with narrowed scopes, an expired `tp_oat_*`, and a refresh token (`tp_ort_*`)
+- **When** callers invoke permitted/disallowed MCP/REST scopes, human-only routes (`PATCH /api/v1/me`, `/api/v1/tokens`, `/api/v1/oauth/grants`, `/api/v1/invites/redeem`, `/api/v1/admin/*`), or pass `tp_ort_*` as `Authorization: Bearer`
+- **Then** valid `tp_oat_*` authorizes permitted scopes and enforces missing scopes (`403` / JSON-RPC `-32003`), every `require_human_auth` / admin route rejects `AuthMethod.OAUTH` with `403`, and both expired `tp_oat_*` and bearer `tp_ort_*` fail with `401`.
+
+### `T-50` — Interactive OAuth consent preview/decision, deny callback, single-use `410`, and user grant management
+- **Linked Rules**: `R-34`
+- **Status**: `[COVERED]` (`apps/api/tests/test_oauth.py` :: `test_consent_deny_user_grants_and_admin_revoke_and_delete_user`, `test_expired_auth_request_code_access_token_and_content_type`)
+- **Given** pending `oauth_auth_requests` tickets and an authenticated human member
+- **When** the user previews (`GET /api/v1/oauth/authorize/preview`), approves trimmed scopes or denies (`POST /api/v1/oauth/authorize/decision`), replays a consumed/expired ticket, lists grants (`GET /api/v1/oauth/grants`), and revokes an owned vs unowned grant (`DELETE /api/v1/oauth/grants/{id}`)
+- **Then** deny returns `error=access_denied` with `iss` + `state`, consumed or expired tickets return `410`, user grant listing returns newest-first grants with `client_name`, owner revocation returns `204` invalidating tokens (`401`), and cross-user revocation returns `404`.
+
+### `T-51` — Admin static OAuth client CRUD, deactivation revocation, and `revoke-tokens` / `OWNER` delete OAuth cleanup
+- **Linked Rules**: `R-18, R-19, R-34`
+- **Status**: `[COVERED]` (`apps/api/tests/test_oauth.py` :: `test_static_confidential_client_basic_auth_pkce_downgrade_and_revoke`, `test_consent_deny_user_grants_and_admin_revoke_and_delete_user`)
+- **Given** an `OWNER` / `ADMIN` session and a `FRIEND` user holding PATs and active OAuth grants/tokens
+- **When** admin lists/creates/deactivates clients via `/api/v1/admin/oauth/clients`, invokes `POST /api/v1/admin/users/{id}/revoke-tokens`, or `OWNER` deletes the user via `DELETE /api/v1/admin/users/{id}`
+- **Then** static creation returns one-time `tp_ocs_*` secret (`201`), client deactivation (`204`) revokes all client grants/tokens, `revoke-tokens` revokes both PATs and OAuth grants, and `OWNER` user deletion cleans up `OAuthToken`, `OAuthAuthorizationCode`, `OAuthGrant`, and nulls `OAuthClient.created_by_user_id` cleanly.
+
+### `T-52` — `oauthConsentGuard` strict live enforcement, `/invite` `returnUrl` resumption, and `/oauth/*` chrome hiding
+- **Linked Rules**: `R-24, R-25, R-30`
+- **Status**: `[COVERED]` (`apps/web/src/app/core/auth/auth.guard.spec.ts` :: `oauthConsentGuard strictly requires live-verified active member, rejects cache/offline bypass, and preserves returnUrl across /login and /invite`; `apps/web/src/app/core/auth/return-url.utils.spec.ts` :: `allows valid internal paths including query strings, fragments, and OAuth consent requests`, `identifies public share, auth/invite gate, and /oauth/* consent routes in isPublicOrAuthGateUrl`, `builds /invite redirect trees preserving safe non-default returnUrl without /invite loops`; `apps/web/src/app/features/auth/invite-page.component.spec.ts` :: `resumes safe /oauth/consent returnUrl after redeeming an invite code`)
+- **Given** `/oauth/consent?request_id=req-1` across unauthenticated, offline, cached-only SWR, `USER`, suspended, and live-verified `FRIEND` sessions
+- **When** `oauthConsentGuard`, `inviteGuard`, `InvitePageComponent`, and `isPublicOrAuthGateUrl` evaluate navigation
+- **Then** `oauthConsentGuard` rejects optimistic SWR cache and offline bypass, forwards safe `?returnUrl=` to `/login` and `/invite` (preventing `/invite` loops), `InvitePageComponent` resumes `/oauth/consent?request_id=req-1` after redemption, and `App` hides workspace chrome on `/oauth/*`.
+
+### `T-53` — `OAuthConsentPageComponent` anti-phishing UI, scope trimming, error states, and `isSafeOAuthRedirectUrl` validation
+- **Linked Rules**: `R-35`
+- **Status**: `[COVERED]` (`apps/web/src/app/features/oauth/oauth-consent-page.component.spec.ts` :: `renders client metadata safely as text, shows dynamic/verified badges, and lets user trim scopes before approving`, `submits deny decision with empty approved_scopes and redirects safely for verified clients`, `blocks unsafe or mismatched redirect_to URLs without navigating away`, `shows distinct error screens for missing request_id, 410 expired, 404 not found, 401 unauthorized, and 403 forbidden`, `transitions to expired state when decision POST returns 410 Gone`; `apps/web/src/app/features/oauth/oauth-redirect.utils.spec.ts` :: `allows https and loopback http redirect URLs matching expected redirect_uri`, `allows private-use desktop app schemes when matching expected redirect_uri`, `rejects host, port, path, scheme, or static query mismatches against expected redirect_uri`, `blocks dangerous schemes, non-loopback http, lookalike localhost hosts, userinfo, fragments, and control chars`)
+- **Given** `OAuthConsentPageComponent` and `isSafeOAuthRedirectUrl`
+- **When** rendering untrusted `client_name`, trimming scopes to 0 vs subset, approving/denying, receiving `401`/`403`/`404`/`410`, or receiving tampered `redirect_to` values (`javascript:`, non-loopback `http://`, mismatched host/port/path/query, fragments, userinfo)
+- **Then** `client_name` renders strictly as plain text, Approve disables at 0 scopes and locks permanently after success, error states render distinct actions, and unsafe/mismatched redirects are blocked without navigating.
+
+### `T-54` — `ProfileOAuthGrantsPanelComponent` connected AI apps list, empty state, and confirm-modal revocation
+- **Linked Rules**: `R-28`
+- **Status**: `[COVERED]` (`apps/web/src/app/features/profile/profile-oauth-grants-panel.component.spec.ts` :: `shows inline empty state when no active OAuth grants exist`, `lists active grants with scope chips, timestamps, and revokes via AppConfirmModalComponent`, `shows error banner when loading grants fails`)
+- **Given** `ProfileOAuthGrantsPanelComponent` mounted on `/profile`
+- **When** `GET /api/v1/oauth/grants` returns empty, returns active grants and the user confirms revocation in `AppConfirmModalComponent`, or fails with an error
+- **Then** `.empty-state.empty-state--inline` displays when empty, active grants show scope chips/timestamps and invoke `DELETE /api/v1/oauth/grants/{id}` only after modal confirmation, and errors surface cleanly in an alert banner.
+

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated
 
 import firebase_admin
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
@@ -24,13 +24,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.constants import (
     API_TOKEN_PREFIX_LENGTH,
+    OAUTH_LAST_USED_MIN_INTERVAL_SEC,
     PAT_LAST_USED_MIN_INTERVAL_SEC,
     USER_LAST_LOGIN_MIN_INTERVAL_SEC,
 )
 from app.core.database import get_db
 from app.models import ApiToken, User, UserRole
+from app.oauth.config import OAuthSettings
+from app.oauth.service import OAuthService
 
 PAT_PREFIX = "tp_pat_"
+OAUTH_ACCESS_PREFIX = "tp_oat_"
+OAUTH_REFRESH_PREFIX = "tp_ort_"
 _firebase_init_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
@@ -62,6 +67,7 @@ class AuthMethod(StrEnum):
 
     FIREBASE = "FIREBASE"
     PAT = "PAT"
+    OAUTH = "OAUTH"
     DEV = "DEV"
 
 
@@ -257,6 +263,32 @@ async def _verify_pat(db: AsyncSession, raw_token: str) -> AuthContext:
     )
 
 
+async def _verify_oauth(
+    db: AsyncSession, raw_token: str, settings: Settings
+) -> AuthContext:
+    oauth_settings = OAuthSettings(
+        supported_scopes=ALL_SCOPES,
+        frontend_base_url=settings.resolved_frontend_base_url,
+        public_base_url=settings.public_base_url,
+        last_used_min_interval_seconds=OAUTH_LAST_USED_MIN_INTERVAL_SEC,
+    )
+    user_id, scopes = await OAuthService(db, oauth_settings).verify_access_token(
+        raw_token
+    )
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token owner not found",
+        )
+    _ensure_active_user(user)
+    return AuthContext(
+        user=user,
+        method=AuthMethod.OAUTH,
+        scopes=scopes,
+    )
+
+
 async def _verify_firebase(
     db: AsyncSession, raw_token: str, settings: Settings
 ) -> AuthContext:
@@ -294,7 +326,7 @@ async def get_auth_context(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthContext:
-    """Resolve the caller's AuthContext via PAT -> DEV -> Firebase strategy chain."""
+    """Resolve AuthContext via PAT -> OAuth -> DEV -> Firebase strategy chain."""
     if credentials_obj is None or not credentials_obj.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -305,6 +337,15 @@ async def get_auth_context(
 
     if raw_token.startswith(PAT_PREFIX):
         return await _verify_pat(db, raw_token)
+
+    if raw_token.startswith(OAUTH_ACCESS_PREFIX):
+        return await _verify_oauth(db, raw_token, settings)
+
+    if raw_token.startswith(OAUTH_REFRESH_PREFIX):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh tokens cannot be used as bearer access tokens",
+        )
 
     # Strictly fail-closed: DEV bypass is honored only when APP_ENV == "DEV".
     if (
@@ -325,6 +366,48 @@ async def get_auth_context(
     return await _verify_firebase(db, raw_token, settings)
 
 
+def _resolve_request_public_origin(request: Request, settings: Settings) -> str:
+    from app.core.config import resolve_public_origin
+
+    return resolve_public_origin(
+        str(request.base_url),
+        request.headers.get("x-forwarded-proto"),
+        public_base_url=settings.public_base_url,
+    )
+
+
+async def require_mcp_member_auth(
+    request: Request,
+    credentials_obj: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(_bearer)
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """Member auth dependency for POST /mcp adding RFC 9728 WWW-Authenticate on 401."""
+    has_token = bool(credentials_obj and credentials_obj.credentials)
+    try:
+        auth_ctx = await get_auth_context(credentials_obj, db, settings)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            origin = _resolve_request_public_origin(request, settings)
+            metadata_url = f"{origin}/.well-known/oauth-protected-resource/mcp"
+            challenge = (
+                f'Bearer error="invalid_token", resource_metadata="{metadata_url}"'
+                if has_token
+                else f'Bearer resource_metadata="{metadata_url}"'
+            )
+            headers = dict(exc.headers or {})
+            headers["WWW-Authenticate"] = challenge
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=exc.detail,
+                headers=headers,
+            ) from exc
+        raise
+    return require_member_auth(auth_ctx)
+
+
 def require_member_auth(
     auth_ctx: Annotated[AuthContext, Depends(get_auth_context)],
 ) -> AuthContext:
@@ -340,11 +423,16 @@ def require_member_auth(
 def require_human_auth(
     auth_ctx: Annotated[AuthContext, Depends(get_auth_context)],
 ) -> AuthContext:
-    """Restrict interactive account routes to Firebase or DEV sessions (reject PAT)."""
+    """Restrict interactive account routes to Firebase/DEV (reject PAT/OAuth)."""
     if auth_ctx.method == AuthMethod.PAT:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Personal API Tokens cannot manage account or token settings",
+        )
+    if auth_ctx.method == AuthMethod.OAUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="OAuth access tokens cannot manage account or token settings",
         )
     return auth_ctx
 

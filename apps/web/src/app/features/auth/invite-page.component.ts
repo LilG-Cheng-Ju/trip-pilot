@@ -6,6 +6,7 @@ import {
   clearPendingInviteCode,
   readPendingInviteCode,
 } from '../../core/auth/pending-invite.utils';
+import { resolveSafeReturnUrl } from '../../core/auth/return-url.utils';
 import { SessionCleanupService } from '../../core/auth/session-cleanup.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -235,6 +236,8 @@ export class InvitePageComponent implements OnInit {
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  private readonly postInviteUrl = this.resolvePostInviteUrl();
+
   async ngOnInit(): Promise<void> {
     if (this.authStore.suspended() || this.authStore.isMember()) {
       return;
@@ -270,7 +273,11 @@ export class InvitePageComponent implements OnInit {
     this.error.set(null);
     try {
       await this.authStore.redeemInviteCode(trimmed);
-      await this.router.navigate(['/trips']);
+      if (this.postInviteUrl) {
+        await this.router.navigateByUrl(this.postInviteUrl);
+      } else {
+        await this.router.navigate(['/trips']);
+      }
     } catch (err) {
       this.error.set(extractApiErrorMessage(err, 'Invalid invite code'));
     } finally {
@@ -280,5 +287,15 @@ export class InvitePageComponent implements OnInit {
 
   protected async signOut(): Promise<void> {
     await this.sessionCleanup.signOutAndRedirect();
+  }
+
+  private resolvePostInviteUrl(): string | null {
+    const safe = resolveSafeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'), '');
+    const isInviteLoop =
+      safe === '/invite' || safe.startsWith('/invite?') || safe.startsWith('/invite/');
+    if (!safe || safe === '/' || safe === '/trips' || isInviteLoop) {
+      return null;
+    }
+    return safe;
   }
 }

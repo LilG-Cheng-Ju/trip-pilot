@@ -18,14 +18,14 @@ from app.api.v1.mcp.runtime import (
     mcp_lifespan,
     mcp_server,
 )
-from app.core.auth import AuthContext, require_member_auth
+from app.core.auth import AuthContext, require_mcp_member_auth
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.services.places import get_place_search_provider
 
 router = APIRouter(tags=["mcp"])
 
-AuthDep = Annotated[AuthContext, Depends(require_member_auth)]
+AuthDep = Annotated[AuthContext, Depends(require_mcp_member_auth)]
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 

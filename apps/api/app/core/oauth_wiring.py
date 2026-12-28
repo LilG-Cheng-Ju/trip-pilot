@@ -1,0 +1,156 @@
+"""Thin adapter wiring the decoupled app/oauth package into Tripilot."""
+
+from collections.abc import Callable
+from typing import Annotated
+
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.auth import (
+    ALL_SCOPES,
+    AuthContext,
+    require_admin_human,
+    require_member_human,
+)
+from app.core.config import (
+    Settings,
+    get_settings,
+)
+from app.core.config import (
+    resolve_public_origin as _resolve_origin,
+)
+from app.core.constants import (
+    API_TOKEN_PREFIX_LENGTH,
+    OAUTH_ACCESS_TOKEN_TTL_SEC,
+    OAUTH_AUTH_CODE_TTL_SEC,
+    OAUTH_AUTH_REQUEST_TTL_SEC,
+    OAUTH_DCR_MAX_PER_MIN,
+    OAUTH_LAST_USED_MIN_INTERVAL_SEC,
+    OAUTH_REFRESH_TOKEN_TTL_SEC,
+    OAUTH_TOKEN_MAX_PER_MIN,
+)
+from app.core.database import get_db
+from app.core.rate_limit import enforce_key_rate_limit, limit_public_endpoint
+from app.models import User, UserRole
+from app.oauth import (
+    OAuthPrincipal,
+    OAuthRouters,
+    OAuthSettings,
+    OAuthWiring,
+    create_oauth_routers,
+)
+
+_MEMBER_ROLES: frozenset[str] = frozenset(
+    {UserRole.OWNER.value, UserRole.ADMIN.value, UserRole.FRIEND.value}
+)
+_ADMIN_ROLES: frozenset[str] = frozenset(
+    {UserRole.OWNER.value, UserRole.ADMIN.value}
+)
+
+
+def resolve_public_origin(
+    request: Request,
+    settings: Settings | OAuthSettings | None = None,
+) -> str:
+    """Resolve canonical public origin, preferring configured PUBLIC_BASE_URL."""
+    configured = getattr(settings, "public_base_url", None)
+    return _resolve_origin(
+        str(request.base_url),
+        request.headers.get("x-forwarded-proto"),
+        public_base_url=configured if isinstance(configured, str) else None,
+    )
+
+
+def build_oauth_settings(settings: Settings) -> OAuthSettings:
+    """Translate Tripilot Settings into decoupled OAuthSettings."""
+    return OAuthSettings(
+        supported_scopes=ALL_SCOPES,
+        frontend_base_url=settings.resolved_frontend_base_url,
+        public_base_url=settings.public_base_url,
+        resource_path="/mcp",
+        resource_name="Tripilot MCP",
+        auth_request_ttl_seconds=OAUTH_AUTH_REQUEST_TTL_SEC,
+        auth_code_ttl_seconds=OAUTH_AUTH_CODE_TTL_SEC,
+        access_token_ttl_seconds=OAUTH_ACCESS_TOKEN_TTL_SEC,
+        refresh_token_ttl_seconds=OAUTH_REFRESH_TOKEN_TTL_SEC,
+        last_used_min_interval_seconds=OAUTH_LAST_USED_MIN_INTERVAL_SEC,
+        token_prefix_length=API_TOKEN_PREFIX_LENGTH,
+    )
+
+
+def get_oauth_settings(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OAuthSettings:
+    """FastAPI dependency returning OAuthSettings derived from runtime Settings."""
+    return build_oauth_settings(settings)
+
+
+def _require_consent_principal(
+    auth_ctx: Annotated[AuthContext, Depends(require_member_human)],
+) -> OAuthPrincipal:
+    return OAuthPrincipal(
+        user_id=auth_ctx.user.id,
+        is_active=auth_ctx.user.is_active,
+        is_member=auth_ctx.has_member_access,
+        is_admin=auth_ctx.user.role in _ADMIN_ROLES,
+    )
+
+
+def _require_admin_principal(
+    auth_ctx: Annotated[AuthContext, Depends(require_admin_human)],
+) -> OAuthPrincipal:
+    return OAuthPrincipal(
+        user_id=auth_ctx.user.id,
+        is_active=auth_ctx.user.is_active,
+        is_member=auth_ctx.has_member_access,
+        is_admin=True,
+    )
+
+
+async def _lookup_tripilot_principal(
+    db: AsyncSession, user_id: str
+) -> OAuthPrincipal | None:
+    user = await db.get(User, user_id)
+    if user is None:
+        return None
+    return OAuthPrincipal(
+        user_id=user.id,
+        is_active=user.is_active,
+        is_member=user.role in _MEMBER_ROLES,
+        is_admin=user.role in _ADMIN_ROLES,
+    )
+
+
+def _limit_oauth_endpoint(bucket: str, max_per_min: int) -> Callable[..., None]:
+    def _checker(
+        request: Request,
+        settings: Annotated[Settings, Depends(get_settings)],
+    ) -> None:
+        if not settings.is_rate_limit_enabled:
+            return
+        client_ip = request.client.host if request.client else "unknown"
+        limit = min(settings.rate_limit_public_per_min, max_per_min)
+        enforce_key_rate_limit(f"ip:{client_ip}:{bucket}", limit)
+
+    return _checker
+
+
+def build_tripilot_oauth_routers() -> OAuthRouters:
+    """Wire Tripilot auth, DB, origin resolution, and rate limits into app/oauth."""
+    wiring = OAuthWiring(
+        get_db=get_db,
+        get_oauth_settings=get_oauth_settings,
+        require_consent_user=_require_consent_principal,
+        require_admin_user=_require_admin_principal,
+        lookup_principal=_lookup_tripilot_principal,
+        resolve_public_origin=resolve_public_origin,
+        rate_limit_discovery=limit_public_endpoint("public"),
+        rate_limit_register=_limit_oauth_endpoint(
+            "oauth_register", OAUTH_DCR_MAX_PER_MIN
+        ),
+        rate_limit_authorize=limit_public_endpoint("public"),
+        rate_limit_token=_limit_oauth_endpoint(
+            "oauth_token", OAUTH_TOKEN_MAX_PER_MIN
+        ),
+    )
+    return create_oauth_routers(wiring)

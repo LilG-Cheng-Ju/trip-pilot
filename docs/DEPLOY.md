@@ -4,7 +4,7 @@ Tripilot is designed for a zero-to-low-cost cloud stack:
 - **Database**: Supabase PostgreSQL (either a dedicated project or a shared Postgres instance using `DB_SCHEMA=tripilot`)
 - **Backend (`apps/api`)**: Google Cloud Run (Docker `prod` stage)
 - **Frontend (`apps/web`)**: Firebase Hosting (Angular SPA + PWA) or Cloud Run Nginx container
-- **Authentication**: Firebase Auth (Google Sign-In) + Personal API Tokens (`tp_pat_*`) for MCP agents
+- **Authentication**: Firebase Auth (Google/Email Sign-In) + in-process MCP OAuth 2.1 (`tp_oat_*`) + Personal API Tokens (`tp_pat_*`) for MCP/REST agents
 
 ---
 
@@ -36,9 +36,14 @@ gcloud run deploy tripilot-api \
   --source . \
   --region asia-east1 \
   --allow-unauthenticated \
-  --set-env-vars "APP_ENV=PROD,DB_SCHEMA=tripilot,CORS_ORIGINS=https://<your-web-domain>" \
+  --set-env-vars "APP_ENV=PROD,DB_SCHEMA=tripilot,CORS_ORIGINS=https://<your-web-domain>,PUBLIC_BASE_URL=https://<your-api-domain>,FRONTEND_BASE_URL=https://<your-web-domain>" \
   --set-secrets "DATABASE_URL=tripilot-db-url:latest,GOOGLE_PLACES_API_KEY=tripilot-places-key:latest"
 ```
+
+> [!IMPORTANT]
+> Set both **`PUBLIC_BASE_URL`** and **`FRONTEND_BASE_URL`** on Cloud Run in production:
+> - **`PUBLIC_BASE_URL`** (canonical API origin without trailing slash or path, e.g. `https://tripilot-api-xxxxx-de.a.run.app`): locks the OAuth 2.1 `issuer`, RFC 9728 `resource`, `WWW-Authenticate` `resource_metadata` URL, and RFC 9207 `iss` callback parameter to a single canonical origin. Without it, `issuer`/`iss` are derived from each request's `Host` header, which can drift between MCP clients and frontend-to-API consent calls.
+> - **`FRONTEND_BASE_URL`** (Firebase Hosting web origin, e.g. `https://<your-web-domain>`): tells `GET /oauth/authorize` where to redirect browsers for interactive `/oauth/consent`. If unset in `PROD`, Tripilot falls back to the first `https://` origin in `CORS_ORIGINS` and fails closed with HTTP `503` if none is configured.
 
 > [!NOTE]
 > `apps/api/Dockerfile` defaults to the `prod` stage, runs as a non-root user, and binds dynamically to Cloud Run's `$PORT` (`8080`).
@@ -72,10 +77,43 @@ Ensure Cloud Run's service account has access to verify Firebase ID tokens (auto
 
 ---
 
-## Step 4: Connect Antigravity / Gemini via Remote MCP
+## Step 4: Connect AI Assistants via Remote MCP
 
+Tripilot supports three ways to connect MCP clients and AI agents to `https://<your-api-domain>/mcp`:
+
+### Option A: One-Click OAuth 2.1 with Auto-Discovery & DCR (Recommended)
+Works out of the box with OAuth 2.1 MCP clients (Claude, ChatGPT, VS Code, MCP Inspector, etc.):
+1. Add the Remote MCP URL in your AI client:
+   - **MCP URL**: `https://<your-api-domain>/mcp`
+2. On first connect, `POST /mcp` responds with `401` and `WWW-Authenticate: Bearer resource_metadata="https://<your-api-domain>/.well-known/oauth-protected-resource/mcp"`.
+3. The client automatically discovers `/.well-known/oauth-authorization-server`, registers via `POST /oauth/register` (RFC 7591), and opens Tripilot's `/oauth/consent` page in your browser to sign in and approve scopes (PKCE `S256` + automatic refresh token rotation).
+4. Review or revoke connected AI apps anytime in Tripilot **Settings (`Profile`) -> Connected AI Apps**.
+
+### Option B: Pre-Registered Static OAuth Client (Gemini Enterprise / Team or Fixed-Credential Platforms)
+For platforms that require a pre-registered `client_id` + `client_secret` instead of Dynamic Client Registration:
+1. As an `ADMIN` or `OWNER` signed in via Firebase, create a static client via `POST /api/v1/admin/oauth/clients`:
+   ```bash
+   curl -X POST "https://<your-api-domain>/api/v1/admin/oauth/clients" \
+     -H "Authorization: Bearer <FIREBASE_ID_TOKEN>" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "client_name": "Gemini Enterprise",
+       "redirect_uris": ["https://<platform-oauth-callback-url>"],
+       "token_endpoint_auth_method": "client_secret_post"
+     }'
+   ```
+   Save the returned `client_id` (`tp_cid_...`) and one-time `client_secret` (`tp_ocs_...`) immediately (`client_secret_basic` is also supported; use `DELETE /api/v1/admin/oauth/clients/{client_id}` to deactivate a client and revoke all its grants/tokens).
+2. Enter the OAuth endpoints in the platform's connector settings:
+   - **MCP URL**: `https://<your-api-domain>/mcp`
+   - **Authorization URL**: `https://<your-api-domain>/oauth/authorize`
+   - **Token URL**: `https://<your-api-domain>/oauth/token`
+   - **Revocation URL**: `https://<your-api-domain>/oauth/revoke`
+   - **Scopes**: `trips:read trips:write expenses:read expenses:write stats:read`
+
+### Option C: Personal API Token (PAT — for CLIs, Scripts, and Custom GPT Actions)
 1. Sign in to your deployed Tripilot web app -> **Settings (`Profile`)** -> generate a **Personal API Token** (`tp_pat_...`).
-2. Copy the Remote MCP URL and quick-start prompt directly from **Settings -> MCP Connection**, or configure your MCP client to connect via Streamable HTTP:
-   - **URL**: `https://tripilot-api-xxxxx-de.a.run.app/mcp`
+2. Copy the Remote MCP URL and quick-start prompt directly from **Settings -> MCP Connection**, or configure your client via Streamable HTTP:
+   - **URL**: `https://<your-api-domain>/mcp`
    - **Header**: `Authorization: Bearer tp_pat_...`
    - **Agent Skill**: [`.agents/skills/tripilot/SKILL.md`](../.agents/skills/tripilot/SKILL.md) and public `GET /llms.txt`
+

@@ -87,6 +87,8 @@ describe('ProfilePageComponent', () => {
             listTokens: async () => tokensResponse,
             createToken: createTokenSpy,
             revokeToken: revokeTokenSpy,
+            listOAuthGrants: async () => [],
+            revokeOAuthGrant: async () => undefined,
           },
         },
       ],
@@ -115,6 +117,8 @@ describe('ProfilePageComponent', () => {
       el.textContent?.trim(),
     );
     expect(panelHeadings).toContain('AI Assistant Setup');
+    expect(panelHeadings).toContain('Connected AI Apps');
+    expect(host.querySelector('.ai-oauth-note')?.textContent).toContain('OAuth 2.1');
     expect(host.querySelector('.tokens-subpanel .mcp-subhead')?.textContent?.trim()).toBe(
       'Access Tokens',
     );
