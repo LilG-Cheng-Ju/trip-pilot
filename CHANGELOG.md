@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.7-beta (2026-12-28) — AI 連線設定手機版排版優化
+*Mobile AI Setup Layout Polish*
+
+- 調整設定頁平台分頁列為單行滑動樣式，並修正手機版網址與授權清單換行
+
 ## v0.14.6-beta (2026-12-28) — 已授權連線清單視覺精簡
 *Cleaner Active Connections List*
 

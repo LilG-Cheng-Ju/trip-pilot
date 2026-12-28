@@ -42,7 +42,7 @@ export interface RevokeTokenRequestEvent {
       <div class="connect-row shared-endpoint">
         <div class="connect-info">
           <span class="connect-label">{{ 'profile.aiMcpLabel' | t }}</span>
-          <code class="connect-url">{{ mcpEndpoint() }}</code>
+          <code class="connect-url" [title]="mcpEndpoint()">{{ mcpEndpoint() }}</code>
         </div>
         <button
           type="button"
@@ -399,10 +399,13 @@ export interface RevokeTokenRequestEvent {
       color: var(--color-text-muted);
     }
     .connect-url {
+      display: block;
       font-family: var(--font-mono);
       font-size: 0.78rem;
       color: var(--color-heading);
-      word-break: break-all;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .copy-inline-btn {
       padding: 5px 10px;
@@ -421,33 +424,41 @@ export interface RevokeTokenRequestEvent {
     }
     .platform-tabs {
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 4px;
+      border-bottom: 1px solid var(--color-border-soft);
+    }
+    .platform-tabs::-webkit-scrollbar {
+      display: none;
     }
     .platform-tab {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 11px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-sm);
-      background: var(--color-surface);
+      flex-shrink: 0;
+      white-space: nowrap;
+      padding: 8px 10px;
+      margin-bottom: -1px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+      background: transparent;
       color: var(--color-text-secondary);
       font: inherit;
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+      transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
     }
     .platform-tab:hover {
-      border-color: var(--color-border-strong);
       color: var(--color-heading);
       background: var(--color-hover-wash);
     }
     .platform-tab.active {
-      border-color: var(--color-accent-border);
-      background: var(--color-accent-soft);
-      color: var(--color-accent-ink);
+      color: var(--color-heading);
+      border-bottom-color: var(--color-accent);
     }
     .brand-icon {
       width: 14px;
@@ -485,6 +496,7 @@ export interface RevokeTokenRequestEvent {
       display: inline-flex;
       align-items: center;
       gap: 2px;
+      margin: 0 3px;
       color: var(--color-accent-ink);
       font-weight: 600;
       text-decoration: underline;
