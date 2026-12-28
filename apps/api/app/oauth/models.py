@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, utcnow
@@ -69,7 +69,7 @@ class OAuthAuthRequest(Base):
         nullable=False,
     )
     redirect_uri: Mapped[str] = mapped_column(String(1024), nullable=False)
-    state: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    state: Mapped[str | None] = mapped_column(Text, nullable=True)
     requested_scopes: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list
     )

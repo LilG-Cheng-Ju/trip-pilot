@@ -45,7 +45,8 @@ _SUPPORTED_RESPONSE_TYPES = frozenset({"code"})
 _MAX_REDIRECT_URIS = 10
 _MAX_REDIRECT_URI_LENGTH = 1024
 _MAX_CLIENT_NAME_LENGTH = 160
-_MAX_STATE_LENGTH = 512
+# Enterprise IdPs (e.g., Google/Gemini) issue encrypted OAuth state tokens > 1 KB.
+_MAX_STATE_LENGTH = 4096
 
 
 class OAuthProtocolError(Exception):

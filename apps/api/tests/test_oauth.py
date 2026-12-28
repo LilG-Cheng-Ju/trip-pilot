@@ -1412,6 +1412,7 @@ async def test_dcr_rate_limit_xff_and_stale_ticket_pruning() -> None:
                     "client_id": cid,
                     "redirect_uri": "https://client.example/cb",
                     "response_type": "code",
+                    "state": "S" * 1500,
                     "code_challenge": compute_pkce_s256("z" * 48),
                     "code_challenge_method": "S256",
                 },
@@ -1419,6 +1420,21 @@ async def test_dcr_rate_limit_xff_and_stale_ticket_pruning() -> None:
             assert auth_resp.status_code == 302
             async with session_factory() as db:
                 assert await db.get(OAuthAuthRequest, "stale-ticket-id") is None
+
+            # Oversized state (>4096 chars) is still rejected with invalid_request.
+            too_long = await client.get(
+                "/oauth/authorize",
+                params={
+                    "client_id": cid,
+                    "redirect_uri": "https://client.example/cb",
+                    "response_type": "code",
+                    "state": "S" * 4097,
+                    "code_challenge": compute_pkce_s256("y" * 48),
+                    "code_challenge_method": "S256",
+                },
+            )
+            assert too_long.status_code == 400
+            assert too_long.json()["error"] == "invalid_request"
     finally:
         reset_rate_limiters()
         await engine.dispose()
