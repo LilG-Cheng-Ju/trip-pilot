@@ -96,12 +96,16 @@ describe('ProfileOAuthGrantsPanelComponent', () => {
       const rows = Array.from(host.querySelectorAll('.grant-row'));
       expect(rows).toHaveLength(2);
       expect(rows[0].textContent).toContain('Claude Desktop');
-      expect(rows[0].textContent).toContain('Read trips & itineraries');
-      expect(rows[0].textContent).toContain('Log & edit expenses');
+      expect(rows[0].querySelector('img[src="icons/brands/claude.svg"]')).toBeTruthy();
+      expect(rows[0].querySelector('.grant-scopes')?.textContent).toContain('Trips (Read)');
+      expect(rows[0].querySelector('.grant-scopes')?.textContent).toContain('Expenses (Edit)');
+      expect(rows[0].querySelector('.grant-origin-chip')).toBeNull();
+      expect(rows[0].querySelector('.scope-chip')).toBeNull();
       expect(rows[0].textContent).toContain('Connected 2026-12-20');
       expect(rows[0].textContent).toContain('Last used 2026-12-27');
 
       expect(rows[1].textContent).toContain('Gemini Enterprise');
+      expect(rows[1].querySelector('img[src="icons/brands/gemini.svg"]')).toBeTruthy();
       expect(rows[1].textContent).toContain('Never used');
 
       // Open confirm modal on Claude Desktop and cancel first.
