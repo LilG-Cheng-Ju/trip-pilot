@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.6-beta (2026-12-28) — 已授權連線清單視覺精簡
+*Cleaner Active Connections List*
+
+- 已授權連線清單補上各 AI 平台圖示，並精簡權限顯示為單行摘要
+
 ## v0.14.5-beta (2026-12-28) — AI 連線設定改版與外掛圖示
 *AI Setup Redesign & Connector Icons*
 
