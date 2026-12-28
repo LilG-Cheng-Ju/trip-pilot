@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.4-beta (2026-12-28) — 修正 Gemini OAuth 授權連線相容性
+*Gemini OAuth Connection Fix*
+
+- 放寬 OAuth 授權狀態參數長度上限，修正 Gemini 等平台長參數授權失敗問題
+
 ## v0.14.3-beta (2026-12-28) — AI 工具 OAuth 一鍵授權連線
 *One-Click OAuth Sign-In for AI Assistants*
 

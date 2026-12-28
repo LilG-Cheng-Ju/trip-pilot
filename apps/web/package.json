@@ -1,6 +1,6 @@
 {
   "name": "tripilot-web",
-  "version": "0.14.3-beta",
+  "version": "0.14.4-beta",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
