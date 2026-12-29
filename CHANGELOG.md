@@ -2,6 +2,11 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.10-beta (2026-12-29) — 後端共用核心模組升級
+*Shared Core Backend Upgrade*
+
+- 整合獨立共用安全與連線核心套件，簡化後端架構並維持既有功能完整相容
+
 ## v0.14.9-beta (2026-12-29) — AI 授權服務模組解耦與架構精進
 *OAuth Service Decoupling & Architecture Polish*
 

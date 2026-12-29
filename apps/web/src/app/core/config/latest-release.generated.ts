@@ -5,18 +5,18 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "0.14.9-beta",
+  "version": "0.14.10-beta",
   "date": "2026-12-29",
   "title": {
-    "zh-TW": "AI 授權服務模組解耦與架構精進",
-    "en": "OAuth Service Decoupling & Architecture Polish"
+    "zh-TW": "後端共用核心模組升級",
+    "en": "Shared Core Backend Upgrade"
   },
   "changes": {
     "zh-TW": [
-      "將 AI 授權服務重整為獨立模組架構，維持既有連線與金鑰完整相容"
+      "整合獨立共用安全與連線核心套件，簡化後端架構並維持既有功能完整相容"
     ],
     "en": [
-      "Decouples the OAuth authorization server into a self-contained module while keeping existing connections fully compatible"
+      "Adopts the shared security and connectivity core library while keeping all existing features compatible"
     ]
   }
 };
