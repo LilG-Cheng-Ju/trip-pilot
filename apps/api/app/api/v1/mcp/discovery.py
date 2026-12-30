@@ -1,13 +1,14 @@
 """Public discovery endpoints (/gpt-openapi.json and /llms.txt) for AI clients."""
 # ruff: noqa: E501
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi_core.openapi import build_pruned_openapi_schema
+from fastapi_core.security.origin import resolve_public_origin
 
-from app.core.config import Settings, get_settings, resolve_public_origin
+from app.core.config import Settings, get_settings
 from app.core.rate_limit import limit_public_endpoint
 
 discovery_router = APIRouter(tags=["mcp"])
@@ -31,8 +32,6 @@ _EXCLUDED_GPT_OPENAPI_PREFIXES: tuple[str, ...] = (
     "/api/v1/checklist-lists",
     "/api/v1/checklist-presets",
 )
-_HTTP_METHODS = frozenset({"get", "post", "patch", "put", "delete"})
-_SCHEMA_REF_PREFIX = "#/components/schemas/"
 
 
 def _resolve_public_origin(request: Request, settings: Settings | None = None) -> str:
@@ -40,19 +39,8 @@ def _resolve_public_origin(request: Request, settings: Settings | None = None) -
         str(request.base_url),
         request.headers.get("x-forwarded-proto"),
         public_base_url=settings.public_base_url if settings is not None else None,
+        fail_closed=False,
     )
-
-
-def _collect_schema_refs(node: Any, refs: set[str]) -> None:
-    if isinstance(node, dict):
-        ref = node.get("$ref")
-        if isinstance(ref, str) and ref.startswith(_SCHEMA_REF_PREFIX):
-            refs.add(ref[len(_SCHEMA_REF_PREFIX) :])
-        for value in node.values():
-            _collect_schema_refs(value, refs)
-    elif isinstance(node, list):
-        for item in node:
-            _collect_schema_refs(item, refs)
 
 
 @discovery_router.get(
@@ -66,7 +54,7 @@ async def gpt_openapi_schema(
     settings: SettingsDep,
 ) -> JSONResponse:
     """Public curated OpenAPI spec for ChatGPT Custom GPT Actions (<= 30 operations)."""
-    schema: dict[str, Any] = get_openapi(
+    schema = build_pruned_openapi_schema(
         title="Tripilot API",
         version=settings.app_version,
         description=(
@@ -74,71 +62,13 @@ async def gpt_openapi_schema(
             "and multi-currency expense API."
         ),
         routes=request.app.routes,
+        server_url=_resolve_public_origin(request, settings),
+        include_prefixes=("/api/v1/",),
+        exclude_prefixes=_EXCLUDED_GPT_OPENAPI_PREFIXES,
+        operation_id_split_token="_api_v1_",
+        bearer_scheme_name="HTTPBearer",
+        bearer_description="Tripilot Personal API Token (tp_pat_...)",
     )
-    schema["servers"] = [{"url": _resolve_public_origin(request, settings)}]
-
-    raw_paths = schema.get("paths")
-    filtered_paths: dict[str, Any] = {}
-    used_ids: set[str] = set()
-    if isinstance(raw_paths, dict):
-        for path, path_item in raw_paths.items():
-            if not path.startswith("/api/v1/"):
-                continue
-            if path.startswith(_EXCLUDED_GPT_OPENAPI_PREFIXES):
-                continue
-            if not isinstance(path_item, dict):
-                continue
-            cleaned_item: dict[str, Any] = {}
-            for key, value in path_item.items():
-                lowered = str(key).lower()
-                if lowered not in _HTTP_METHODS or not isinstance(value, dict):
-                    cleaned_item[key] = value
-                    continue
-                op = dict(value)
-                raw_op_id = str(op.get("operationId", "operation"))
-                candidate = (raw_op_id.split("_api_v1_", 1)[0] or raw_op_id)[:64]
-                unique_id = candidate
-                suffix = 2
-                while unique_id in used_ids:
-                    tag = f"_{suffix}"
-                    unique_id = f"{candidate[: 64 - len(tag)]}{tag}"
-                    suffix += 1
-                used_ids.add(unique_id)
-                op["operationId"] = unique_id
-                op["security"] = [{"HTTPBearer": []}]
-                cleaned_item[key] = op
-            filtered_paths[path] = cleaned_item
-
-    schema["paths"] = filtered_paths
-    schema["security"] = [{"HTTPBearer": []}]
-
-    components = schema.setdefault("components", {})
-    if isinstance(components, dict):
-        components["securitySchemes"] = {
-            "HTTPBearer": {
-                "type": "http",
-                "scheme": "bearer",
-                "description": "Tripilot Personal API Token (tp_pat_...)",
-            }
-        }
-        all_schemas = components.get("schemas")
-        if isinstance(all_schemas, dict):
-            # Prune unreferenced schemas so excluded admin/account models never leak.
-            needed: set[str] = set()
-            frontier: set[str] = set()
-            _collect_schema_refs(filtered_paths, frontier)
-            while frontier:
-                name = frontier.pop()
-                if name in needed:
-                    continue
-                needed.add(name)
-                target = all_schemas.get(name)
-                if target is not None:
-                    _collect_schema_refs(target, frontier)
-            components["schemas"] = {
-                k: v for k, v in all_schemas.items() if k in needed
-            }
-
     return JSONResponse(content=schema)
 
 

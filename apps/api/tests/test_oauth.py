@@ -301,6 +301,7 @@ async def test_discovery_metadata_www_authenticate_and_public_base_url() -> None
 async def test_public_oauth_cors_and_no_store_headers() -> None:
     settings = Settings(
         app_env="PROD",
+        public_base_url="https://api.tripilot.example",
         cors_origins="https://tripilot.example",
         rate_limit_enabled=False,
     )
@@ -776,6 +777,7 @@ async def test_authorize_errors_loopback_port_and_prod_fail_closed() -> None:
     # 1. PROD without FRONTEND_BASE_URL or HTTPS CORS fails closed on /oauth/authorize.
     prod_no_fe = Settings(
         app_env="PROD",
+        public_base_url="https://api.tripilot.example",
         cors_origins="http://localhost:4200",
         rate_limit_enabled=False,
     )
@@ -802,6 +804,7 @@ async def test_authorize_errors_loopback_port_and_prod_fail_closed() -> None:
     # 2. PROD with https:// CORS origin automatically resolves frontend_base_url
     prod_with_cors = Settings(
         app_env="PROD",
+        public_base_url="https://api.tripilot.example",
         cors_origins="https://tripilot.example",
         rate_limit_enabled=False,
     )
@@ -849,7 +852,7 @@ async def test_authorize_errors_loopback_port_and_prod_fail_closed() -> None:
             err_qs = parse_qs(urlsplit(plain_resp.headers["location"]).query)
             assert err_qs["error"] == ["invalid_request"]
             assert err_qs["state"] == ["s1"]
-            assert err_qs["iss"] == ["http://test"]
+            assert err_qs["iss"] == ["https://api.tripilot.example"]
 
             # Mismatched resource -> 302 error=invalid_target
             bad_res = await client2.get(
@@ -877,7 +880,7 @@ async def test_authorize_errors_loopback_port_and_prod_fail_closed() -> None:
                     "response_type": "code",
                     "code_challenge": compute_pkce_s256("z" * 50),
                     "code_challenge_method": "S256",
-                    "resource": "http://test/mcp/",
+                    "resource": "https://api.tripilot.example/mcp/",
                 },
             )
             assert ok_loop.status_code == 302
@@ -1036,6 +1039,7 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
         app_env="PROD",
         admin_emails="owner@example.test",
         allowed_emails="friend@example.test",
+        public_base_url="https://api.tripilot.example",
         frontend_base_url="https://tripilot.example",
         rate_limit_enabled=False,
     )
@@ -1105,7 +1109,7 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
                 deny_qs = parse_qs(urlsplit(deny_resp.json()["redirect_to"]).query)
                 assert deny_qs["error"] == ["access_denied"]
                 assert deny_qs["state"] == ["deny-st"]
-                assert deny_qs["iss"] == ["http://test"]
+                assert deny_qs["iss"] == ["https://api.tripilot.example"]
 
                 # Friend approves two grants + creates a PAT
                 g1 = await _complete_pkce_grant(
@@ -1114,6 +1118,7 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
                     client_id=reg["client_id"],
                     redirect_uri=reg["redirect_uris"][0],
                     verifier="g" * 50,
+                    resource="https://api.tripilot.example/mcp",
                 )
                 g2 = await _complete_pkce_grant(
                     client,
@@ -1121,6 +1126,7 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
                     client_id=reg["client_id"],
                     redirect_uri=reg["redirect_uris"][0],
                     verifier="h" * 50,
+                    resource="https://api.tripilot.example/mcp",
                 )
                 pat = await client.post(
                     "/api/v1/tokens",
@@ -1166,13 +1172,14 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
                         )
                     ).status_code == 401
 
-                # Create another grant + suspend friend -> 403 on MCP, 400 on refresh
+                # Another grant + suspend friend -> 401 on MCP (revoked), 400 refresh
                 g3 = await _complete_pkce_grant(
                     client,
                     friend_hdrs,
                     client_id=reg["client_id"],
                     redirect_uri=reg["redirect_uris"][0],
                     verifier="k" * 50,
+                    resource="https://api.tripilot.example/mcp",
                 )
                 assert (
                     await client.patch(
@@ -1189,7 +1196,7 @@ async def test_consent_deny_user_grants_and_admin_revoke_and_delete_user() -> No
                         },
                         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                     )
-                ).status_code == 403
+                ).status_code == 401
                 assert (
                     await client.post(
                         "/oauth/token",
@@ -1462,6 +1469,192 @@ async def test_dcr_rate_limit_xff_and_stale_ticket_pruning() -> None:
             )
             assert too_long.status_code == 400
             assert too_long.json()["error"] == "invalid_request"
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_prod_without_public_base_url_fails_closed_on_oauth_and_keeps_mcp_401(
+) -> None:
+    prod_settings = Settings(
+        app_env="PROD",
+        public_base_url=None,
+        frontend_base_url="https://tripilot.example",
+        rate_limit_enabled=False,
+    )
+    client, engine, _ = await _build_test_client(prod_settings)
+    try:
+        async with client:
+            for discovery_path in (
+                "/.well-known/oauth-protected-resource",
+                "/.well-known/oauth-protected-resource/mcp",
+                "/.well-known/oauth-authorization-server",
+            ):
+                resp = await client.get(discovery_path)
+                assert resp.status_code == 503, discovery_path
+
+            auth_resp = await client.get("/oauth/authorize")
+            assert auth_resp.status_code == 503
+
+            token_resp = await client.post(
+                "/oauth/token",
+                data={"grant_type": "authorization_code"},
+            )
+            assert token_resp.status_code == 503
+
+            # POST /mcp without token stays 401 and omits resource_metadata (not 503).
+            no_tok = await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+            assert no_tok.status_code == 401
+            assert no_tok.headers["WWW-Authenticate"] == "Bearer"
+            assert "resource_metadata" not in no_tok.headers["WWW-Authenticate"]
+
+            # POST /mcp with invalid token MUST stay 401 and omit resource_metadata.
+            bad_tok = await client.post(
+                "/mcp",
+                headers={"Authorization": "Bearer tp_oat_invalid_token_12345"},
+                json={"jsonrpc": "2.0", "id": 2, "method": "initialize"},
+            )
+            assert bad_tok.status_code == 401
+            assert bad_tok.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
+            assert "resource_metadata" not in bad_tok.headers["WWW-Authenticate"]
+    finally:
+        reset_rate_limiters()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_suspend_user_revokes_oauth_and_pat_and_reactivation_does_not_resurrect(
+) -> None:
+    prod_settings = Settings(
+        app_env="PROD",
+        admin_emails="owner@example.test",
+        allowed_emails="friend@example.test",
+        public_base_url="https://api.tripilot.example",
+        frontend_base_url="https://tripilot.example",
+        rate_limit_enabled=False,
+    )
+    client, engine, _ = await _build_test_client(prod_settings)
+    try:
+        def _verify_token(token: str) -> dict[str, str]:
+            if token == "owner-tok":
+                return {"uid": "uid-owner", "email": "owner@example.test"}
+            return {"uid": "uid-friend", "email": "friend@example.test"}
+
+        async with client:
+            with (
+                patch("app.core.auth._ensure_firebase_initialized"),
+                patch(
+                    "app.core.auth.firebase_auth.verify_id_token",
+                    side_effect=_verify_token,
+                ),
+            ):
+                owner_hdrs = {"Authorization": "Bearer owner-tok"}
+                friend_hdrs = {"Authorization": "Bearer friend-tok"}
+
+                owner_me_resp = await client.get("/api/v1/me", headers=owner_hdrs)
+                assert owner_me_resp.status_code == 200
+                friend_me = (await client.get("/api/v1/me", headers=friend_hdrs)).json()
+                friend_id = friend_me["id"]
+
+                # Issue both an active PAT and an active OAuth grant.
+                pat_resp = await client.post(
+                    "/api/v1/tokens",
+                    headers=friend_hdrs,
+                    json={"name": "Friend PAT", "scopes": ["trips:read"]},
+                )
+                assert pat_resp.status_code == 201
+                pat_hdrs = {
+                    "Authorization": f"Bearer {pat_resp.json()['plaintext_token']}"
+                }
+
+                reg = await _register_public_client(client)
+                grant = await _complete_pkce_grant(
+                    client,
+                    friend_hdrs,
+                    client_id=reg["client_id"],
+                    redirect_uri=reg["redirect_uris"][0],
+                    verifier="s" * 50,
+                    resource="https://api.tripilot.example/mcp",
+                )
+                oauth_hdrs = {
+                    "Authorization": f"Bearer {grant['tokens']['access_token']}"
+                }
+                refresh_token = grant["tokens"]["refresh_token"]
+
+                # Both credentials work before suspension.
+                assert (
+                    await client.get("/api/v1/trips", headers=pat_hdrs)
+                ).status_code == 200
+                assert (
+                    await client.post(
+                        "/mcp",
+                        headers=oauth_hdrs,
+                        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                    )
+                ).status_code == 200
+
+                # Suspending user atomically revokes both PAT and OAuth grants/tokens.
+                suspend_resp = await client.patch(
+                    f"/api/v1/admin/users/{friend_id}",
+                    headers=owner_hdrs,
+                    json={"is_active": False},
+                )
+                assert suspend_resp.status_code == 200
+                assert suspend_resp.json()["active_token_count"] == 0
+
+                assert (
+                    await client.get("/api/v1/trips", headers=pat_hdrs)
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        "/mcp",
+                        headers=oauth_hdrs,
+                        json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                    )
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        "/oauth/token",
+                        data={
+                            "grant_type": "refresh_token",
+                            "client_id": reg["client_id"],
+                            "refresh_token": refresh_token,
+                        },
+                    )
+                ).status_code == 400
+
+                # Reactivating user does NOT resurrect old PAT or OAuth credentials.
+                reactivate_resp = await client.patch(
+                    f"/api/v1/admin/users/{friend_id}",
+                    headers=owner_hdrs,
+                    json={"is_active": True},
+                )
+                assert reactivate_resp.status_code == 200
+
+                assert (
+                    await client.get("/api/v1/trips", headers=pat_hdrs)
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        "/mcp",
+                        headers=oauth_hdrs,
+                        json={"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+                    )
+                ).status_code == 401
+                assert (
+                    await client.post(
+                        "/oauth/token",
+                        data={
+                            "grant_type": "refresh_token",
+                            "client_id": reg["client_id"],
+                            "refresh_token": refresh_token,
+                        },
+                    )
+                ).status_code == 400
     finally:
         reset_rate_limiters()
         await engine.dispose()

@@ -339,8 +339,23 @@ class AdminService:
                 )
             target.role = payload.role.value
 
+        was_active = target.is_active
         if payload.is_active is not None:
             target.is_active = payload.is_active
+
+        if was_active and payload.is_active is False:
+            now = datetime.now(UTC)
+            await self.db.execute(
+                update(ApiToken)
+                .where(
+                    ApiToken.user_id == target_user_id,
+                    ApiToken.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+            )
+            await revoke_all_user_grants(
+                self.db, target_user_id, models=OAUTH_MODELS, now=now
+            )
 
         await self.db.commit()
         await self.db.refresh(target)

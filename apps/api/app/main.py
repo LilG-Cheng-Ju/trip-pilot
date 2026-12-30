@@ -70,7 +70,11 @@ def _get_health_dev_env(
 def create_app(settings_override: Settings | None = None) -> FastAPI:
     """Build and configure the FastAPI application instance."""
     settings = settings_override or get_settings()
-    configure_logging(settings.is_dev)
+    configure_logging(
+        settings.is_dev,
+        token_prefixes=("tp_pat_", "tp_oat_", "tp_ort_", "tp_ocs_", "tp_ocd_"),
+    )
+    mcp_router.configure_mcp_branding(settings)
 
     application = FastAPI(
         title=settings.app_name,
@@ -99,6 +103,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         no_store_exclude_prefixes=("/api/v1/airports/",),
         pragma_no_cache_prefixes=("/oauth/",),
         relaxed_csp_paths=("/api/v1/docs", "/api/v1/redoc"),
+        permissions_policy="geolocation=(), microphone=(), camera=()",
     )
 
     application.add_middleware(

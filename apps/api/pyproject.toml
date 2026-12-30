@@ -20,7 +20,7 @@ dependencies = [
     "firebase-admin>=6.6.0,<7.0.0",
     "mcp>=2.0.0,<3.0.0",
     "tzdata>=2024.1",
-    "fastapi-core @ git+https://github.com/LilG-Cheng-Ju/fastapi-core.git@v0.1.0",
+    "fastapi-core @ https://github.com/LilG-Cheng-Ju/fastapi-core/releases/download/v0.3.0/fastapi_core-0.3.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]

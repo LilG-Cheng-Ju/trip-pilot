@@ -320,7 +320,7 @@ async def test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete(
     assert users_list["items"][0]["trip_count"] == 1
     assert users_list["items"][0]["active_token_count"] == 1
 
-    # Suspending friend blocks both Firebase session and existing PAT immediately.
+    # Suspending friend blocks Firebase session (403) and revokes existing PAT (401).
     susp = await client.patch(
         f"/api/v1/admin/users/{friend_me['id']}",
         headers=admin_hdrs,
@@ -329,22 +329,35 @@ async def test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete(
     assert susp.status_code == 200
     assert (await client.get("/api/v1/me", headers=friend_hdrs)).status_code == 403
     pat_susp = await client.get("/api/v1/trips", headers=friend_pat_hdrs)
-    assert pat_susp.status_code == 403
+    assert pat_susp.status_code == 401
 
-    # Re-activating restores access until owner revokes all PATs explicitly.
+    # Re-activating does NOT resurrect previously revoked PATs.
     await client.patch(
         f"/api/v1/admin/users/{friend_me['id']}",
         headers=admin_hdrs,
         json={"is_active": True},
     )
-    pat_restored = await client.get("/api/v1/trips", headers=friend_pat_hdrs)
-    assert pat_restored.status_code == 200
+    pat_still_revoked = await client.get("/api/v1/trips", headers=friend_pat_hdrs)
+    assert pat_still_revoked.status_code == 401
+
+    # Newly created PAT works until owner revokes all PATs explicitly.
+    friend_pat_2 = (
+        await client.post(
+            "/api/v1/tokens",
+            headers=friend_hdrs,
+            json={"name": "Friend CLI 2", "scopes": ["trips:read"]},
+        )
+    ).json()["plaintext_token"]
+    friend_pat_2_hdrs = {"Authorization": f"Bearer {friend_pat_2}"}
+    assert (
+        await client.get("/api/v1/trips", headers=friend_pat_2_hdrs)
+    ).status_code == 200
     rev = await client.post(
         f"/api/v1/admin/users/{friend_me['id']}/revoke-tokens", headers=owner_hdrs
     )
     assert rev.status_code == 200
     assert rev.json()["revoked_count"] == 1
-    pat_revoked = await client.get("/api/v1/trips", headers=friend_pat_hdrs)
+    pat_revoked = await client.get("/api/v1/trips", headers=friend_pat_2_hdrs)
     assert pat_revoked.status_code == 401
 
     # OWNER can delete a user who owns trips/days/options under FK enforcement.

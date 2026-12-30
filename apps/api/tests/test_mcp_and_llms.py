@@ -1539,3 +1539,55 @@ async def test_mcp_rate_limit_tool_error_mapping_and_unhandled_error_db_rollback
         await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_configure_mcp_branding_updates_initialize_server_info(
+    api_client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    from app.api.v1.mcp.runtime import configure_mcp_branding
+
+    branded_settings = Settings(
+        app_env="PROD",
+        app_version="9.9.9-test",
+        public_base_url="https://api.tripilot.example",
+        frontend_base_url="https://tripilot.example",
+        rate_limit_enabled=False,
+    )
+    try:
+        configure_mcp_branding(branded_settings)
+        init = await api_client.post(
+            "/mcp",
+            headers=dev_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 999,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pytest-branding", "version": "1.0.0"},
+                },
+            },
+        )
+        assert init.status_code == 200
+        server_info = init.json()["result"]["serverInfo"]
+        assert server_info["version"] == "9.9.9-test"
+        assert server_info["websiteUrl"] == "https://tripilot.example"
+        assert server_info["icons"] == [
+            {
+                "src": "https://api.tripilot.example/icon-192.png",
+                "mimeType": "image/png",
+                "sizes": ["192x192"],
+            },
+            {
+                "src": "https://api.tripilot.example/icon.png",
+                "mimeType": "image/png",
+                "sizes": ["512x512"],
+            },
+            {
+                "src": "https://api.tripilot.example/favicon.svg",
+                "mimeType": "image/svg+xml",
+                "sizes": ["any"],
+            },
+        ]
+    finally:
+        configure_mcp_branding(get_settings())

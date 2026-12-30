@@ -516,15 +516,35 @@ wheels = [
 
 [[package]]
 name = "fastapi-core"
-version = "0.1.0"
-source = { git = "https://github.com/LilG-Cheng-Ju/fastapi-core.git?rev=v0.1.0#565daf424122be80af8fff307bf5cef3621dfd01" }
+version = "0.3.0"
+source = { url = "https://github.com/LilG-Cheng-Ju/fastapi-core/releases/download/v0.3.0/fastapi_core-0.3.0-py3-none-any.whl" }
 dependencies = [
+    { name = "anyio" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
     { name = "python-multipart" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
+wheels = [
+    { url = "https://github.com/LilG-Cheng-Ju/fastapi-core/releases/download/v0.3.0/fastapi_core-0.3.0-py3-none-any.whl", hash = "sha256:e167328755f0e6f35dc9f55c748b81ef5cdad7d7c5881bc2769ad9919d824387" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20.0,<1.0.0" },
+    { name = "anyio", specifier = ">=4.1.0,<5.0.0" },
+    { name = "fastapi", specifier = ">=0.118.0,<1.0.0" },
+    { name = "httpx", specifier = ">=0.28.0,<1.0.0" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0,<2.0.0" },
+    { name = "pydantic", specifier = ">=2.10.0,<3.0.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0,<9.0.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24.0,<1.0.0" },
+    { name = "python-multipart", specifier = ">=0.0.9,<1.0.0" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0,<1.0.0" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36,<3.0.0" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "firebase-admin"
@@ -2348,7 +2368,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14.0,<2.0.0" },
     { name = "asyncpg", specifier = ">=0.30.0,<1.0.0" },
     { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
-    { name = "fastapi-core", git = "https://github.com/LilG-Cheng-Ju/fastapi-core.git?rev=v0.1.0" },
+    { name = "fastapi-core", url = "https://github.com/LilG-Cheng-Ju/fastapi-core/releases/download/v0.3.0/fastapi_core-0.3.0-py3-none-any.whl" },
     { name = "firebase-admin", specifier = ">=6.6.0,<7.0.0" },
     { name = "httpx", specifier = ">=0.28.0,<1.0.0" },
     { name = "mcp", specifier = ">=2.0.0,<3.0.0" },

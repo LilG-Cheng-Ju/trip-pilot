@@ -464,6 +464,10 @@ async def test_api_edge_security_headers_and_cors_allowlist() -> None:
                     resp.headers["Referrer-Policy"]
                     == "strict-origin-when-cross-origin"
                 )
+                assert (
+                    resp.headers["Permissions-Policy"]
+                    == "geolocation=(), microphone=(), camera=()"
+                )
                 csp = resp.headers["Content-Security-Policy"]
                 assert "frame-ancestors 'none'" in csp
 
@@ -687,3 +691,60 @@ async def test_dev_docs_csp_relaxation_vs_public_discovery_headers() -> None:
         await engine.dispose()  # type: ignore[attr-defined]
 
 
+def test_logging_redacts_tripilot_tokens_bearer_and_query_secrets() -> None:
+    import io
+    import logging
+
+    from fastapi_core.observability.logging import configure_logging
+
+    token_prefixes = ("tp_pat_", "tp_oat_", "tp_ort_", "tp_ocs_", "tp_ocd_")
+    secrets_to_mask = (
+        "tp_pat_secretPatValue12345",
+        "tp_oat_secretOAuthAccess67890",
+        "tp_ort_secretOAuthRefreshABCDE",
+        "tp_ocs_secretClientSecretFGHIJ",
+        "tp_ocd_secretAuthCodeKLMNO",
+        "eyJhbGciOiJSUzI1NiJ9.bearerPayload.sig",
+        "querySecretToken999",
+    )
+
+    root = logging.getLogger()
+    original_handlers = list(root.handlers)
+    original_level = root.level
+    try:
+        for is_dev in (False, True):
+            stream = io.StringIO()
+            configure_logging(
+                is_dev,
+                stream=stream,
+                token_prefixes=token_prefixes,
+            )
+            test_logger = logging.getLogger(
+                f"test.redaction.{'dev' if is_dev else 'prod'}"
+            )
+            test_logger.info(
+                "Tokens: %s %s %s %s %s Authorization: Bearer %s "
+                "url=https://api.example/mcp?token=%s",
+                *secrets_to_mask,
+            )
+            try:
+                raise RuntimeError(
+                    f"boom pat={secrets_to_mask[0]} oat={secrets_to_mask[1]} "
+                    f"ort={secrets_to_mask[2]} ocs={secrets_to_mask[3]} "
+                    f"ocd={secrets_to_mask[4]} Bearer {secrets_to_mask[5]} "
+                    f"https://api.example/cb?token={secrets_to_mask[6]}"
+                )
+            except RuntimeError:
+                test_logger.exception("Caught failure with secrets")
+
+            output = stream.getvalue()
+            assert "[REDACTED]" in output
+            for raw_secret in secrets_to_mask:
+                assert raw_secret not in output
+            for prefix in token_prefixes:
+                assert f"{prefix}[REDACTED]" in output
+            assert "Bearer [REDACTED]" in output
+            assert "?token=[REDACTED]" in output
+    finally:
+        root.handlers = original_handlers
+        root.setLevel(original_level)

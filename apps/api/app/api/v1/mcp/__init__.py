@@ -13,6 +13,7 @@ from app.api.v1.mcp import tools_utilities as _tools_utilities  # noqa: F401
 from app.api.v1.mcp.discovery import discovery_router
 from app.api.v1.mcp.runtime import (
     McpRequestContext,
+    configure_mcp_branding,
     dispatch_stateless_mcp,
     mcp_ctx,
     mcp_lifespan,
@@ -50,6 +51,7 @@ async def mcp_endpoint(
 router.include_router(discovery_router)
 
 __all__ = [
+    "configure_mcp_branding",
     "fetch_cloud_link_title",
     "get_place_search_provider",
     "mcp_lifespan",

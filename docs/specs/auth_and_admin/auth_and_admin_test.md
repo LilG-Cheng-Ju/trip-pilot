@@ -178,12 +178,12 @@
 - **When** `GET /api/v1/admin/users` filters by `role`, sorts by `role`/`last_login_at`, and paginates with `skip`/`limit` (and `/profile` computes `activeTokens`)
 - **Then** `sort_by=role&order=asc` orders `OWNER -> ADMIN -> FRIEND -> USER`, `skip`/`limit` slice results, and both backend `active_token_count` and frontend `activeTokens` exclude expired and revoked PATs.
 
-### `T-22` — Suspending a user preserves PATs across reactivation
+### `T-22` — Suspending a user atomically revokes active PATs and OAuth grants/tokens without resurrecting them on reactivation
 - **Linked Rules**: `R-18`
-- **Status**: `[COVERED]` (`apps/api/tests/test_admin_and_invites.py` :: `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`)
-- **Given** a `FRIEND` with an active PAT
-- **When** an `ADMIN` sets `is_active: false` and later `is_active: true`
-- **Then** the PAT fails with `403` while suspended and succeeds (`200`) again upon reactivation until explicitly revoked.
+- **Status**: `[COVERED]` (`apps/api/tests/test_admin_and_invites.py` :: `test_rbac_hierarchy_suspension_pat_revocation_and_owner_delete`; `apps/api/tests/test_oauth.py` :: `test_suspend_user_revokes_oauth_and_pat_and_reactivation_does_not_resurrect`, `test_consent_deny_user_grants_and_admin_revoke_and_delete_user`)
+- **Given** a `FRIEND` with an active PAT (`tp_pat_*`) and an active OAuth grant/access token (`tp_oat_*`)
+- **When** an `ADMIN` / `OWNER` sets `is_active: false` and later `is_active: true`
+- **Then** suspension atomically revokes all active PATs and OAuth grants/tokens in the same transaction (prior PAT and OAuth tokens fail with `401`, while Firebase login fails with `403` while suspended); upon reactivation (`is_active: true`), Firebase login succeeds again while previously revoked PATs and OAuth tokens remain `401` (not resurrected), and newly minted PATs can still be explicitly revoked via `POST /revoke-tokens`.
 
 ### `T-23` — Offline PWA read-only continuity, online JWT recovery, and offline sign-out
 - **Linked Rules**: `R-22`
@@ -327,7 +327,7 @@
 - **Status**: `[COVERED]` (`apps/api/tests/test_ops_security.py` :: `test_api_edge_security_headers_and_cors_allowlist`; `apps/api/tests/test_mcp_and_llms.py` :: `test_remote_mcp_lifecycle_and_tool_calls`, `test_gpt_openapi_schema_is_public_curated_and_within_chatgpt_limits`)
 - **Given** requests to `/api/v1/*` (non-public), `/mcp`, and `GET /gpt-openapi.json`
 - **When** responses are returned
-- **Then** private/MCP responses include `Cache-Control: no-store` and CSP/frame headers, and `/gpt-openapi.json` omits `/api/v1/{admin,invites,me,tokens}` paths and their schemas.
+- **Then** private/MCP responses include `Cache-Control: no-store`, `Permissions-Policy: geolocation=(), microphone=(), camera=()`, and CSP/frame headers, and `/gpt-openapi.json` omits `/api/v1/{admin,invites,me,tokens}` paths and their schemas.
 
 ### `T-41` — `authInterceptor` blocks untrusted origins, credentials, and path traversal
 - **Linked Rules**: `R-23`

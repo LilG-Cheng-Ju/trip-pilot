@@ -15,7 +15,8 @@ from typing import Annotated
 import firebase_admin
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi_core.oauth import OAuthService
+from fastapi_core.oauth import OAuthService, build_bearer_challenge
+from fastapi_core.security.origin import resolve_public_origin
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from sqlalchemy import select
@@ -362,16 +363,6 @@ async def get_auth_context(
     return await _verify_firebase(db, raw_token, settings)
 
 
-def _resolve_request_public_origin(request: Request, settings: Settings) -> str:
-    from app.core.config import resolve_public_origin
-
-    return resolve_public_origin(
-        str(request.base_url),
-        request.headers.get("x-forwarded-proto"),
-        public_base_url=settings.public_base_url,
-    )
-
-
 async def require_mcp_member_auth(
     request: Request,
     credentials_obj: Annotated[
@@ -388,16 +379,16 @@ async def require_mcp_member_auth(
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             from app.core.oauth_wiring import build_oauth_settings
 
-            origin = _resolve_request_public_origin(request, settings)
-            raw_resource_path = build_oauth_settings(settings).resource_path.strip("/")
-            resource_path = f"/{raw_resource_path}"
-            metadata_url = (
-                f"{origin}/.well-known/oauth-protected-resource{resource_path}"
+            origin = resolve_public_origin(
+                str(request.base_url),
+                request.headers.get("x-forwarded-proto"),
+                public_base_url=settings.public_base_url,
+                fail_closed=not settings.is_dev,
             )
-            challenge = (
-                f'Bearer error="invalid_token", resource_metadata="{metadata_url}"'
-                if has_token
-                else f'Bearer resource_metadata="{metadata_url}"'
+            challenge = build_bearer_challenge(
+                origin=origin,
+                resource_path=build_oauth_settings(settings).resource_path,
+                error="invalid_token" if has_token else None,
             )
             headers = dict(exc.headers or {})
             headers["WWW-Authenticate"] = challenge

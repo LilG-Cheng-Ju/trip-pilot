@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request, status
 from fastapi_core.oauth import (
     OAuthPrincipal,
     OAuthRouters,
@@ -11,6 +11,7 @@ from fastapi_core.oauth import (
     OAuthWiring,
     create_oauth_routers,
 )
+from fastapi_core.security.origin import resolve_public_origin as _resolve_origin
 from fastapi_core.security.ratelimit import (
     enforce_key_rate_limit,
     extract_client_ip,
@@ -23,13 +24,7 @@ from app.core.auth import (
     require_admin_human,
     require_member_human,
 )
-from app.core.config import (
-    Settings,
-    get_settings,
-)
-from app.core.config import (
-    resolve_public_origin as _resolve_origin,
-)
+from app.core.config import Settings, get_settings
 from app.core.constants import (
     API_TOKEN_PREFIX_LENGTH,
     OAUTH_ACCESS_TOKEN_TTL_SEC,
@@ -52,17 +47,48 @@ _ADMIN_ROLES: frozenset[str] = frozenset(
 )
 
 
+def _get_runtime_settings(request: Request) -> Settings:
+    """Resolve runtime Settings honoring FastAPI dependency overrides in tests."""
+    override = request.app.dependency_overrides.get(get_settings)
+    if callable(override):
+        resolved = override()
+        if isinstance(resolved, Settings):
+            return resolved
+    return get_settings()
+
+
 def resolve_public_origin(
     request: Request,
     settings: Settings | OAuthSettings | None = None,
 ) -> str:
-    """Resolve canonical public origin, preferring configured PUBLIC_BASE_URL."""
-    configured = getattr(settings, "public_base_url", None)
-    return _resolve_origin(
+    """Resolve canonical public origin, failing closed with 503 in PROD when unset."""
+    if isinstance(settings, Settings):
+        runtime_settings = settings
+        configured: str | None = settings.public_base_url
+    else:
+        runtime_settings = _get_runtime_settings(request)
+        raw_configured = getattr(settings, "public_base_url", None)
+        configured = (
+            raw_configured
+            if isinstance(raw_configured, str)
+            else runtime_settings.public_base_url
+        )
+
+    origin = _resolve_origin(
         str(request.base_url),
         request.headers.get("x-forwarded-proto"),
-        public_base_url=configured if isinstance(configured, str) else None,
+        public_base_url=configured,
+        fail_closed=not runtime_settings.is_dev,
     )
+    if origin is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "OAuth public origin is not configured "
+                "(PUBLIC_BASE_URL is required in PROD)"
+            ),
+        )
+    return origin
 
 
 def build_oauth_settings(settings: Settings) -> OAuthSettings:

@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from fastapi_core.resilience.circuit_breaker import CircuitBreaker
 from fastapi_core.resilience.http import (
     DEFAULT_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
-    DEFAULT_CIRCUIT_BREAKER_RECOVERY_SEC,
     UpstreamUnavailableError,
     get_circuit_breaker,
     request_with_resilience,
@@ -54,12 +54,31 @@ async def test_transient_503_retries_and_succeeds_on_200() -> None:
 
 
 @pytest.mark.asyncio
-async def test_circuit_breaker_opens_and_recovers_after_cooldown(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_circuit_breaker_opens_and_recovers_after_cooldown() -> None:
     now = 100.0
-    monkeypatch.setattr("fastapi_core.resilience.http.time.monotonic", lambda: now)
+    breaker = CircuitBreaker(
+        "test-clock-breaker",
+        failure_threshold=2,
+        recovery_sec=5.0,
+        clock=lambda: now,
+    )
+    breaker.record_failure()
+    assert breaker.state == "closed"
+    breaker.record_failure()
+    assert breaker.state == "open"
 
+    with pytest.raises(UpstreamUnavailableError):
+        breaker.before_call()
+
+    now += 6.0
+    breaker.before_call()
+    assert breaker.state == "half_open"
+    breaker.record_success()
+    assert breaker.state == "closed"
+    assert breaker.failure_count == 0
+
+    # End-to-end request_with_resilience open -> fail-fast -> half-open recovery
+    get_circuit_breaker("test-breaker", recovery_sec=0.05)
     transport_calls = 0
     return_ok = False
 
@@ -99,8 +118,8 @@ async def test_circuit_breaker_opens_and_recovers_after_cooldown(
             )
         assert transport_calls == calls_when_opened
 
-        # Advance monotonic clock past cooldown so a half-open probe succeeds.
-        now += DEFAULT_CIRCUIT_BREAKER_RECOVERY_SEC + 1.0
+        # Wait past recovery_sec so a half-open probe succeeds.
+        await asyncio.sleep(0.06)
         return_ok = True
         recovered = await request_with_resilience(
             "test-breaker",
@@ -114,9 +133,9 @@ async def test_circuit_breaker_opens_and_recovers_after_cooldown(
     assert recovered.status_code == 200
     assert recovered.json() == {"recovered": True}
     assert transport_calls == calls_when_opened + 1
-    breaker = get_circuit_breaker("test-breaker")
-    assert breaker.state == "closed"
-    assert breaker.failure_count == 0
+    registered_breaker = get_circuit_breaker("test-breaker")
+    assert registered_breaker.state == "closed"
+    assert registered_breaker.failure_count == 0
 
 
 @pytest.mark.asyncio
@@ -142,18 +161,13 @@ async def test_places_search_maps_circuit_open_to_503(
 
 
 @pytest.mark.asyncio
-async def test_half_open_circuit_allows_single_probe_only(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = 200.0
-    monkeypatch.setattr("fastapi_core.resilience.http.time.monotonic", lambda: now)
-
-    breaker = get_circuit_breaker("test-half-open-single")
+async def test_half_open_circuit_allows_single_probe_only() -> None:
+    breaker = get_circuit_breaker("test-half-open-single", recovery_sec=0.05)
     for _ in range(DEFAULT_CIRCUIT_BREAKER_FAILURE_THRESHOLD):
         breaker.record_failure()
     assert breaker.state == "open"
 
-    now += DEFAULT_CIRCUIT_BREAKER_RECOVERY_SEC + 1.0
+    await asyncio.sleep(0.06)
     probe_started = asyncio.Event()
     release_probe = asyncio.Event()
 

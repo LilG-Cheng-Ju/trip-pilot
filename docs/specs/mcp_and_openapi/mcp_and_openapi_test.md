@@ -17,8 +17,8 @@
 
 ## Coverage Summary
 
-- **Total Scenarios**: `43` (`T-01`..`T-43`)
-- **`[COVERED]`**: `37`
+- **Total Scenarios**: `45` (`T-01`..`T-45`)
+- **`[COVERED]`**: `39`
 - **`[MISSING TEST]`**: `6` (`T-15`..`T-17`, `T-19`, `T-20`, `T-22`)
 - **`[DEFERRED — Follow-Up Bug]`**: `0`
 
@@ -98,7 +98,7 @@
 - **Linked Rules**: `R-23`, `R-25`, `R-26`
 - **Given**: A `PROD` app with `cors_origins="http://localhost:4200"`.
 - **When**: Clients send requests with valid `X-Request-ID: req-abc_123`, read `/healthz` / `/readyz` / `/api/v1/airports/search`, and send allowed `OPTIONS` preflights (`Origin: http://localhost:4200`, `Access-Control-Request-Headers: Authorization, Content-Type, X-Request-ID`).
-- **Then**: Valid `X-Request-ID` is echoed; responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Content-Security-Policy` with `frame-ancestors 'none'`; `/api/v1/airports/search` omits `Cache-Control`; allowed preflight returns `200` with explicit non-wildcard methods/headers.
+- **Then**: Valid `X-Request-ID` is echoed; responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: geolocation=(), microphone=(), camera=()`, and `Content-Security-Policy` with `frame-ancestors 'none'`; `/api/v1/airports/search` omits `Cache-Control`; allowed preflight returns `200` with explicit non-wildcard methods/headers.
 - **Covered By**:
   - `apps/api/tests/test_ops_security.py::test_request_id_and_prod_exception_masking`
   - `apps/api/tests/test_ops_security.py::test_api_edge_security_headers_and_cors_allowlist`
@@ -325,7 +325,7 @@
 
 ### T-36: Extracted `fastapi_core.oauth` Boundary & Neutral Defaults `[COVERED]`
 - **Linked Rules**: `R-35`
-- **Given**: Removed `apps/api/app/oauth/` and imported `fastapi_core.oauth` (`@v0.1.0`).
+- **Given**: Removed `apps/api/app/oauth/` and imported `fastapi_core.oauth` (`v0.3.0` GitHub Release wheel).
 - **When**: Checking `(Path("apps/api/app/oauth")).exists()`, `OAuthSettings(supported_scopes=("read",))`, isolated `create_oauth_models()`, and `build_public_oauth_cors_paths()`.
 - **Then**: Local `apps/api/app/oauth/` does not exist; `OAuthSettings` defaults to `frontend_base_url=None` and neutral `oauth_*` prefixes; `create_oauth_models` and `build_public_oauth_cors_paths` bind to arbitrary host bases/paths. (Cross-package AST boundary test lives in `LilG-Cheng-Ju/fastapi-core`.)
 - **Covered By**:
@@ -389,3 +389,18 @@
   - `apps/api/tests/test_oauth.py::test_static_confidential_client_basic_auth_pkce_downgrade_and_revoke`
   - `apps/api/tests/test_oauth.py::test_expired_auth_request_code_access_token_and_content_type`
 
+### T-44: `PROD` Without `PUBLIC_BASE_URL` Fails Closed (`503`) on Origin-Resolving OAuth Endpoints & Keeps `POST /mcp` `401` Without `resource_metadata` `[COVERED]`
+- **Linked Rules**: `R-02`, `R-18`, `R-36`
+- **Given**: A `PROD` app (`APP_ENV="PROD"`) with `PUBLIC_BASE_URL=None`.
+- **When**: Clients call OAuth discovery (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`), `GET /oauth/authorize`, `POST /oauth/token`, and unauthenticated / invalid-token `POST /mcp`.
+- **Then**: OAuth discovery, `GET /oauth/authorize`, and `POST /oauth/token` fail closed with HTTP `503` (never trusting request `Host` headers), while `POST /mcp` still returns HTTP `401` with `WWW-Authenticate: Bearer` / `Bearer error="invalid_token"` omitting `resource_metadata` (never `503`).
+- **Covered By**:
+  - `apps/api/tests/test_oauth.py::test_prod_without_public_base_url_fails_closed_on_oauth_and_keeps_mcp_401`
+
+### T-45: Log Secret Redaction for `Bearer`, `?token=`, and `tp_*` Prefixes Across Messages & Tracebacks `[COVERED]`
+- **Linked Rules**: `R-27`
+- **Given**: `configure_logging(is_dev, token_prefixes=("tp_pat_", "tp_oat_", "tp_ort_", "tp_ocs_", "tp_ocd_"))` in both `PROD` (`is_dev=False`) and `DEV` (`is_dev=True`).
+- **When**: Log records and exception tracebacks contain `tp_pat_*`, `tp_oat_*`, `tp_ort_*`, `tp_ocs_*`, `tp_ocd_*`, `Bearer <jwt>`, and `?token=<secret>`.
+- **Then**: All raw secret values are replaced with `[REDACTED]` (`tp_*[REDACTED]`, `Bearer [REDACTED]`, `?token=[REDACTED]`) in both log messages and exception tracebacks.
+- **Covered By**:
+  - `apps/api/tests/test_ops_security.py::test_logging_redacts_tripilot_tokens_bearer_and_query_secrets`

@@ -67,9 +67,9 @@ def _build_mcp_icons(settings: Settings) -> list[Icon]:
     if api_origin:
         base = api_origin.rstrip("/")
         return [
-            Icon(src=f"{base}/icon-192.png", mimeType="image/png", sizes=["192x192"]),
-            Icon(src=f"{base}/icon.png", mimeType="image/png", sizes=["512x512"]),
-            Icon(src=f"{base}/favicon.svg", mimeType="image/svg+xml", sizes=["any"]),
+            Icon(src=f"{base}/icon-192.png", mime_type="image/png", sizes=["192x192"]),
+            Icon(src=f"{base}/icon.png", mime_type="image/png", sizes=["512x512"]),
+            Icon(src=f"{base}/favicon.svg", mime_type="image/svg+xml", sizes=["any"]),
         ]
     web_origin = settings.resolved_frontend_base_url
     if web_origin:
@@ -77,10 +77,10 @@ def _build_mcp_icons(settings: Settings) -> list[Icon]:
         return [
             Icon(
                 src=f"{base}/icons/icon-192.png",
-                mimeType="image/png",
+                mime_type="image/png",
                 sizes=["192x192"],
             ),
-            Icon(src=f"{base}/favicon.svg", mimeType="image/svg+xml", sizes=["any"]),
+            Icon(src=f"{base}/favicon.svg", mime_type="image/svg+xml", sizes=["any"]),
         ]
     return []
 
@@ -102,6 +102,14 @@ mcp_server = MCPServer(
         "(which count strictly the user's \"Me\" share)."
     ),
 )
+
+
+def configure_mcp_branding(settings: Settings) -> None:
+    """Synchronize MCP serverInfo version, icons, and website_url with Settings."""
+    mcp_server._lowlevel_server.version = settings.app_version
+    mcp_server._lowlevel_server.website_url = settings.resolved_frontend_base_url
+    mcp_server._lowlevel_server.icons = _build_mcp_icons(settings)
+
 
 _active_session_manager: StreamableHTTPSessionManager | None = None
 

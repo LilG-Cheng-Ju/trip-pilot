@@ -42,11 +42,11 @@ gcloud run deploy tripilot-api \
 
 > [!IMPORTANT]
 > Set both **`PUBLIC_BASE_URL`** and **`FRONTEND_BASE_URL`** on Cloud Run in production:
-> - **`PUBLIC_BASE_URL`** (canonical API origin without trailing slash or path, e.g. `https://tripilot-api-xxxxx-de.a.run.app`): locks the OAuth 2.1 `issuer`, RFC 9728 `resource`, `WWW-Authenticate` `resource_metadata` URL, and RFC 9207 `iss` callback parameter to a single canonical origin. Without it, `issuer`/`iss` are derived from each request's `Host` header, which can drift between MCP clients and frontend-to-API consent calls.
+> - **`PUBLIC_BASE_URL`** (required in `PROD`; canonical API origin without trailing slash or path, e.g. `https://tripilot-api-xxxxx-de.a.run.app`): locks the OAuth 2.1 `issuer`, RFC 9728 `resource`, `WWW-Authenticate` `resource_metadata` URL, and RFC 9207 `iss` callback parameter to a single canonical origin. When unset in `PROD`, OAuth discovery (`/.well-known/oauth-*`), `GET /oauth/authorize`, and `POST /oauth/token` fail closed with HTTP `503` (instead of trusting request `Host` headers) and `POST /mcp` `401` challenges omit `resource_metadata`.
 > - **`FRONTEND_BASE_URL`** (Firebase Hosting web origin, e.g. `https://<your-web-domain>`): tells `GET /oauth/authorize` where to redirect browsers for interactive `/oauth/consent`. If unset in `PROD`, Tripilot falls back to the first `https://` origin in `CORS_ORIGINS` and fails closed with HTTP `503` if none is configured.
 
 > [!NOTE]
-> `apps/api/Dockerfile` defaults to the `prod` stage, runs as a non-root user, and binds dynamically to Cloud Run's `$PORT` (`8080`).
+> `apps/api/Dockerfile` installs `fastapi-core` (`v0.3.0`) directly from its GitHub Release wheel (no `git` required in Docker stages), defaults to the `prod` stage, runs as a non-root user, and binds dynamically to Cloud Run's `$PORT` (`8080`).
 
 Ensure Cloud Run's service account has access to verify Firebase ID tokens (automatic when deployed in the same GCP project as Firebase, or provide `FIREBASE_CREDENTIALS_PATH`).
 
