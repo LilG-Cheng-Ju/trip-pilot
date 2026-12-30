@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v0.14.11-beta (2026-12-30) — 後端安全防護與核心升級
+*Security Hardening & Core Upgrade*
+
+- 強化帳號停權防護，停用帳號時同步撤銷既有連線授權與金鑰
+- 升級後端共用核心並強化日誌金鑰遮罩與連線安全標頭
+
 ## v0.14.10-beta (2026-12-29) — 後端共用核心模組升級
 *Shared Core Backend Upgrade*
 
